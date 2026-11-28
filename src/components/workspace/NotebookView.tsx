@@ -13,6 +13,7 @@ import { DocumentPage } from "./DocumentPage";
 import { quickQueueKind } from "../../lib/quickQueue";
 import { NoteIdentityPicker } from "./NoteIdentityPicker";
 import { openNoteWindow } from "../../lib/noteWindow";
+import { prefersSingleWindowNavigation } from "../../lib/platform";
 import { matchesReference, noteReferenceText, referenceTerms } from "../../lib/noteReference";
 import { useNotesVersion } from "../../lib/notesVersion";
 import { friendlyError } from "../../lib/knowledgeWorkspace";
@@ -218,7 +219,8 @@ export function NotebookView() {
     onCreated={(created) => { stableKeys.current.set(created.id, `new-${newDoc.draftKey ?? newDoc.topicId}`); setNewDoc(null); navigate({ topicId: created.topic_id, docId: created.id }, { push: false }); }}
     onNewNote={startNewNote} newAction={newAction} notesV2={notesV2} />;
   else if (doc && isDocument(doc)) main = <DocumentPage key={stableKeys.current.get(doc.id) ?? doc.id} entry={doc} newDoc={null} onBack={goBack} onClose={() => closeDocument(doc.topic_id)} navigate={navigate} onCreated={() => undefined} onNewNote={startNewNote} newAction={newAction}
-    notesV2={notesV2} onDetach={() => void openNoteWindow({ noteId: doc.id }).catch((error) => workspace.toast(friendlyError(error), { tone: "error" }))} />;
+    notesV2={notesV2} onDetach={notesV2 || prefersSingleWindowNavigation() ? undefined :
+      () => void openNoteWindow({ noteId: doc.id }).catch((error) => workspace.toast(friendlyError(error), { tone: "error" }))} />;
   else if (topic) main = <ScopePage key={topic.id} scope={{ topic }} navigate={navigate} newAction={newAction}
     notesV2={notesV2} topicReferences={topicReferences.current} />;
   else if (subject) main = <ScopePage key={subject.id} scope={{ subjectId: subject.id }} navigate={navigate} newAction={newAction} notesV2={notesV2} />;
