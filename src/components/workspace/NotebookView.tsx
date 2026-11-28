@@ -298,13 +298,6 @@ function ScopePage({ scope, navigate, newAction, notesV2, topicReferences }: {
   const subject = workspace.subjectById.get(subjectId) ?? null;
   const path = topic ? workspace.topicPath(topic.id) : { subject, chain: [] };
   const children = workspace.childrenOf(topic?.id ?? null, subjectId);
-  const mistakeTopicIds = topic ? new Set(workspace.subtreeIds(topic.id))
-    : new Set(snapshot.topics.filter((row) => row.subject_id === subjectId).map((row) => row.id));
-  const topicMistakes = snapshot.entries.filter((entry) => entry.kind === "mistake" && mistakeTopicIds.has(entry.topic_id));
-  const viewMistakes = () => {
-    workspace.updateMemory((current) => ({ ...current, mistakes: { ...current.mistakes, subjectId, topicId: topic?.id ?? null, study: false, status: "all" } }));
-    workspace.goTo("mistakes");
-  };
 
   const filter: ListFilter = memory.notebook.filter === "lessons" ? "all" : memory.notebook.filter;
   const [search, setSearch] = useState(() => notesV2 && topic ? topicReferences?.get(topic.id)?.query ?? "" : "");
@@ -509,8 +502,6 @@ function ScopePage({ scope, navigate, newAction, notesV2, topicReferences }: {
       <div className="nb-scope-actions">
         {workspace.writable && topic && isInboxTopic(topic) ? <button type="button" className="ws-button"
           onClick={() => workspace.openCleanup({ kind: "inbox", id: topic.id })}><ListChecks size={15}/> Organise Inbox</button> : null}
-        {topicMistakes.length ? <button type="button" className="ws-button" onClick={viewMistakes}>
-          {topicMistakes.length} {topicMistakes.length === 1 ? "mistake" : "mistakes"} · View</button> : null}
         {newAction}
       </div>
     </header>
