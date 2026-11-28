@@ -546,13 +546,13 @@ export function DocumentPage({ entry, newDoc, onBack, onClose, navigate, onCreat
         </> : <>
           <div className="nb-doc-primary-actions">
             {notesV2 && liveEntry && !detached && !prefersSingleWindowNavigation() ? <button type="button"
-              className="ws-icon-button nb-v2-companion-action" aria-label="Open lesson companion" title="Open lesson companion"
+              className="ws-button nb-v2-companion-action" aria-label="Pop out note" title="Pop out note into the lesson companion"
               onClick={() => void openNoteWindow({ noteId: liveEntry.id, companion: true }).catch((error) => {
                 if (error instanceof NoteWindowBlockedError) {
                   setReadMode("lesson");
                   workspace.toast("Pop-up blocked. Lesson view opened here.");
                 } else workspace.toast(friendlyError(error), { tone: "error" });
-              })}><PanelsTopLeft size={17}/></button> : null}
+              })}><PanelsTopLeft size={15}/> Pop out</button> : null}
             {workspace.writable ? <button type="button" className="ws-button" onClick={() => startEditing()} title="Edit (E)"><Pencil size={14} /> Edit</button> : null}
             {newAction}
           </div>

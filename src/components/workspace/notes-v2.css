@@ -138,7 +138,6 @@
   border-bottom: 1px solid var(--nb-v2-stroke);
 }
 .nb-v2-board-head > :first-child,
-.nb-v2-companion-heading > :first-child { min-width: 0; }
 .nb-v2-board-head h2,
 .nb-v2-companion-heading h1 {
   margin: 0;
@@ -350,18 +349,17 @@
   background: color-mix(in srgb, var(--ws-accent) 5%, var(--ws-surface));
 }
 
-.nb-v2-companion { background: var(--nb-v2-panel); }
-.nb-v2-companion .nb-window-top {
-  height: auto;
+.nb-v2-companion { --nb-v2-companion-bar: 48px; background: var(--nb-v2-panel); }
+.nb-detached-root.nb-v2-companion .nb-window-top {
+  height: var(--nb-v2-companion-bar);
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 7px;
-  padding: 9px 13px 10px;
+  padding: 0 12px;
   background: var(--nb-v2-panel);
 }
-.nb-v2-companion .nb-window-brand { font-size: 13px; }
 .nb-v2-companion .nb-window-actions { gap: 4px; }
-.nb-v2-companion-picker { position: relative; grid-column: 1 / -1; }
+.nb-v2-companion-picker { position: relative; min-width: 0; }
 .nb-v2-choose-note {
   display: flex;
   align-items: center;
@@ -380,7 +378,8 @@
 }
 .nb-v2-companion-picker-panel {
   position: absolute;
-  inset: calc(100% + 5px) 0 auto;
+  inset: calc(100% + 8px) auto auto 0;
+  width: min(360px, calc(100vw - 26px));
   display: grid;
   gap: 5px;
   padding: 7px;
@@ -394,12 +393,28 @@
   overflow: auto;
   overscroll-behavior: contain;
 }
-.nb-v2-companion-main { max-width: 680px; margin: 0 auto; padding: 14px 13px 24px; }
-.nb-v2-companion-heading { display: flex; justify-content: space-between; align-items: flex-end; gap: 8px; padding: 0 1px 12px; }
+.nb-v2-companion-main { max-width: 680px; margin: 0 auto; padding: 12px 12px 24px; }
+.nb-v2-companion-heading { padding-bottom: 5px; }
 .nb-v2-companion-heading p { margin: 0 0 3px; color: var(--ws-muted); font: 550 11px/1.35 var(--ws-sans); }
-.nb-v2-companion-heading h1 { font-size: clamp(30px, 8vw, 40px); }
-.nb-v2-companion-main .nb-v2-lesson-tools { position: sticky; top: 95px; z-index: 4; }
-.nb-notes-v2 :is(.nb-v2-note-list button, .nb-v2-search button, .nb-v2-choose-note, .nb-v2-outline-mobile summary, .nb-table-scroll):focus-visible {
+.nb-v2-companion-heading h1 { font-size: clamp(26px, 7vw, 34px); }
+.nb-v2-companion-main .nb-v2-lesson-tools { position: sticky; top: var(--nb-v2-companion-bar); z-index: 4; }
+.nb-v2-companion .nb-v2-lesson-block { font-size: 14px; line-height: 1.55; }
+.nb-v2-companion .nb-v2-lesson-heading :is(h2, h3, h4) { font-size: 1.23rem; }
+.nb-v2-jump {
+  max-width: 39%;
+  min-height: 40px;
+  padding: 0 6px;
+  border: 1px solid var(--nb-v2-stroke);
+  border-radius: 8px;
+  background: var(--nb-v2-inset);
+  color: var(--ws-ink);
+  font: 550 12px/1.2 var(--ws-sans);
+}
+.nb-v2-jump-target { scroll-margin-top: calc(var(--nb-v2-companion-bar) + 54px); }
+.nb-v2-expanded-companion .nb-window-main { padding: 0; }
+.nb-notes-v2.nb-v2-expanded-companion .nb-doc { margin-top: 0; border: 0; border-radius: 0; box-shadow: none; }
+.nb-notes-v2.nb-v2-expanded-companion .nb-doc-bar { top: 0; }
+.nb-notes-v2 :is(.nb-v2-note-list button, .nb-v2-search button, .nb-v2-choose-note, .nb-v2-jump, .nb-v2-outline-mobile summary, .nb-table-scroll):focus-visible {
   outline: 2px solid var(--ws-accent);
   outline-offset: -2px;
 }

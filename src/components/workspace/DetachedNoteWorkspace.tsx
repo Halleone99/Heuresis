@@ -17,19 +17,21 @@ export function DetachedNoteWorkspace({ userId }: { userId: string }) {
     return params.get("companion") === "1" ? params.get("noteId") : null;
   });
   return <WorkspaceProvider userId={userId} section={section} onSection={setSection}>
-    {companionId ? <NoteCompanion initialId={companionId}/> : <DetachedNotePage />}
+    {companionId ? <NoteCompanion initialId={companionId}
+      renderFullNote={(id, onReturn) => <DetachedNotePage key={id} companionNoteId={id} onReturn={onReturn}/>}/>
+      : <DetachedNotePage />}
   </WorkspaceProvider>;
 }
 
-function DetachedNotePage() {
+function DetachedNotePage({ companionNoteId, onReturn }: { companionNoteId?: string; onReturn?: () => void } = {}) {
   const workspace = useWorkspace();
-  const notesV2 = useNotesVersion() === "2.0";
+  const notesV2 = useNotesVersion() === "2.0" || Boolean(companionNoteId);
   const [request] = useState(() => {
     const params = new URLSearchParams(window.location.search);
     return {
-      noteId: params.get("noteId"),
+      noteId: companionNoteId ?? params.get("noteId"),
       topicId: params.get("topicId"),
-      fromCompanion: params.get("fromCompanion") === "1",
+      fromCompanion: Boolean(companionNoteId) || params.get("fromCompanion") === "1",
       draftKey: params.get("draftKey") ?? crypto.randomUUID(),
     };
   });
@@ -40,12 +42,13 @@ function DetachedNotePage() {
   const entry = noteId ? workspace.entryById.get(noteId) ?? null : null;
 
   const close = useCallback(() => {
+    if (onReturn) { onReturn(); return; }
     if (request.fromCompanion && noteId) {
       window.location.replace(`?noteWindow=1&companion=1&noteId=${encodeURIComponent(noteId)}`);
       return;
     }
     void closeNoteWindow().catch((error) => workspace.toast(friendlyError(error), { tone: "error" }));
-  }, [noteId, request.fromCompanion, workspace]);
+  }, [noteId, onReturn, request.fromCompanion, workspace]);
 
   const openAnother = useCallback((topicId: string | null) => {
     if (!topicId) { workspace.toast("Choose a topic before creating another note.", { tone: "error" }); return; }
@@ -67,10 +70,10 @@ function DetachedNotePage() {
     window.history.replaceState(null, "", `index.html?${params.toString()}`);
   }, []);
 
-  return <div className={`nb-detached-root ${notesV2 ? "nb-notes-v2" : ""}`}>
-    <header className="nb-window-top">
+  return <div className={`nb-detached-root ${notesV2 ? "nb-notes-v2" : ""}${companionNoteId ? " nb-v2-expanded-companion" : ""}`}>
+    {!companionNoteId ? <header className="nb-window-top">
       <span className="nb-window-brand"><NotebookPen size={16} /> Heuresis <span> / Notebook</span></span>
-    </header>
+    </header> : null}
     <main className="nb-window-main">
       {workspace.loading ? <div className="nb-window-message"><span className="ws-spinner"/> Opening your note…</div>
         : workspace.error ? <div className="nb-window-message" role="alert">Could not load this note: {workspace.error}

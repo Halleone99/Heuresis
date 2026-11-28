@@ -26,6 +26,7 @@ const table = note("Selection Review", [
   "| 1 | 生日 | shēngrì | birthday | □ |",
   ...Array.from({ length: 32 }, (_, i) => `| ${i + 2} | 礼物 | lǐwù | present ${i + 1} | □ |`),
   "", "## Examples", "", "今天是我的生日。",
+  ...Array.from({ length: 20 }, (_, i) => `\nExtra example ${i + 1}.`),
 ].join("\n"), { topic_id: referenceId, category: "reference" });
 const records = [phrases, homework, table];
 const topics = [
@@ -116,14 +117,12 @@ try {
   assert.equal(await topicSearch.inputValue(), "wo bucuo", "Board search survives opening and closing a document");
 
   const popupEvent = page.waitForEvent("popup");
-  await preview.getByRole("button", { name: "Open lesson companion" }).click();
+  await preview.getByRole("button", { name: "Pop out note" }).click();
   const popup = await popupEvent;
   popup.setDefaultTimeout(8000);
+  await popup.setViewportSize({ width: 460, height: 680 });
   await popup.getByRole("heading", { name: "Small Talk" }).waitFor();
-  if (process.env.NOTES_SCREENSHOTS) {
-    await popup.setViewportSize({ width: 490, height: 680 });
-    await popup.screenshot({ path: join(process.env.NOTES_SCREENSHOTS, "companion.png") });
-  }
+  if (process.env.NOTES_SCREENSHOTS) await popup.screenshot({ path: join(process.env.NOTES_SCREENSHOTS, "companion.png") });
   assert.match(popup.url(), /companion=1/);
   await popup.getByRole("button", { name: "Chinese notes" }).click();
   await popup.getByRole("searchbox", { name: "Find notes or phrases" }).fill("shengri");
@@ -145,13 +144,42 @@ try {
   assert.ok(sticky.scroll > 0 && sticky.position === "sticky" && Math.abs(sticky.offset) < 3,
     "Table headings stay visible when scrolling long tables");
 
-  await popup.getByRole("link", { name: "Open full note" }).click();
+  const jump = popup.getByRole("combobox", { name: "Jump to section" });
+  await jump.selectOption({ label: "Examples" });
+  await popup.waitForFunction(() => window.scrollY > 200);
+  const position = await popup.evaluate(() => window.scrollY);
+  await popup.evaluate(() => { document.body.dataset.companionTest = "same-page"; });
+  await popup.getByRole("button", { name: "Open full note" }).click();
   await popup.getByRole("combobox", { name: "Reading view" }).selectOption("document");
   await popup.getByRole("button", { name: "Back to companion" }).click();
-  await popup.getByRole("button", { name: "Chinese notes" }).waitFor();
+  assert.equal(await popup.evaluate(() => document.body.dataset.companionTest), "same-page");
+  assert.equal(await popup.evaluate(() => window.scrollY), position);
+
+  await popup.getByRole("searchbox", { name: "Find in this note" }).fill("shengri");
+  await popup.getByText("1 match", { exact: true }).waitFor();
+  await popup.getByRole("button", { name: "Open full note" }).click();
+  await popup.getByRole("button", { name: "Back to companion" }).click();
+  assert.equal(await popup.getByRole("searchbox", { name: "Find in this note" }).inputValue(), "shengri");
+
+  await popup.getByRole("button", { name: "Open full note" }).click();
+  await popup.getByRole("button", { name: "Edit", exact: true }).click();
+  await popup.locator(".nb-editor[contenteditable='true']").waitFor();
+  const editor = popup.locator(".nb-editor[contenteditable='true']");
+  await editor.press("Control+End");
+  await popup.keyboard.insertText(" Edit from companion.");
+  await preview.getByRole("button", { name: "Open note" }).click();
+  await page.getByRole("button", { name: "Pop out note" }).click();
+  await popup.getByText("Return to the companion to open the requested note.").waitFor();
+  assert.equal(context.pages().length, 2, "Both entry points reuse the same companion");
+  assert.match(await editor.innerText(), /Edit from companion/);
+  await popup.getByRole("button", { name: "Back to companion" }).click();
+  await popup.getByRole("heading", { name: "Small Talk", exact: true }).waitFor();
+  assert.match(table.body, /Edit from companion/);
+  assert.equal(await popup.evaluate(() => document.body.dataset.companionTest), "same-page");
+  await page.getByRole("button", { name: "Close note" }).click();
   await popup.close();
   await page.evaluate(() => { window.open = () => null; });
-  await preview.getByRole("button", { name: "Open lesson companion" }).click();
+  await preview.getByRole("button", { name: "Pop out note" }).click();
   await page.getByText("Pop-up blocked. You can use the preview here.", { exact: true }).waitFor();
 
   await page.getByRole("navigation", { name: "Location" }).getByRole("button", { name: "Chinese" }).click();
@@ -184,7 +212,7 @@ try {
   assert.equal(await page.locator(".nb-doc").evaluate((element) =>
     element.getBoundingClientRect().right <= innerWidth + 1), true);
   assert.deepEqual(errors, []);
-  console.log("Notes 2.0 passed Chromium checks for Settings, Board, pinning, Hanzi/Pinyin lookup, pop-ups, sticky tables and narrow layouts.");
+  console.log("Notes 2.0 passed Chromium checks for the Board, Hanzi/Pinyin lookup, companion reuse, section jumps, draft safety and narrow layouts.");
 } finally {
   await browser?.close();
   await server.close();
