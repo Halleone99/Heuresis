@@ -18,6 +18,7 @@ import SortingSettings from "./SortingSettings";
 import { SegmentedChoice } from "./SegmentedChoice";
 import { useStudyMode, writeStudyMode } from "../lib/studyMode";
 import { useNotesVersion, writeNotesVersion, type NotesVersion } from "../lib/notesVersion";
+import { useQuotesVersion, writeQuotesVersion, type QuotesVersion } from "../lib/quotesVersion";
 import CardColoursEditor from "./CardColoursEditor";
 import StructureSettings from "./StructureSettings";
 import { BUILD_COMMIT, buildPlatform } from "../lib/buildInfo";
@@ -39,6 +40,7 @@ const SETTINGS_SECTIONS = [
   { id: "backgrounds", label: "Backgrounds" },
   { id: "study", label: "Study" },
   { id: "notes", label: "Notes" },
+  { id: "quotes", label: "Quotes" },
   { id: "audio", label: "Audio" },
   { id: "sorting", label: "Sorting" },
   { id: "cards", label: "Cards & directions" },
@@ -448,6 +450,11 @@ function NotesSettings() {
   </section>;
 }
 
+function QuotesSettings() {
+  const version = useQuotesVersion();
+  return <section className="settings-rows" aria-label="Quotes preferences"><div className="settings-row"><div className="settings-row-label"><strong>Quotes version</strong><span>Quotes 2.0 adds the Archive, Repertoire and classical discovery. Classification and practice progress are device-local in this preview.</span></div><SegmentedChoice<QuotesVersion> label="Quotes version" className="appearance-mode" value={version} onChange={writeQuotesVersion} options={[{ value: "classic", label: "Classic" }, { value: "2.0", label: "Quotes 2.0" }]} /></div></section>;
+}
+
 function AudioSettings() {
   const [autoPronunciation, setAutoPronunciation] = useState(readAutoPronunciation);
 
@@ -489,6 +496,7 @@ export default function SettingsModal({ backgrounds, packs, collections, onDataC
           {tab === "backgrounds" ? <BackgroundSettingsPanel backgrounds={backgrounds} /> : null}
           {tab === "study" ? <StudySettings /> : null}
           {tab === "notes" ? <NotesSettings /> : null}
+          {tab === "quotes" ? <QuotesSettings /> : null}
           {tab === "audio" ? <AudioSettings /> : null}
           {tab === "sorting" ? <SortingSettings /> : null}
           {tab === "cards" ? <StructureSettings packs={packs} collections={collections} onChanged={onDataChanged} /> : null}

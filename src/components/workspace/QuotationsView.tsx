@@ -3,6 +3,8 @@ import { ArrowLeft, ArrowUpRight, Pencil, Plus, Quote, Search, Trash2, X } from 
 import { useReadingLibrary, type QuoteDraft, type ReadingBook, type SavedQuote } from "../../lib/readingBridge";
 
 import "./quotation-collections.css";
+import { useQuotesVersion } from "../../lib/quotesVersion";
+import { Quotes2View } from "./Quotes2View";
 
 const EMPTY: QuoteDraft = { text: "", readingId: null, attribution: "", page: "" };
 type QuoteCollection = {
@@ -45,9 +47,12 @@ function quoteCount(count: number) {
   return count + (count === 1 ? " quotation" : " quotations");
 }
 
-export function QuotationsView({ userId, sourceBookId, onOpenReading, embedded = false }: {
-  userId: string; sourceBookId: string | null; onOpenReading: () => void; embedded?: boolean;
-}) {
+type QuotesProps = { userId: string; sourceBookId: string | null; onOpenReading: () => void; embedded?: boolean };
+export function QuotationsView(props: QuotesProps) {
+  const version = useQuotesVersion();
+  return version === "2.0" ? <Quotes2View key={props.userId} {...props}/> : <ClassicQuotationsView {...props}/>;
+}
+function ClassicQuotationsView({ userId, sourceBookId, onOpenReading, embedded = false }: QuotesProps) {
   const api = useReadingLibrary(userId);
   const [query, setQuery] = useState("");
   const [viewMode, setViewMode] = useState<"author" | "book">("book");

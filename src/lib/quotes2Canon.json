@@ -1,0 +1,2773 @@
+{
+  "families": [
+    {
+      "id": "existence",
+      "name": "Existence & Meaning",
+      "color": "#6a5a8c"
+    },
+    {
+      "id": "ethics",
+      "name": "Ethics & Virtue",
+      "color": "#3d6b55"
+    },
+    {
+      "id": "power",
+      "name": "Power & Politics",
+      "color": "#8c3a33"
+    },
+    {
+      "id": "truth",
+      "name": "Truth & Knowledge",
+      "color": "#3b5f8f"
+    },
+    {
+      "id": "nature",
+      "name": "Human Nature & Psychology",
+      "color": "#a0692c"
+    },
+    {
+      "id": "society",
+      "name": "Society & Civilisation",
+      "color": "#4f707a"
+    },
+    {
+      "id": "love",
+      "name": "Love & Relationships",
+      "color": "#a14f66"
+    },
+    {
+      "id": "art",
+      "name": "Art & Beauty",
+      "color": "#3d7a72"
+    },
+    {
+      "id": "time",
+      "name": "Time & Mortality",
+      "color": "#626876"
+    },
+    {
+      "id": "religion",
+      "name": "Religion & Spirituality",
+      "color": "#8f7440"
+    }
+  ],
+  "notions": [
+    {
+      "id": "freedom",
+      "name": "Freedom",
+      "gloss": "Self-determination — political, inner or metaphysical."
+    },
+    {
+      "id": "authority",
+      "name": "Authority",
+      "gloss": "The right, or the claim, to command."
+    },
+    {
+      "id": "legitimacy",
+      "name": "Legitimacy",
+      "gloss": "What makes power rightful rather than merely strong."
+    },
+    {
+      "id": "power",
+      "name": "Power",
+      "gloss": "The capacity to impose one’s will."
+    },
+    {
+      "id": "force",
+      "name": "Force",
+      "gloss": "Power exercised as compulsion."
+    },
+    {
+      "id": "justice",
+      "name": "Justice",
+      "gloss": "Giving each their due."
+    },
+    {
+      "id": "fear",
+      "name": "Fear",
+      "gloss": "The anticipation of harm — and the uses made of it."
+    },
+    {
+      "id": "corruption",
+      "name": "Corruption",
+      "gloss": "How power and ease change those who hold them."
+    },
+    {
+      "id": "will",
+      "name": "Will",
+      "gloss": "The faculty of choosing and acting."
+    },
+    {
+      "id": "necessity",
+      "name": "Necessity",
+      "gloss": "What cannot be otherwise."
+    },
+    {
+      "id": "responsibility",
+      "name": "Responsibility",
+      "gloss": "Answering for what one does and becomes."
+    },
+    {
+      "id": "suffering",
+      "name": "Suffering",
+      "gloss": "Pain and hardship, and what can be made of them."
+    },
+    {
+      "id": "meaning",
+      "name": "Meaning",
+      "gloss": "What makes a life worth living."
+    },
+    {
+      "id": "purpose",
+      "name": "Purpose",
+      "gloss": "The why that orients a life."
+    },
+    {
+      "id": "resilience",
+      "name": "Resilience",
+      "gloss": "The capacity to endure and recover."
+    },
+    {
+      "id": "comfort",
+      "name": "Comfort",
+      "gloss": "Ease and security — and their price."
+    },
+    {
+      "id": "death",
+      "name": "Death",
+      "gloss": "The end of life, and the fear of it."
+    },
+    {
+      "id": "time",
+      "name": "Time",
+      "gloss": "Its passing, its use, its brevity."
+    },
+    {
+      "id": "happiness",
+      "name": "Happiness",
+      "gloss": "Flourishing, contentment, or mere satisfaction."
+    },
+    {
+      "id": "fortune",
+      "name": "Fortune",
+      "gloss": "Chance, and the reversals it brings."
+    },
+    {
+      "id": "self-knowledge",
+      "name": "Self-knowledge",
+      "gloss": "Knowing what one is — and is not."
+    },
+    {
+      "id": "judgement",
+      "name": "Judgement",
+      "gloss": "How we appraise events, people and ourselves."
+    },
+    {
+      "id": "reason",
+      "name": "Reason",
+      "gloss": "Thought that argues and proves."
+    },
+    {
+      "id": "doubt",
+      "name": "Doubt",
+      "gloss": "Suspended belief; the beginning of inquiry."
+    },
+    {
+      "id": "certainty",
+      "name": "Certainty",
+      "gloss": "Knowledge beyond doubt — if there is any."
+    },
+    {
+      "id": "faith",
+      "name": "Faith",
+      "gloss": "Belief beyond proof."
+    },
+    {
+      "id": "god",
+      "name": "God",
+      "gloss": "The divine — its presence, or its absence."
+    },
+    {
+      "id": "human-nature",
+      "name": "Human nature",
+      "gloss": "What human beings are like beneath custom."
+    },
+    {
+      "id": "society",
+      "name": "Society",
+      "gloss": "Life in common and its institutions."
+    },
+    {
+      "id": "love",
+      "name": "Love",
+      "gloss": "Desire, attachment, devotion."
+    },
+    {
+      "id": "friendship",
+      "name": "Friendship",
+      "gloss": "The bond between equals who choose each other."
+    },
+    {
+      "id": "beauty",
+      "name": "Beauty",
+      "gloss": "What pleases in itself — and what it reveals."
+    },
+    {
+      "id": "truth",
+      "name": "Truth",
+      "gloss": "What is the case, and our relation to it."
+    },
+    {
+      "id": "art",
+      "name": "Art",
+      "gloss": "Making that serves no use — or a deeper one."
+    },
+    {
+      "id": "virtue",
+      "name": "Virtue",
+      "gloss": "Excellence of character."
+    },
+    {
+      "id": "duty",
+      "name": "Duty",
+      "gloss": "What one must do, whatever one wants."
+    },
+    {
+      "id": "ambition",
+      "name": "Ambition",
+      "gloss": "The desire to rise."
+    },
+    {
+      "id": "decision",
+      "name": "Decision",
+      "gloss": "The moment of choosing."
+    },
+    {
+      "id": "knowledge",
+      "name": "Knowledge",
+      "gloss": "What we know, and how we know it."
+    },
+    {
+      "id": "history",
+      "name": "History",
+      "gloss": "The past as memory and lesson."
+    },
+    {
+      "id": "vanity",
+      "name": "Vanity",
+      "gloss": "Emptiness — or the craving for regard."
+    },
+    {
+      "id": "education",
+      "name": "Education",
+      "gloss": "Turning the mind towards what is true."
+    },
+    {
+      "id": "desire",
+      "name": "Desire",
+      "gloss": "Wanting, and being moved by what we want."
+    },
+    {
+      "id": "self-love",
+      "name": "Self-love",
+      "gloss": "Amour-propre: the self’s hidden interest."
+    },
+    {
+      "id": "dignity",
+      "name": "Dignity",
+      "gloss": "The worth proper to a human being."
+    },
+    {
+      "id": "courage",
+      "name": "Courage",
+      "gloss": "Acting in spite of fear."
+    }
+  ],
+  "ideas": [
+    {
+      "id": "legit",
+      "text": "Authority over free people must be justified; force alone cannot make it rightful.",
+      "notions": [
+        "authority",
+        "legitimacy",
+        "freedom"
+      ]
+    },
+    {
+      "id": "might",
+      "text": "Between unequal powers, justice gives way to force.",
+      "notions": [
+        "force",
+        "justice",
+        "power"
+      ]
+    },
+    {
+      "id": "leviathan",
+      "text": "Without a common power to keep order, human life is fear and misery.",
+      "notions": [
+        "power",
+        "fear",
+        "human-nature"
+      ]
+    },
+    {
+      "id": "selfsov",
+      "text": "Over conduct that concerns only oneself, the individual should be sovereign.",
+      "notions": [
+        "freedom",
+        "authority"
+      ]
+    },
+    {
+      "id": "watchers",
+      "text": "Those who watch over others need watching themselves.",
+      "notions": [
+        "power",
+        "corruption",
+        "authority"
+      ]
+    },
+    {
+      "id": "corrupts",
+      "text": "Power corrupts those who hold it.",
+      "notions": [
+        "power",
+        "corruption"
+      ]
+    },
+    {
+      "id": "feared",
+      "text": "A ruler is safer feared than loved.",
+      "notions": [
+        "power",
+        "fear",
+        "authority"
+      ]
+    },
+    {
+      "id": "precarious",
+      "text": "Great power is lived under constant threat.",
+      "notions": [
+        "power",
+        "fear",
+        "fortune"
+      ]
+    },
+    {
+      "id": "inner",
+      "text": "True freedom lies in what depends on us, not in outward circumstances.",
+      "notions": [
+        "freedom",
+        "will",
+        "judgement"
+      ]
+    },
+    {
+      "id": "illusion",
+      "text": "The feeling of free will is ignorance of the causes that determine us.",
+      "notions": [
+        "freedom",
+        "necessity",
+        "will"
+      ]
+    },
+    {
+      "id": "condemned",
+      "text": "We are condemned to be free: neither nature nor God answers for our choices.",
+      "notions": [
+        "freedom",
+        "responsibility"
+      ]
+    },
+    {
+      "id": "flight",
+      "text": "Most people would rather have security and guidance than the burden of freedom.",
+      "notions": [
+        "freedom",
+        "comfort",
+        "authority"
+      ]
+    },
+    {
+      "id": "dare",
+      "text": "What we lack to think for ourselves is courage, not intelligence.",
+      "notions": [
+        "reason",
+        "courage",
+        "freedom",
+        "education"
+      ]
+    },
+    {
+      "id": "judgements",
+      "text": "It is our judgements, not events themselves, that disturb us.",
+      "notions": [
+        "judgement",
+        "suffering"
+      ]
+    },
+    {
+      "id": "responsibility",
+      "text": "Our condition is our own doing, not the work of fate.",
+      "notions": [
+        "responsibility",
+        "fortune",
+        "will"
+      ]
+    },
+    {
+      "id": "purpose",
+      "text": "A strong enough purpose makes almost any hardship bearable.",
+      "notions": [
+        "purpose",
+        "suffering",
+        "resilience",
+        "meaning"
+      ]
+    },
+    {
+      "id": "absurd",
+      "text": "Life has no given meaning; the task is to live lucidly without one.",
+      "notions": [
+        "meaning",
+        "suffering"
+      ]
+    },
+    {
+      "id": "restless",
+      "text": "The human heart is restless until it rests in God.",
+      "notions": [
+        "god",
+        "faith",
+        "desire",
+        "meaning"
+      ]
+    },
+    {
+      "id": "godless",
+      "text": "Once God is dead, values must be created rather than received.",
+      "notions": [
+        "god",
+        "meaning",
+        "faith"
+      ]
+    },
+    {
+      "id": "vanityall",
+      "text": "All human striving is vanity under the sun.",
+      "notions": [
+        "vanity",
+        "meaning",
+        "time"
+      ]
+    },
+    {
+      "id": "comforts",
+      "text": "Comfort without striving makes human beings smaller.",
+      "notions": [
+        "comfort",
+        "happiness",
+        "ambition"
+      ]
+    },
+    {
+      "id": "rehearse",
+      "text": "Rehearsing hardship frees us from the fear of it.",
+      "notions": [
+        "comfort",
+        "fear",
+        "resilience",
+        "courage"
+      ]
+    },
+    {
+      "id": "selfsuff",
+      "text": "Whoever needs little cannot be bought — even by kings.",
+      "notions": [
+        "freedom",
+        "desire",
+        "power"
+      ]
+    },
+    {
+      "id": "appearances",
+      "text": "We may take appearances for reality; education is the painful turn towards truth.",
+      "notions": [
+        "truth",
+        "education",
+        "knowledge"
+      ]
+    },
+    {
+      "id": "unseen",
+      "text": "Would we stay just if we could act unseen?",
+      "notions": [
+        "justice",
+        "virtue",
+        "power"
+      ]
+    },
+    {
+      "id": "universal",
+      "text": "Act only on principles you could will to be universal law.",
+      "notions": [
+        "duty",
+        "reason",
+        "justice"
+      ]
+    },
+    {
+      "id": "examined",
+      "text": "A life without self-examination is not worth living.",
+      "notions": [
+        "self-knowledge",
+        "virtue"
+      ]
+    },
+    {
+      "id": "mean",
+      "text": "Virtue lies in a mean between two vices.",
+      "notions": [
+        "virtue",
+        "judgement",
+        "courage"
+      ]
+    },
+    {
+      "id": "knownothing",
+      "text": "Wisdom begins with knowing that one does not know.",
+      "notions": [
+        "knowledge",
+        "doubt"
+      ]
+    },
+    {
+      "id": "certain",
+      "text": "Certainty can be founded on reason alone.",
+      "notions": [
+        "certainty",
+        "reason",
+        "doubt"
+      ]
+    },
+    {
+      "id": "heart",
+      "text": "Some convictions are grasped by a knowledge that reasoning cannot reach.",
+      "notions": [
+        "reason",
+        "faith",
+        "knowledge"
+      ]
+    },
+    {
+      "id": "wagerI",
+      "text": "When reason cannot decide and the stakes are infinite, one should wager on God.",
+      "notions": [
+        "faith",
+        "reason",
+        "decision"
+      ]
+    },
+    {
+      "id": "parsimony",
+      "text": "Do not assume more than you need to explain something.",
+      "notions": [
+        "knowledge",
+        "reason"
+      ]
+    },
+    {
+      "id": "kpower",
+      "text": "Knowledge is itself a form of power.",
+      "notions": [
+        "knowledge",
+        "power"
+      ]
+    },
+    {
+      "id": "graded",
+      "text": "Different books deserve different degrees of attention.",
+      "notions": [
+        "knowledge",
+        "education"
+      ]
+    },
+    {
+      "id": "dignity",
+      "text": "Human beings are frail, yet their dignity lies in thought.",
+      "notions": [
+        "dignity",
+        "reason",
+        "human-nature"
+      ]
+    },
+    {
+      "id": "selflove",
+      "text": "Self-love hides behind our virtues.",
+      "notions": [
+        "self-love",
+        "human-nature",
+        "judgement"
+      ]
+    },
+    {
+      "id": "everylife",
+      "text": "Every single life contains the whole of human nature.",
+      "notions": [
+        "human-nature",
+        "self-knowledge"
+      ]
+    },
+    {
+      "id": "humbled",
+      "text": "Self-knowledge often arrives as humiliation.",
+      "notions": [
+        "self-knowledge",
+        "judgement"
+      ]
+    },
+    {
+      "id": "nothinghuman",
+      "text": "Nothing human should be foreign to us.",
+      "notions": [
+        "human-nature",
+        "society"
+      ]
+    },
+    {
+      "id": "paralysis",
+      "text": "Perfectly balanced reasons can paralyse choice.",
+      "notions": [
+        "decision",
+        "will",
+        "reason"
+      ]
+    },
+    {
+      "id": "precommit",
+      "text": "Knowing your weakness, bind yourself in advance.",
+      "notions": [
+        "will",
+        "desire",
+        "decision",
+        "self-knowledge"
+      ]
+    },
+    {
+      "id": "irreversible",
+      "text": "Some decisions cannot be undone — once made, the die is cast.",
+      "notions": [
+        "decision",
+        "ambition",
+        "power"
+      ]
+    },
+    {
+      "id": "costly",
+      "text": "A victory can cost so much that it amounts to defeat.",
+      "notions": [
+        "power",
+        "fortune",
+        "decision"
+      ]
+    },
+    {
+      "id": "cutknot",
+      "text": "An intractable problem may yield to a bold act that ignores its terms.",
+      "notions": [
+        "decision",
+        "power"
+      ]
+    },
+    {
+      "id": "judgeend",
+      "text": "No life can be called happy before its end.",
+      "notions": [
+        "happiness",
+        "fortune",
+        "death"
+      ]
+    },
+    {
+      "id": "carpe",
+      "text": "Seize the present; the future is uncertain.",
+      "notions": [
+        "time",
+        "happiness",
+        "death"
+      ]
+    },
+    {
+      "id": "wasted",
+      "text": "Life is not short; we waste it.",
+      "notions": [
+        "time",
+        "death"
+      ]
+    },
+    {
+      "id": "learndie",
+      "text": "To philosophise is to learn how to die.",
+      "notions": [
+        "death",
+        "fear"
+      ]
+    },
+    {
+      "id": "deathnothing",
+      "text": "Death is nothing to us: where it is, we are not.",
+      "notions": [
+        "death",
+        "fear",
+        "happiness"
+      ]
+    },
+    {
+      "id": "willagain",
+      "text": "Live so that you would will this same life again, forever.",
+      "notions": [
+        "meaning",
+        "time",
+        "happiness"
+      ]
+    },
+    {
+      "id": "cultivate",
+      "text": "Instead of theorising about the world, tend to the work within reach.",
+      "notions": [
+        "meaning",
+        "happiness"
+      ]
+    },
+    {
+      "id": "political",
+      "text": "Human beings are by nature made for life in a city.",
+      "notions": [
+        "human-nature",
+        "society"
+      ]
+    },
+    {
+      "id": "majority",
+      "text": "Democracy risks a tyranny of the majority over minds.",
+      "notions": [
+        "society",
+        "freedom",
+        "power"
+      ]
+    },
+    {
+      "id": "historyI",
+      "text": "Those who forget the past are condemned to repeat it.",
+      "notions": [
+        "history",
+        "time"
+      ]
+    },
+    {
+      "id": "friendshipI",
+      "text": "True friendship cannot be explained by reasons.",
+      "notions": [
+        "friendship",
+        "love"
+      ]
+    },
+    {
+      "id": "learnedlove",
+      "text": "Much of love is learned from what we have heard of it.",
+      "notions": [
+        "love",
+        "desire"
+      ]
+    },
+    {
+      "id": "constant",
+      "text": "Love that changes with circumstances is not love.",
+      "notions": [
+        "love",
+        "time"
+      ]
+    },
+    {
+      "id": "otherhalf",
+      "text": "Love is the longing for a lost wholeness.",
+      "notions": [
+        "love",
+        "desire"
+      ]
+    },
+    {
+      "id": "beautytruth",
+      "text": "Beauty and truth are one.",
+      "notions": [
+        "beauty",
+        "truth",
+        "art"
+      ]
+    },
+    {
+      "id": "artuseless",
+      "text": "Art needs no purpose beyond itself.",
+      "notions": [
+        "art",
+        "beauty"
+      ]
+    },
+    {
+      "id": "artsaves",
+      "text": "We have art so as not to perish of the truth.",
+      "notions": [
+        "art",
+        "truth",
+        "suffering"
+      ]
+    }
+  ],
+  "references": [
+    {
+      "id": "rousseau",
+      "kind": "quote",
+      "family": "power",
+      "notions": [
+        "freedom",
+        "authority",
+        "legitimacy"
+      ],
+      "idea": "legit",
+      "title": "Born free",
+      "text": "L’homme est né libre, et partout il est dans les fers.",
+      "lang": "fr",
+      "tr": "Man is born free, and everywhere he is in chains.",
+      "author": "Jean-Jacques Rousseau",
+      "work": "Du contrat social",
+      "locus": "Livre I, chapitre 1",
+      "date": "1762",
+      "context": "The first sentence of the first chapter. Rousseau does not promise to break the chains: he asks how the change came about, and what could make it legitimate. The book then builds the social contract and the general will.",
+      "beware": "Often quoted as a call to throw off all authority. Rousseau’s project is the reverse: to find the terms on which authority would be legitimate.",
+      "talk": {
+        "say": "“Every institution is just a cage. We were freer before any of it.”",
+        "use": "Rousseau opened The Social Contract with that complaint — man is born free, and everywhere he is in chains — but went on to ask which chains could be legitimate, not how to live without any."
+      },
+      "rel": [
+        [
+          "hobbes",
+          "contradicts",
+          "Hobbes sees the natural condition not as freedom but as a war of all against all."
+        ],
+        [
+          "mill",
+          "complements",
+          "Mill asks where society’s power over the individual must stop."
+        ]
+      ]
+    },
+    {
+      "id": "rousseau2",
+      "kind": "quote",
+      "family": "power",
+      "notions": [
+        "force",
+        "legitimacy",
+        "authority",
+        "justice"
+      ],
+      "idea": "legit",
+      "also": [
+        [
+          "might",
+          "contests"
+        ]
+      ],
+      "title": "Force does not make right",
+      "text": "Convenons donc que force ne fait pas droit, et qu’on n’est obligé d’obéir qu’aux puissances légitimes.",
+      "lang": "fr",
+      "tr": "Let us agree, then, that force does not make right, and that we are obliged to obey only legitimate powers.",
+      "author": "Jean-Jacques Rousseau",
+      "work": "Du contrat social",
+      "locus": "Livre I, chapitre 3",
+      "date": "1762",
+      "context": "Rousseau asks what ‘the right of the strongest’ could mean. If force compels, obedience is necessity, not duty; and a right that vanishes when force ceases is no right at all.",
+      "rel": [
+        [
+          "melos",
+          "contradicts",
+          "The Athenians at Melos hold that right exists only between equals in power."
+        ]
+      ]
+    },
+    {
+      "id": "hobbes",
+      "kind": "quote",
+      "family": "power",
+      "notions": [
+        "power",
+        "fear",
+        "human-nature",
+        "authority"
+      ],
+      "idea": "leviathan",
+      "title": "Nasty, brutish, and short",
+      "text": "…and the life of man, solitary, poor, nasty, brutish, and short.",
+      "lang": "en",
+      "author": "Thomas Hobbes",
+      "work": "Leviathan",
+      "locus": "Part I, chapter 13",
+      "date": "1651",
+      "context": "Written after the English Civil War. Without a common power there is no industry, no arts, no letters, no society — only continual fear. The remedy is a sovereign strong enough to keep the peace.",
+      "beware": "It describes life without government — not the hardship of earlier ages in general.",
+      "talk": {
+        "say": "“If the state disappeared, people would sort things out among themselves.”",
+        "use": "Hobbes would disagree: without a common power, he thought, the life of man is “solitary, poor, nasty, brutish, and short” — and he wrote it just after a civil war."
+      },
+      "rel": [
+        [
+          "melos",
+          "complements",
+          "The Athenians at Melos argue as if no common power stood above states."
+        ]
+      ]
+    },
+    {
+      "id": "mill",
+      "kind": "quote",
+      "family": "power",
+      "notions": [
+        "freedom",
+        "authority",
+        "justice"
+      ],
+      "idea": "selfsov",
+      "title": "Sovereign over himself",
+      "text": "Over himself, over his own body and mind, the individual is sovereign.",
+      "lang": "en",
+      "author": "John Stuart Mill",
+      "work": "On Liberty",
+      "locus": "Chapter I",
+      "date": "1859",
+      "context": "Mill has just stated his ‘one very simple principle’: power may rightfully be exercised over anyone against their will only to prevent harm to others. A person’s own good is not sufficient warrant.",
+      "beware": "Limited to conduct that concerns only oneself, and to adults. It is not a defence of anything a person wants to do.",
+      "talk": {
+        "say": "“It’s his life. If he wants to climb mountains alone, that’s no one else’s business.”",
+        "use": "That is Mill’s harm principle almost word for word: over himself, over his own body and mind, the individual is sovereign."
+      },
+      "rel": [
+        [
+          "inquisitor",
+          "contradicts",
+          "The Grand Inquisitor argues that people long to hand that sovereignty over."
+        ]
+      ]
+    },
+    {
+      "id": "juvenal",
+      "kind": "quote",
+      "family": "power",
+      "notions": [
+        "power",
+        "authority",
+        "corruption"
+      ],
+      "idea": "watchers",
+      "title": "Who will guard the guards?",
+      "text": "Quis custodiet ipsos custodes?",
+      "lang": "la",
+      "tr": "Who will guard the guards themselves?",
+      "author": "Juvenal",
+      "work": "Satires",
+      "locus": "Satire VI",
+      "date": "c. AD 115",
+      "context": "Satire VI is a tirade against marriage. Told to lock his wife up and set guards, the speaker answers that the guards would need guarding too.",
+      "beware": "Juvenal was writing about marital fidelity, not the state. Using it politically is fine; claiming he meant politics is not.",
+      "talk": {
+        "say": "“We’ll set up an independent regulator to police the banks. Problem solved.”",
+        "use": "And who regulates the regulator? Quis custodiet ipsos custodes — though Juvenal was joking about husbands who hire guards for their wives."
+      },
+      "rel": [
+        [
+          "gyges",
+          "complements",
+          "Juvenal asks who watches the watchers; Glaucon asks what we would do unwatched."
+        ]
+      ]
+    },
+    {
+      "id": "acton",
+      "kind": "quote",
+      "family": "power",
+      "notions": [
+        "power",
+        "corruption",
+        "authority"
+      ],
+      "idea": "corrupts",
+      "title": "Power tends to corrupt",
+      "text": "Power tends to corrupt, and absolute power corrupts absolutely.",
+      "lang": "en",
+      "author": "Lord Acton",
+      "work": "Letter to Mandell Creighton",
+      "locus": "5 April 1887",
+      "date": "1887",
+      "context": "Acton argues that historians should judge the powerful by the same moral standard as anyone else — if anything more strictly. The line continues: ‘Great men are almost always bad men.’",
+      "rel": [
+        [
+          "gyges",
+          "illustrates",
+          "The ring gives the shepherd absolute power — and corrupts him at once."
+        ]
+      ]
+    },
+    {
+      "id": "machiavelli",
+      "kind": "quote",
+      "family": "power",
+      "notions": [
+        "power",
+        "fear",
+        "authority",
+        "love"
+      ],
+      "idea": "feared",
+      "title": "Safer to be feared",
+      "text": "…è molto più sicuro essere temuto che amato, quando si abbia a mancare dell’uno de’ dua.",
+      "lang": "it",
+      "tr": "…it is much safer to be feared than loved, if one of the two must be lacking.",
+      "author": "Niccolò Machiavelli",
+      "work": "Il Principe",
+      "locus": "Capitolo XVII",
+      "date": "1532",
+      "context": "Men, Machiavelli says, are ungrateful and fickle: love is a bond they break when it suits them, fear a dread of punishment that never fails. But the prince must avoid being hated — by keeping his hands off his subjects’ property and women.",
+      "beware": "Machiavelli does not recommend being hated: fear without hatred is his condition.",
+      "rel": [
+        [
+          "damocles",
+          "contradicts",
+          "The feared tyrant Dionysius lives in perpetual fear himself."
+        ]
+      ]
+    },
+    {
+      "id": "melos",
+      "kind": "precedent",
+      "family": "power",
+      "notions": [
+        "justice",
+        "force",
+        "power"
+      ],
+      "idea": "might",
+      "title": "The Melian dialogue",
+      "author": "Thucydides",
+      "work": "History of the Peloponnesian War",
+      "locus": "V.84–116",
+      "date": "416 BC",
+      "context": "Thucydides sets the dialogue just before the Athenian expedition to Sicily, which ends in catastrophe.",
+      "beware": "The Athenians speak, not Thucydides; the narrative that follows hardly endorses them.",
+      "describe": "Envoys of an imperial power tell a small neutral island that justice arises only between equals. The island refuses to submit and is destroyed.",
+      "setup": "Athenian envoys demand the surrender of Melos, a small neutral island. The Melians appeal to justice, to the gods and to the hope of help from Sparta.",
+      "punch": "The Athenians answer that right is in question only between equals in power. Melos refuses; Athens kills its men and enslaves the rest.",
+      "beats": [
+        "Athens demands that neutral Melos submit and pay tribute.",
+        "The Melians appeal to justice, to the gods and to Sparta.",
+        "The Athenians reply that right is in question only between equals in power.",
+        "Melos refuses; Athens besieges it, kills the men and enslaves the rest."
+      ],
+      "talk": {
+        "say": "“Surely international law protects small countries from their big neighbours.”",
+        "use": "The Athenians at Melos would have laughed: right, they said, is in question only between equals — the strong do what they can and the weak suffer what they must."
+      }
+    },
+    {
+      "id": "damocles",
+      "kind": "symbol",
+      "family": "power",
+      "notions": [
+        "power",
+        "fear",
+        "fortune",
+        "happiness"
+      ],
+      "idea": "precarious",
+      "title": "The sword of Damocles",
+      "author": "Cicero",
+      "work": "Tusculan Disputations",
+      "locus": "V.61–62",
+      "date": "45 BC",
+      "context": "Cicero tells the story to show that the tyrant, feared by all, can never be happy: fear runs both ways.",
+      "describe": "A flatterer envies a tyrant’s happiness and is invited to enjoy it — beneath a blade suspended by a single hair.",
+      "setup": "Damocles, a courtier, praises the wealth and happiness of Dionysius, tyrant of Syracuse. Dionysius offers to let him taste that life.",
+      "punch": "Damocles is seated at a banquet in royal splendour — then sees a sword hanging over his head by a single horsehair, and begs to leave.",
+      "beats": [
+        "A courtier flatters the tyrant Dionysius on his good fortune.",
+        "Dionysius offers him a day of the tyrant’s life.",
+        "At the feast, a sword hangs above his head by a single horsehair.",
+        "Damocles begs to be released: such happiness is not happiness."
+      ],
+      "talk": {
+        "say": "“He’s the most powerful man in the company. He must sleep like a baby.”",
+        "use": "Remember the sword of Damocles: Dionysius showed his envious courtier what power feels like — a feast beneath a blade hung by one hair."
+      }
+    },
+    {
+      "id": "rubicon",
+      "kind": "precedent",
+      "family": "power",
+      "notions": [
+        "decision",
+        "power",
+        "ambition"
+      ],
+      "idea": "irreversible",
+      "title": "Crossing the Rubicon",
+      "author": "Suetonius",
+      "work": "Life of the Deified Julius",
+      "locus": "32–33 · also Plutarch, Caesar 32",
+      "date": "49 BC",
+      "context": "The crossing began the civil war between Caesar and the senatorial party led by Pompey.",
+      "describe": "A general halts at a small river marking a legal boundary. Crossing it with his troops will make him an enemy of the state. He goes.",
+      "setup": "In January 49 BC Caesar halts at the small river marking the edge of his province. To lead his army across it into Italy is to make war on the Republic.",
+      "punch": "He hesitates on the bank, then crosses: “The die is cast.” Plutarch says he spoke the words in Greek, quoting Menander.",
+      "beats": [
+        "The Rubicon marks the edge of Caesar’s province: crossing in arms means civil war.",
+        "Caesar hesitates on the bank.",
+        "He crosses, saying that the die is cast.",
+        "Civil war follows; Caesar becomes dictator."
+      ],
+      "talk": {
+        "say": "“Once I send this resignation letter, there’s no way back.”",
+        "use": "Then you’re at the Rubicon. Caesar hesitated on the bank too — then crossed: alea iacta est."
+      },
+      "rel": [
+        [
+          "sirens",
+          "complements",
+          "Ulysses also removes the possibility of turning back."
+        ]
+      ]
+    },
+    {
+      "id": "pyrrhus",
+      "kind": "precedent",
+      "family": "power",
+      "notions": [
+        "power",
+        "fortune",
+        "decision"
+      ],
+      "idea": "costly",
+      "title": "A Pyrrhic victory",
+      "author": "Plutarch",
+      "work": "Life of Pyrrhus",
+      "locus": "21",
+      "date": "279 BC",
+      "context": "Plutarch contrasts Pyrrhus’s dwindling forces with Rome’s seemingly inexhaustible reserves.",
+      "describe": "A king wins a battle against Rome but loses so many irreplaceable men that another such win would destroy him.",
+      "setup": "King Pyrrhus of Epirus defeats the Romans at Asculum — but loses most of the friends and commanders who came with him.",
+      "punch": "Congratulated on his victory, he replies that one more such victory would ruin him.",
+      "beats": [
+        "Pyrrhus defeats Roman armies at Heraclea and Asculum.",
+        "His losses — friends, commanders, troops — cannot be replaced.",
+        "Rome fills its ranks again easily.",
+        "‘One more such victory and we are ruined.’"
+      ],
+      "talk": {
+        "say": "“We won the lawsuit — and the legal fees will bankrupt us.”",
+        "use": "A Pyrrhic victory: Pyrrhus beat the Romans at Asculum and said one more such victory would ruin him."
+      },
+      "rel": [
+        [
+          "croesus",
+          "complements",
+          "Both show success that is not what it seems."
+        ]
+      ]
+    },
+    {
+      "id": "gordian",
+      "kind": "precedent",
+      "family": "power",
+      "notions": [
+        "decision",
+        "power"
+      ],
+      "idea": "cutknot",
+      "title": "The Gordian knot",
+      "author": "Arrian",
+      "work": "Anabasis of Alexander",
+      "locus": "II.3 · also Plutarch, Alexander 18",
+      "date": "333 BC",
+      "context": "Alexander reached Gordium in Phrygia in 333 BC, early in his campaign against Persia.",
+      "beware": "It celebrates decisiveness, but also sidesteps the problem rather than solving it on its own terms.",
+      "describe": "Faced with a knot no one could untie, and a prophecy rewarding whoever did, a young king refuses the rules of the puzzle.",
+      "setup": "At Gordium stands an ancient wagon, its yoke bound with a knot so intricate that no end can be seen. Whoever undoes it, says a prophecy, will rule Asia.",
+      "punch": "Alexander cuts through it with his sword — or, in another version, pulls out the pin that held the yoke.",
+      "beats": [
+        "An ox-cart at Gordium is bound to its yoke by an intricate knot.",
+        "A prophecy promises Asia to whoever undoes it.",
+        "Alexander cuts through it with his sword.",
+        "In another version he pulls out the pin instead — just as unorthodox."
+      ],
+      "rel": [
+        [
+          "occam",
+          "complements",
+          "Both cut through a tangle with economy."
+        ]
+      ]
+    },
+    {
+      "id": "pascal",
+      "kind": "quote",
+      "family": "truth",
+      "notions": [
+        "reason",
+        "faith",
+        "knowledge"
+      ],
+      "idea": "heart",
+      "also": [
+        [
+          "certain",
+          "contests"
+        ]
+      ],
+      "title": "The heart’s reasons",
+      "text": "Le cœur a ses raisons que la raison ne connaît point.",
+      "lang": "fr",
+      "tr": "The heart has its reasons, which reason does not know.",
+      "author": "Blaise Pascal",
+      "work": "Pensées",
+      "locus": "Lafuma 423 · Brunschvicg 277",
+      "date": "1670",
+      "context": "In Pascal the heart is not mere feeling: it is the faculty that knows first principles and perceives God directly. The Pensées were notes for a defence of Christianity, published after his death.",
+      "beware": "Not a slogan for following your feelings. For Pascal the heart knows; it does not merely want.",
+      "talk": {
+        "say": "“If you can’t prove it with an argument, you have no right to believe it.”",
+        "use": "Pascal would resist that: le cœur a ses raisons que la raison ne connaît point — reason itself rests on first principles it cannot prove."
+      },
+      "rel": [
+        [
+          "descartes",
+          "contradicts",
+          "Descartes founds certainty on reason alone."
+        ],
+        [
+          "wager",
+          "complements",
+          "From the same unfinished defence of Christianity."
+        ]
+      ]
+    },
+    {
+      "id": "descartes",
+      "kind": "quote",
+      "family": "truth",
+      "notions": [
+        "certainty",
+        "doubt",
+        "reason",
+        "self-knowledge"
+      ],
+      "idea": "certain",
+      "title": "I think, therefore I am",
+      "text": "Je pense, donc je suis.",
+      "lang": "fr",
+      "tr": "I think, therefore I am.",
+      "author": "René Descartes",
+      "work": "Discours de la méthode",
+      "locus": "Quatrième partie",
+      "date": "1637",
+      "context": "Having rejected everything open to the slightest doubt — the senses, reasoning, even waking life — Descartes notices that while he doubts, he must exist. The Latin ‘cogito, ergo sum’ comes later, in the Principles (1644).",
+      "beware": "The end point of methodical doubt — not a claim that thinking is what makes life worth living."
+    },
+    {
+      "id": "kant",
+      "kind": "quote",
+      "family": "truth",
+      "notions": [
+        "reason",
+        "courage",
+        "freedom",
+        "education",
+        "authority"
+      ],
+      "idea": "dare",
+      "title": "Dare to know",
+      "text": "Sapere aude! Habe Mut, dich deines eigenen Verstandes zu bedienen!",
+      "lang": "de",
+      "tr": "Dare to know! Have the courage to use your own understanding!",
+      "author": "Immanuel Kant",
+      "work": "Beantwortung der Frage: Was ist Aufklärung?",
+      "locus": "Opening paragraph",
+      "date": "1784",
+      "context": "Enlightenment is humanity’s emergence from self-incurred immaturity — the inability to use one’s understanding without another’s guidance. Self-incurred, because the cause is a lack not of intelligence but of resolve.",
+      "talk": {
+        "say": "“I just go with whatever the experts say. It’s easier.”",
+        "use": "Kant would call that self-incurred immaturity: sapere aude — have the courage to use your own understanding."
+      },
+      "rel": [
+        [
+          "inquisitor",
+          "contradicts",
+          "The Inquisitor holds that most people cannot bear that courage."
+        ],
+        [
+          "cave",
+          "complements",
+          "Another ascent from dependence into one’s own light."
+        ]
+      ]
+    },
+    {
+      "id": "montaigne_qs",
+      "kind": "quote",
+      "family": "truth",
+      "notions": [
+        "doubt",
+        "knowledge"
+      ],
+      "idea": "knownothing",
+      "title": "What do I know?",
+      "text": "Que sais-je ?",
+      "lang": "fr",
+      "tr": "What do I know?",
+      "author": "Michel de Montaigne",
+      "work": "Essais",
+      "locus": "Livre II, chapitre 12, « Apologie de Raymond Sebond »",
+      "date": "1580",
+      "context": "Montaigne says that even ‘I doubt’ claims too much; the sceptic’s position is better put as a question. He took it as his device, beside the image of a balance.",
+      "rel": [
+        [
+          "socrates_ign",
+          "complements",
+          "Socrates’ wisdom: knowing that he does not know."
+        ],
+        [
+          "descartes",
+          "contradicts",
+          "Descartes seeks the one certainty doubt cannot touch."
+        ]
+      ]
+    },
+    {
+      "id": "bacon_power",
+      "kind": "quote",
+      "family": "truth",
+      "notions": [
+        "knowledge",
+        "power"
+      ],
+      "idea": "kpower",
+      "title": "Knowledge is power",
+      "text": "Ipsa scientia potestas est.",
+      "lang": "la",
+      "tr": "Knowledge itself is power.",
+      "author": "Francis Bacon",
+      "work": "Meditationes Sacrae",
+      "locus": "« De haeresibus »",
+      "date": "1597",
+      "context": "In context the phrase concerns God, whose knowledge and power are one; it became the motto of Bacon’s programme of mastering nature through science.",
+      "rel": [
+        [
+          "cave",
+          "complements",
+          "Plato’s knowledge liberates; Bacon’s also commands."
+        ]
+      ]
+    },
+    {
+      "id": "bacon",
+      "kind": "quote",
+      "family": "truth",
+      "notions": [
+        "knowledge",
+        "education"
+      ],
+      "idea": "graded",
+      "title": "Tasted, swallowed, digested",
+      "text": "Some books are to be tasted, others to be swallowed, and some few to be chewed and digested.",
+      "lang": "en",
+      "author": "Francis Bacon",
+      "work": "Essays",
+      "locus": "“Of Studies”",
+      "date": "1597",
+      "context": "Some books need be read only in parts, others read but not curiously, and a few read wholly, with diligence and attention.",
+      "talk": {
+        "say": "“I feel guilty abandoning books halfway.”",
+        "use": "Bacon would let you off: some books are to be tasted, others to be swallowed, and some few to be chewed and digested."
+      }
+    },
+    {
+      "id": "cave",
+      "kind": "allegory",
+      "family": "truth",
+      "notions": [
+        "truth",
+        "education",
+        "knowledge",
+        "freedom"
+      ],
+      "idea": "appearances",
+      "title": "The allegory of the cave",
+      "author": "Plato",
+      "work": "Republic",
+      "locus": "Book VII, 514a–520a",
+      "date": "c. 375 BC",
+      "context": "Socrates offers the image to Glaucon as a picture of our nature with and without education.",
+      "beware": "Not only ‘people are deceived’: Plato insists that whoever has seen the light must return to the cave.",
+      "describe": "Prisoners chained since birth take shadows on a wall for reality. One is freed, climbs painfully into the sunlight — and on returning is mocked, and would be killed, by those still chained.",
+      "essentials": [
+        "Prisoners take shadows cast by firelight for the real world.",
+        "The ascent into sunlight is painful: education turns the whole soul.",
+        "Whoever has seen must go back down — and is ridiculed."
+      ],
+      "talk": {
+        "say": "“People believe whatever their feed shows them. They’ve never seen anything else.”",
+        "use": "It is Plato’s cave: prisoners who have only seen shadows take them for reality — and laugh at whoever comes back to tell them otherwise."
+      }
+    },
+    {
+      "id": "socrates_ign",
+      "kind": "precedent",
+      "family": "truth",
+      "notions": [
+        "knowledge",
+        "doubt",
+        "self-knowledge"
+      ],
+      "idea": "knownothing",
+      "title": "The oracle at Delphi",
+      "author": "Plato",
+      "work": "Apology",
+      "locus": "21a–23b",
+      "date": "399 BC",
+      "context": "Socrates tells the story at his trial to explain how he made so many enemies.",
+      "describe": "Told by an oracle that he is the wisest of men, a philosopher sets out to prove it wrong — and discovers what his wisdom consists in.",
+      "setup": "A friend asks the oracle at Delphi whether anyone is wiser than Socrates. The oracle says no one is. Socrates, who believes he knows nothing, sets out to refute it.",
+      "punch": "He questions politicians, poets and craftsmen, and finds that they think they know what they do not. His only advantage: he does not think he knows.",
+      "beats": [
+        "The oracle says no one is wiser than Socrates.",
+        "Puzzled, he questions those reputed wise.",
+        "They believe they know what they do not.",
+        "His wisdom is to know that he does not know."
+      ]
+    },
+    {
+      "id": "occam",
+      "kind": "argument",
+      "family": "truth",
+      "notions": [
+        "knowledge",
+        "reason"
+      ],
+      "idea": "parsimony",
+      "title": "Ockham’s razor",
+      "author": "William of Ockham",
+      "work": "a principle named after him",
+      "locus": "The Latin formula is later (John Punch, 1639)",
+      "date": "14th century",
+      "context": "A principle of parsimony used by medieval logicians and attached to Ockham’s name centuries later.",
+      "beware": "It tells you which hypothesis to prefer, not which one is true.",
+      "describe": "Of competing explanations, prefer the one that assumes no more entities than are necessary.",
+      "essentials": [
+        "Do not multiply entities beyond necessity.",
+        "A rule of economy in explanation — not a proof that the simplest theory is true.",
+        "Ockham wrote that plurality should never be posited without necessity."
+      ]
+    },
+    {
+      "id": "epictetus",
+      "kind": "quote",
+      "family": "ethics",
+      "notions": [
+        "freedom",
+        "will",
+        "judgement"
+      ],
+      "idea": "inner",
+      "title": "In our control",
+      "text": "Some things are in our control and others not.",
+      "lang": "en",
+      "author": "Epictetus",
+      "work": "Enchiridion",
+      "locus": "1",
+      "date": "c. 135",
+      "context": "In our control: opinion, pursuit, desire, aversion — whatever is our own action. Not in our control: body, property, reputation, office. Freedom lies in wanting only what depends on us.",
+      "talk": {
+        "say": "“I’m furious — the flight’s cancelled and my whole week is ruined.”",
+        "use": "Epictetus begins his handbook there: some things are in our control and others not. The flight isn’t; what you make of it is."
+      },
+      "rel": [
+        [
+          "spinoza",
+          "contradicts",
+          "Spinoza denies that the will is free at all."
+        ],
+        [
+          "diogenes",
+          "illustrates",
+          "Diogenes lives the Stoic’s independence from outward goods."
+        ]
+      ]
+    },
+    {
+      "id": "seneca_dare",
+      "kind": "quote",
+      "family": "ethics",
+      "notions": [
+        "courage",
+        "fear",
+        "decision"
+      ],
+      "idea": "rehearse",
+      "title": "Because we do not dare",
+      "text": "Non quia difficilia sunt non audemus, sed quia non audemus, difficilia sunt.",
+      "lang": "la",
+      "tr": "It is not because things are difficult that we do not dare; it is because we do not dare that they are difficult.",
+      "author": "Seneca",
+      "work": "Epistulae morales ad Lucilium",
+      "locus": "Letter 104, 26",
+      "date": "c. 64",
+      "context": "Seneca argues that most of what we call impossible is merely unattempted: fear magnifies the difficulty it pretends only to observe.",
+      "rel": [
+        [
+          "seneca_hard",
+          "complements",
+          "The practice that dissolves the fear."
+        ]
+      ]
+    },
+    {
+      "id": "seneca_hard",
+      "kind": "argument",
+      "family": "ethics",
+      "notions": [
+        "comfort",
+        "fear",
+        "resilience",
+        "courage"
+      ],
+      "idea": "rehearse",
+      "title": "Rehearsed poverty",
+      "author": "Seneca",
+      "work": "Epistulae morales ad Lucilium",
+      "locus": "Letter 18",
+      "date": "c. 64",
+      "context": "Written during the Saturnalia, when Rome feasted. Seneca recommends a rehearsal of poverty — not as penance, but as freedom from fear.",
+      "describe": "Set aside a few days at a time to live on the plainest food and roughest clothing, then ask yourself whether this is what you were afraid of.",
+      "essentials": [
+        "Practise hardship voluntarily, in times of plenty.",
+        "The fear of losing comfort is worse than its loss.",
+        "Having tasted little, fortune can take less from you."
+      ]
+    },
+    {
+      "id": "kant_ci",
+      "kind": "quote",
+      "family": "ethics",
+      "notions": [
+        "duty",
+        "reason",
+        "justice"
+      ],
+      "idea": "universal",
+      "title": "The categorical imperative",
+      "text": "Handle nur nach derjenigen Maxime, durch die du zugleich wollen kannst, dass sie ein allgemeines Gesetz werde.",
+      "lang": "de",
+      "tr": "Act only on that maxim through which you can at the same time will that it should become a universal law.",
+      "author": "Immanuel Kant",
+      "work": "Grundlegung zur Metaphysik der Sitten",
+      "locus": "Zweiter Abschnitt",
+      "date": "1785",
+      "context": "Moral worth lies not in consequences but in acting from duty. The test: could the principle of my action hold for everyone without contradiction? A lying promise fails: if all lied, no promise would be believed.",
+      "rel": [
+        [
+          "gyges",
+          "contradicts",
+          "Kant’s duty binds whether or not anyone is watching."
+        ]
+      ]
+    },
+    {
+      "id": "socrates",
+      "kind": "quote",
+      "family": "ethics",
+      "notions": [
+        "self-knowledge",
+        "virtue"
+      ],
+      "idea": "examined",
+      "title": "The unexamined life",
+      "text": "The unexamined life is not worth living.",
+      "lang": "en",
+      "author": "Plato",
+      "work": "Apology",
+      "locus": "38a",
+      "date": "399 BC",
+      "context": "Offered exile if he will keep quiet, Socrates refuses: to discuss virtue every day is the greatest good for a human being.",
+      "rel": [
+        [
+          "austen",
+          "complements",
+          "Austen shows what an examination can cost."
+        ]
+      ]
+    },
+    {
+      "id": "aristotle_mean",
+      "kind": "argument",
+      "family": "ethics",
+      "notions": [
+        "virtue",
+        "judgement",
+        "courage"
+      ],
+      "idea": "mean",
+      "title": "Virtue as a mean",
+      "author": "Aristotle",
+      "work": "Nicomachean Ethics",
+      "locus": "II.6",
+      "date": "c. 340 BC",
+      "context": "Aristotle’s account of moral virtue as a habit formed by practice, guided by phronesis.",
+      "describe": "Each virtue lies between two vices, one of excess and one of deficiency: courage between rashness and cowardice, generosity between prodigality and meanness.",
+      "essentials": [
+        "Virtue is a settled disposition, chosen.",
+        "It lies in a mean between excess and deficiency.",
+        "The mean is relative to us and found by practical wisdom — not an arithmetic midpoint."
+      ]
+    },
+    {
+      "id": "gyges",
+      "kind": "argument",
+      "family": "ethics",
+      "notions": [
+        "justice",
+        "virtue",
+        "power",
+        "corruption"
+      ],
+      "idea": "unseen",
+      "title": "The ring of Gyges",
+      "author": "Plato",
+      "work": "Republic",
+      "locus": "Book II, 359c–360d",
+      "date": "c. 375 BC",
+      "context": "Glaucon restates, as forcefully as he can, the view that justice is a compromise among the weak — so that Socrates may refute it.",
+      "describe": "A shepherd finds a ring that makes him invisible. Within days he seduces the queen, kills the king and takes the throne. Would anyone remain just if they could never be seen?",
+      "essentials": [
+        "A shepherd finds a ring that makes him invisible.",
+        "Unseen, he seduces the queen, murders the king and seizes power.",
+        "Glaucon’s challenge: people are just only for fear of being caught."
+      ],
+      "talk": {
+        "say": "“Most people only follow the rules because they’re afraid of getting caught.”",
+        "use": "That is Glaucon’s argument with the ring of Gyges — and the rest of the Republic tries to prove him wrong."
+      }
+    },
+    {
+      "id": "caesar",
+      "kind": "quote",
+      "family": "ethics",
+      "notions": [
+        "responsibility",
+        "fortune",
+        "ambition",
+        "will"
+      ],
+      "idea": "responsibility",
+      "title": "Not in our stars",
+      "text": "The fault, dear Brutus, is not in our stars,\nBut in ourselves, that we are underlings.",
+      "lang": "en",
+      "author": "William Shakespeare",
+      "work": "Julius Caesar",
+      "locus": "Act I, scene 2",
+      "date": "1599",
+      "context": "Cassius complains that Caesar bestrides the world like a Colossus. Men are at some time masters of their fates: their subordination is their own doing. It is persuasion with a purpose.",
+      "beware": "A conspirator’s persuasion; the play hardly endorses where it leads.",
+      "rel": [
+        [
+          "sartre",
+          "complements",
+          "Sartre makes the same refusal of excuses into a philosophy."
+        ]
+      ]
+    },
+    {
+      "id": "diogenes",
+      "kind": "precedent",
+      "family": "ethics",
+      "notions": [
+        "freedom",
+        "desire",
+        "power",
+        "happiness"
+      ],
+      "idea": "selfsuff",
+      "title": "Diogenes and Alexander",
+      "author": "Plutarch",
+      "work": "Life of Alexander",
+      "locus": "14",
+      "date": "c. 336 BC",
+      "context": "Whether or not it happened, the story became the emblem of Cynic self-sufficiency.",
+      "describe": "A conqueror at the height of his power offers a philosopher anything he wishes. The philosopher asks only that he move out of the light.",
+      "setup": "At Corinth, the young Alexander finds the philosopher Diogenes lying in the sun and asks whether he wants anything.",
+      "punch": "“Stand a little out of my sun.” Alexander tells his laughing companions: “If I were not Alexander, I would be Diogenes.”",
+      "beats": [
+        "Alexander, newly acclaimed leader of the Greeks, visits Diogenes at Corinth.",
+        "The philosopher lies in the sun; Alexander asks if he wants anything.",
+        "Diogenes asks him to stand a little out of his sun.",
+        "Alexander: “If I were not Alexander, I would be Diogenes.”"
+      ],
+      "talk": {
+        "say": "“They offered me a promotion at twice the salary — but I’d lose my free afternoons. I said no.”",
+        "use": "Very Diogenes: Alexander offered him anything, and he asked only that the king stand out of his sun."
+      },
+      "rel": [
+        [
+          "voltaire",
+          "complements",
+          "Candide also answers the world’s grandeur with a modest life."
+        ]
+      ]
+    },
+    {
+      "id": "hamlet",
+      "kind": "quote",
+      "family": "nature",
+      "notions": [
+        "judgement",
+        "suffering"
+      ],
+      "idea": "judgements",
+      "title": "Thinking makes it so",
+      "text": "There is nothing either good or bad, but thinking makes it so.",
+      "lang": "en",
+      "author": "William Shakespeare",
+      "work": "Hamlet",
+      "locus": "Act II, scene 2",
+      "date": "c. 1600",
+      "context": "Hamlet tells Rosencrantz and Guildenstern that Denmark is a prison. When they disagree, he answers that it is none to them — to him it is one. A bitter jibe at two friends he suspects are spies.",
+      "beware": "A melancholy prince sparring with spies, not Shakespeare’s philosophy. Its Stoic ancestor is Epictetus.",
+      "talk": {
+        "say": "“Losing that job was a disaster. Although… I’ve never been happier since.”",
+        "use": "As Hamlet says, there is nothing either good or bad, but thinking makes it so — though he says it to make a prison of Denmark."
+      },
+      "rel": [
+        [
+          "caesar",
+          "complements",
+          "Another Shakespearean voice placing the cause in us."
+        ]
+      ]
+    },
+    {
+      "id": "hamlet2",
+      "kind": "quote",
+      "family": "nature",
+      "notions": [
+        "human-nature",
+        "dignity",
+        "reason"
+      ],
+      "idea": "dignity",
+      "title": "What a piece of work is a man",
+      "text": "What a piece of work is a man! How noble in reason! How infinite in faculty!",
+      "lang": "en",
+      "author": "William Shakespeare",
+      "work": "Hamlet",
+      "locus": "Act II, scene 2",
+      "date": "c. 1600",
+      "context": "The praise rises to ‘the paragon of animals’ — and collapses: ‘And yet, to me, what is this quintessence of dust? Man delights not me.’",
+      "beware": "Read in full, the speech is a lament: the praise exists to be withdrawn.",
+      "rel": [
+        [
+          "pascal_reed",
+          "complements",
+          "Pascal also holds greatness and frailty together."
+        ]
+      ]
+    },
+    {
+      "id": "pascal_reed",
+      "kind": "quote",
+      "family": "nature",
+      "notions": [
+        "dignity",
+        "reason",
+        "human-nature"
+      ],
+      "idea": "dignity",
+      "title": "A thinking reed",
+      "text": "L’homme n’est qu’un roseau, le plus faible de la nature ; mais c’est un roseau pensant.",
+      "lang": "fr",
+      "tr": "Man is only a reed, the weakest in nature; but he is a thinking reed.",
+      "author": "Blaise Pascal",
+      "work": "Pensées",
+      "locus": "Lafuma 200 · Brunschvicg 347",
+      "date": "1670",
+      "context": "A vapour, a drop of water is enough to kill a man; yet when the universe crushes him, he is nobler than what kills him, because he knows he dies. All our dignity lies in thought.",
+      "rel": [
+        [
+          "pascal_silence",
+          "complements",
+          "The same thinking reed, before the silence of infinite space."
+        ]
+      ]
+    },
+    {
+      "id": "spinoza",
+      "kind": "quote",
+      "family": "nature",
+      "notions": [
+        "freedom",
+        "necessity",
+        "will"
+      ],
+      "idea": "illusion",
+      "also": [
+        [
+          "inner",
+          "contests"
+        ],
+        [
+          "condemned",
+          "contests"
+        ]
+      ],
+      "title": "The illusion of freedom",
+      "text": "Falluntur homines quod se liberos esse putant, quae opinio in hoc solo consistit, quod suarum actionum sint conscii et ignari causarum a quibus determinantur.",
+      "lang": "la",
+      "tr": "Men are mistaken in thinking themselves free; this opinion consists only in their being conscious of their actions and ignorant of the causes by which they are determined.",
+      "author": "Baruch Spinoza",
+      "work": "Ethica",
+      "locus": "Pars II, propositio 35, scholium",
+      "date": "1677",
+      "context": "For Spinoza nothing in nature is contingent; the will is not free. Yet he is a philosopher of freedom: we become free not by escaping necessity but by understanding it.",
+      "beware": "Spinoza is not a fatalist counselling passivity: understanding the causes that move us is how we become active.",
+      "rel": [
+        [
+          "sartre",
+          "contradicts",
+          "Sartre: existence precedes essence, and nothing determines our choice."
+        ],
+        [
+          "epictetus",
+          "contradicts",
+          "Epictetus places our freedom in the will itself."
+        ]
+      ]
+    },
+    {
+      "id": "austen",
+      "kind": "quote",
+      "family": "nature",
+      "notions": [
+        "self-knowledge",
+        "judgement",
+        "vanity"
+      ],
+      "idea": "humbled",
+      "title": "I never knew myself",
+      "text": "Till this moment I never knew myself.",
+      "lang": "en",
+      "author": "Jane Austen",
+      "work": "Pride and Prejudice",
+      "locus": "Chapter 36",
+      "date": "1813",
+      "context": "Darcy’s letter overturns what Elizabeth believed about him and about Wickham. She, who prided herself on discernment, was led by vanity. ‘How despicably I have acted!’ she exclaims.",
+      "beware": "Not happy self-discovery: Elizabeth is ashamed of her own vanity."
+    },
+    {
+      "id": "montaigne",
+      "kind": "quote",
+      "family": "nature",
+      "notions": [
+        "self-knowledge",
+        "human-nature"
+      ],
+      "idea": "everylife",
+      "title": "The whole human condition",
+      "text": "Chaque homme porte la forme entière de l’humaine condition.",
+      "lang": "fr",
+      "tr": "Every man bears the whole form of the human condition.",
+      "author": "Michel de Montaigne",
+      "work": "Essais",
+      "locus": "Livre III, chapitre 2, « Du repentir »",
+      "date": "1588",
+      "context": "Authors usually present themselves by some special mark; Montaigne presents himself as a whole — and since every person carries the whole human condition, studying himself is studying humanity.",
+      "rel": [
+        [
+          "terence",
+          "complements",
+          "Nothing human is alien to someone who carries the whole human condition."
+        ]
+      ]
+    },
+    {
+      "id": "rochefoucauld",
+      "kind": "quote",
+      "family": "nature",
+      "notions": [
+        "self-love",
+        "suffering",
+        "judgement"
+      ],
+      "idea": "selflove",
+      "title": "The misfortunes of others",
+      "text": "Nous avons tous assez de force pour supporter les maux d’autrui.",
+      "lang": "fr",
+      "tr": "We all have strength enough to bear the misfortunes of others.",
+      "author": "François de La Rochefoucauld",
+      "work": "Maximes",
+      "locus": "Maxime 19",
+      "date": "1665",
+      "context": "The Maximes trace apparent virtues back to amour-propre. This one turns stoic fortitude into irony.",
+      "beware": "Irony, not advice. Quoted as praise of stoicism, it turns against its subject.",
+      "rel": [
+        [
+          "terence",
+          "contradicts",
+          "Terence’s Chremes claims that nothing human is foreign to him."
+        ]
+      ]
+    },
+    {
+      "id": "terence",
+      "kind": "quote",
+      "family": "nature",
+      "notions": [
+        "human-nature",
+        "society"
+      ],
+      "idea": "nothinghuman",
+      "title": "Nothing human is alien",
+      "text": "Homo sum, humani nihil a me alienum puto.",
+      "lang": "la",
+      "tr": "I am a human being; I consider nothing human alien to me.",
+      "author": "Terence",
+      "work": "Heauton Timorumenos",
+      "locus": "Act I, line 77",
+      "date": "163 BC",
+      "context": "Chremes sees his neighbour working himself to exhaustion and asks why. Told to mind his own business, he replies with this line. Cicero and Montaigne made it a motto of human sympathy.",
+      "beware": "In context it is a curious neighbour’s excuse for meddling."
+    },
+    {
+      "id": "buridan",
+      "kind": "argument",
+      "family": "nature",
+      "notions": [
+        "decision",
+        "will",
+        "reason"
+      ],
+      "idea": "paralysis",
+      "title": "Buridan’s ass",
+      "author": "Attributed to Jean Buridan",
+      "work": "a satire of his theory of the will",
+      "locus": "Not in his surviving writings",
+      "date": "14th century",
+      "context": "Attached to Buridan’s name by critics of his account of the will; versions exist in Aristotle and al-Ghazali.",
+      "describe": "A donkey stands exactly halfway between two identical bales of hay. Having no reason to prefer either, it cannot choose — and starves.",
+      "essentials": [
+        "A donkey between two equal bales starves for want of a reason to choose.",
+        "It mocks the view that the will must follow the judgement of the greater good.",
+        "Aristotle had already imagined a man equally hungry and thirsty."
+      ],
+      "talk": {
+        "say": "“I’ve spent two months comparing these two flats. They’re equally good and I still can’t decide.”",
+        "use": "You’re Buridan’s ass between two bales of hay — when the options are equal, any choice beats starving."
+      }
+    },
+    {
+      "id": "sirens",
+      "kind": "myth",
+      "family": "nature",
+      "notions": [
+        "will",
+        "desire",
+        "decision",
+        "self-knowledge"
+      ],
+      "idea": "precommit",
+      "title": "Ulysses and the Sirens",
+      "author": "Homer",
+      "work": "Odyssey",
+      "locus": "Book XII",
+      "date": "c. 8th century BC",
+      "context": "One of the trials of the homeward voyage, told by Odysseus at the Phaeacian court.",
+      "describe": "A captain who knows he will not resist a deadly temptation arranges in advance that he cannot act on it.",
+      "setup": "Circe warns Odysseus that the Sirens’ song lures every sailor who hears it to his death. He wants to hear it — and survive.",
+      "punch": "He stops his crew’s ears with beeswax and has himself bound to the mast, ordering them to tighten the ropes if he begs. He begs; they bind him tighter.",
+      "beats": [
+        "Circe warns that the Sirens’ song lures sailors to their death.",
+        "Odysseus stops his crew’s ears with beeswax.",
+        "He has himself bound to the mast, ordering them to ignore his pleas.",
+        "Hearing the song, he begs; they bind him tighter, and the ship passes."
+      ],
+      "talk": {
+        "say": "“I deleted the app and gave my password to my sister. I know I’d give in otherwise.”",
+        "use": "You’ve tied yourself to the mast like Ulysses: you know your future self will beg, so you’ve arranged not to be obeyed."
+      }
+    },
+    {
+      "id": "nietzsche_why",
+      "kind": "quote",
+      "family": "existence",
+      "notions": [
+        "purpose",
+        "suffering",
+        "resilience",
+        "meaning",
+        "will"
+      ],
+      "idea": "purpose",
+      "title": "A why to live",
+      "text": "Hat man sein warum? des Lebens, so verträgt man sich fast mit jedem wie?",
+      "lang": "de",
+      "tr": "He who has a why to live can bear almost any how.",
+      "author": "Friedrich Nietzsche",
+      "work": "Götzen-Dämmerung",
+      "locus": "Sprüche und Pfeile, 12",
+      "date": "1889",
+      "context": "The maxim continues: ‘Man does not strive for happiness; only the Englishman does.’ Nietzsche’s point is that purpose, not comfort, is what human beings need.",
+      "beware": "Nietzsche is not promising that meaning removes suffering — only that it makes it bearable. Frankl made the line famous after the camps.",
+      "talk": {
+        "say": "“I don’t know how she does it — three jobs, night classes, and she never complains.”",
+        "use": "Nietzsche has a line for that: he who has a why to live can bear almost any how."
+      },
+      "rel": [
+        [
+          "frankl",
+          "develops",
+          "Frankl tested the maxim in the camps and built a therapy on it."
+        ],
+        [
+          "lastman",
+          "contradicts",
+          "The last men seek happiness without any why."
+        ]
+      ]
+    },
+    {
+      "id": "frankl",
+      "kind": "argument",
+      "family": "existence",
+      "notions": [
+        "meaning",
+        "suffering",
+        "purpose",
+        "resilience",
+        "freedom"
+      ],
+      "idea": "purpose",
+      "title": "Meaning in suffering",
+      "author": "Viktor Frankl",
+      "work": "Man’s Search for Meaning",
+      "locus": "1946",
+      "date": "1946",
+      "context": "Frankl built logotherapy on this observation; he cites Nietzsche’s maxim about the why and the how.",
+      "describe": "A psychiatrist who survived the camps observes that those who held on to a meaning — a task, a person, a way of bearing their fate — were best able to endure.",
+      "essentials": [
+        "Meaning, not pleasure or power, is the primary human motive.",
+        "When a situation cannot be changed, we remain free to choose our attitude to it.",
+        "Meaning can be found in a task, in love, and in how one bears unavoidable suffering."
+      ],
+      "rel": [
+        [
+          "epictetus",
+          "complements",
+          "The last freedom — our attitude — is a Stoic freedom."
+        ]
+      ]
+    },
+    {
+      "id": "sisyphus",
+      "kind": "myth",
+      "family": "existence",
+      "notions": [
+        "meaning",
+        "suffering",
+        "time"
+      ],
+      "idea": "absurd",
+      "title": "Sisyphus",
+      "author": "Albert Camus",
+      "work": "Le Mythe de Sisyphe",
+      "locus": "1942 · the myth is in Homer, Odyssey XI",
+      "date": "1942",
+      "context": "Camus defines the absurd as the clash between our demand for meaning and the world’s silence; his answer is neither hope nor suicide, but revolt.",
+      "describe": "A man condemned to an endless, futile labour becomes, for a modern writer, the hero of a life without given meaning.",
+      "setup": "The gods condemn Sisyphus to roll a rock to the top of a mountain, from which it falls back of its own weight — forever.",
+      "punch": "Camus pauses on Sisyphus walking back down, lucid about his fate. Scorn of the gods turns the punishment into revolt — and Camus asks us to picture him happy.",
+      "beats": [
+        "Sisyphus is condemned to push a rock uphill forever.",
+        "Each time it rolls back down.",
+        "Camus watches him descend, conscious of his fate.",
+        "Lucidity and revolt: one should imagine Sisyphus happy."
+      ],
+      "rel": [
+        [
+          "augustine",
+          "contradicts",
+          "Augustine finds rest for the restless heart in God."
+        ],
+        [
+          "pascal_silence",
+          "complements",
+          "The same silence of the world — answered by revolt rather than faith."
+        ]
+      ]
+    },
+    {
+      "id": "sartre",
+      "kind": "argument",
+      "family": "existence",
+      "notions": [
+        "freedom",
+        "responsibility",
+        "god",
+        "decision"
+      ],
+      "idea": "condemned",
+      "title": "Condemned to be free",
+      "author": "Jean-Paul Sartre",
+      "work": "L’existentialisme est un humanisme",
+      "locus": "1946",
+      "date": "1946",
+      "context": "A public lecture of 1945 defending existentialism against the charge of despair.",
+      "describe": "There is no human nature given in advance and no God to define us: we exist first and make ourselves by our choices — with no excuses.",
+      "essentials": [
+        "Existence precedes essence: we are what we make of ourselves.",
+        "Without God or fixed nature, there are no excuses.",
+        "In choosing for myself, I choose an image of what a human being should be."
+      ],
+      "rel": [
+        [
+          "spinoza",
+          "contradicts",
+          "Spinoza: our sense of free choice is ignorance of causes."
+        ]
+      ]
+    },
+    {
+      "id": "pascal_silence",
+      "kind": "quote",
+      "family": "existence",
+      "notions": [
+        "meaning",
+        "fear",
+        "god"
+      ],
+      "idea": "absurd",
+      "title": "The eternal silence",
+      "text": "Le silence éternel de ces espaces infinis m’effraie.",
+      "lang": "fr",
+      "tr": "The eternal silence of these infinite spaces frightens me.",
+      "author": "Blaise Pascal",
+      "work": "Pensées",
+      "locus": "Lafuma 201 · Brunschvicg 206",
+      "date": "1670",
+      "context": "Among the notes for his apology. Whether it is Pascal’s own dread or that of the libertine he addresses, it names the new cosmos of physics: infinite, mute, without a place for us.",
+      "beware": "Pascal does not end in dread: the fragment belongs to an argument meant to lead towards God."
+    },
+    {
+      "id": "voltaire",
+      "kind": "quote",
+      "family": "existence",
+      "notions": [
+        "meaning",
+        "happiness"
+      ],
+      "idea": "cultivate",
+      "title": "Cultivate our garden",
+      "text": "Il faut cultiver notre jardin.",
+      "lang": "fr",
+      "tr": "We must cultivate our garden.",
+      "author": "Voltaire",
+      "work": "Candide, ou l’Optimisme",
+      "locus": "Chapitre 30",
+      "date": "1759",
+      "context": "After every misfortune the companions settle on a small farm. Pangloss still insists that all was for the best. Candide replies: ‘That is well said, but we must cultivate our garden.’",
+      "beware": "Often read as quietism; in context it answers Pangloss’s metaphysics, and the garden is worked together."
+    },
+    {
+      "id": "recurrence",
+      "kind": "argument",
+      "family": "existence",
+      "notions": [
+        "meaning",
+        "time",
+        "happiness",
+        "will"
+      ],
+      "idea": "willagain",
+      "title": "The eternal recurrence",
+      "author": "Friedrich Nietzsche",
+      "work": "Die fröhliche Wissenschaft",
+      "locus": "§ 341",
+      "date": "1882",
+      "context": "Posed as a question at the end of Book IV of The Gay Science.",
+      "describe": "A demon whispers that you will live this exact life again, innumerable times, every pain and joy in the same order. Would you curse him — or call it divine?",
+      "essentials": [
+        "Imagine living this exact life again, endlessly.",
+        "‘The heaviest weight’: the thought tests every choice.",
+        "The ideal is to affirm one’s life so fully that one would will its return."
+      ],
+      "rel": [
+        [
+          "croesus",
+          "complements",
+          "Both judge a life as a whole."
+        ]
+      ]
+    },
+    {
+      "id": "lastman",
+      "kind": "episode",
+      "family": "society",
+      "notions": [
+        "comfort",
+        "happiness",
+        "ambition"
+      ],
+      "idea": "comforts",
+      "title": "The last man",
+      "author": "Friedrich Nietzsche",
+      "work": "Also sprach Zarathustra",
+      "locus": "Vorrede, 5",
+      "date": "1883",
+      "context": "The last man is the opposite of the Übermensch: a humanity that no longer wants to rise above itself.",
+      "describe": "A prophet warns a crowd of a future humanity that has abolished struggle and longing, content with small pleasures — and the crowd asks for it.",
+      "setup": "Zarathustra tries to shake the crowd in the market place by describing the most contemptible of men: the last man.",
+      "punch": "Everyone wants the same, everyone is the same; a little poison now and then for pleasant dreams. ‘We have invented happiness,’ say the last men, and blink. The crowd cheers: give us the last man!",
+      "beats": [
+        "Zarathustra warns the crowd of the most contemptible man.",
+        "The last man wants comfort, warmth, no risk, no greatness.",
+        "‘We have invented happiness,’ the last men say, and blink.",
+        "The crowd cries: give us this last man!"
+      ],
+      "rel": [
+        [
+          "brave",
+          "complements",
+          "Huxley imagines the same contentment as a whole society."
+        ]
+      ]
+    },
+    {
+      "id": "brave",
+      "kind": "episode",
+      "family": "society",
+      "notions": [
+        "comfort",
+        "happiness",
+        "freedom",
+        "society"
+      ],
+      "idea": "comforts",
+      "also": [
+        [
+          "flight",
+          "complements"
+        ]
+      ],
+      "title": "Brave New World",
+      "author": "Aldous Huxley",
+      "work": "Brave New World",
+      "locus": "1932",
+      "date": "1932",
+      "context": "Huxley’s dystopia rules not by terror but by satisfaction.",
+      "describe": "A novel of a future society that keeps everyone content through conditioning, pleasure and a drug — at the price of art, truth and freedom.",
+      "setup": "In the World State, children are bred and conditioned for their caste, sex is recreational and unhappiness is dissolved with a drug called soma.",
+      "punch": "A ‘Savage’ raised outside the system demands the right to be unhappy — to poetry, danger, God, sin and suffering. The Controller grants it, and the experiment ends badly.",
+      "beats": [
+        "Humans are bred and conditioned for their social caste.",
+        "Stability is kept by pleasure, consumption and soma.",
+        "A ‘Savage’ claims the right to be unhappy.",
+        "The world cannot accommodate him."
+      ],
+      "rel": [
+        [
+          "inquisitor",
+          "complements",
+          "The Inquisitor’s bread, perfected by technology."
+        ]
+      ]
+    },
+    {
+      "id": "aristotle_pol",
+      "kind": "quote",
+      "family": "society",
+      "notions": [
+        "human-nature",
+        "society"
+      ],
+      "idea": "political",
+      "title": "A political animal",
+      "text": "Man is by nature a political animal.",
+      "lang": "en",
+      "author": "Aristotle",
+      "work": "Politics",
+      "locus": "I.2, 1253a",
+      "date": "c. 330 BC",
+      "context": "The city is prior to the individual, as the whole to the part. Whoever can live outside it is ‘either a beast or a god’. Speech, which declares the just and unjust, marks humans out for life in common.",
+      "rel": [
+        [
+          "hobbes",
+          "contradicts",
+          "For Hobbes society is an artifice built against our nature."
+        ]
+      ]
+    },
+    {
+      "id": "tocqueville",
+      "kind": "argument",
+      "family": "society",
+      "notions": [
+        "society",
+        "freedom",
+        "power"
+      ],
+      "idea": "majority",
+      "title": "The tyranny of the majority",
+      "author": "Alexis de Tocqueville",
+      "work": "De la démocratie en Amérique",
+      "locus": "Tome I, 2e partie, chapitre 7",
+      "date": "1835",
+      "context": "Tocqueville admired American democracy and feared what it could do to independence of mind.",
+      "describe": "In a democracy the majority’s power is not only political: it presses on opinion itself, so that dissent is not forbidden but quietly made impossible.",
+      "essentials": [
+        "Democratic majorities claim omnipotence in politics.",
+        "The real danger is pressure on thought — conformity, not chains.",
+        "Free institutions and associations are needed as counterweights."
+      ],
+      "rel": [
+        [
+          "mill",
+          "develops",
+          "Mill’s On Liberty takes up Tocqueville’s fear of social tyranny."
+        ]
+      ]
+    },
+    {
+      "id": "santayana",
+      "kind": "quote",
+      "family": "society",
+      "notions": [
+        "history",
+        "time"
+      ],
+      "idea": "historyI",
+      "title": "Condemned to repeat it",
+      "text": "Those who cannot remember the past are condemned to repeat it.",
+      "lang": "en",
+      "author": "George Santayana",
+      "work": "The Life of Reason",
+      "locus": "Vol. I, Reason in Common Sense, chapter 12",
+      "date": "1905",
+      "context": "Santayana is writing about the conditions of progress: when experience is not retained, as among savages, infancy is perpetual. The line is about memory as the basis of learning.",
+      "beware": "Often misquoted as ‘those who do not learn history…’ and attributed to Churchill or Burke."
+    },
+    {
+      "id": "montaigne_friend",
+      "kind": "quote",
+      "family": "love",
+      "notions": [
+        "friendship",
+        "love",
+        "reason"
+      ],
+      "idea": "friendshipI",
+      "title": "Because it was he",
+      "text": "Parce que c’était lui, parce que c’était moi.",
+      "lang": "fr",
+      "tr": "Because it was he, because it was I.",
+      "author": "Michel de Montaigne",
+      "work": "Essais",
+      "locus": "Livre I, chapitre 28, « De l’amitié »",
+      "date": "1588",
+      "context": "Writing of Étienne de La Boétie, who died young, Montaigne says that if pressed to say why he loved him, he can only answer: because it was he, because it was I.",
+      "rel": [
+        [
+          "rochefoucauld_love",
+          "contradicts",
+          "La Rochefoucauld suspects our loves are borrowed from books."
+        ]
+      ]
+    },
+    {
+      "id": "rochefoucauld_love",
+      "kind": "quote",
+      "family": "love",
+      "notions": [
+        "love",
+        "desire",
+        "self-love"
+      ],
+      "idea": "learnedlove",
+      "title": "Never heard of love",
+      "text": "Il y a des gens qui n’auraient jamais été amoureux s’ils n’avaient jamais entendu parler de l’amour.",
+      "lang": "fr",
+      "tr": "Some people would never have fallen in love had they never heard of love.",
+      "author": "François de La Rochefoucauld",
+      "work": "Maximes",
+      "locus": "Maxime 136",
+      "date": "1665",
+      "context": "Among the maxims on love: much of what we feel is learned from the stories and conventions that tell us what to feel."
+    },
+    {
+      "id": "sonnet116",
+      "kind": "quote",
+      "family": "love",
+      "notions": [
+        "love",
+        "time"
+      ],
+      "idea": "constant",
+      "title": "Love is not love",
+      "text": "Love is not love\nWhich alters when it alteration finds,",
+      "lang": "en",
+      "author": "William Shakespeare",
+      "work": "Sonnets",
+      "locus": "Sonnet 116",
+      "date": "1609",
+      "context": "The sonnet defines love by what it is not: it does not bend with time’s ‘bending sickle’ but ‘bears it out even to the edge of doom’.",
+      "rel": [
+        [
+          "rochefoucauld_love",
+          "contradicts",
+          "La Rochefoucauld would doubt such constancy."
+        ]
+      ]
+    },
+    {
+      "id": "aristophanes",
+      "kind": "myth",
+      "family": "love",
+      "notions": [
+        "love",
+        "desire"
+      ],
+      "idea": "otherhalf",
+      "title": "The other half",
+      "author": "Plato",
+      "work": "Symposium",
+      "locus": "189c–193d · Aristophanes’ speech",
+      "date": "c. 380 BC",
+      "context": "One of the speeches in the Symposium before Socrates offers Diotima’s ladder of love.",
+      "describe": "A comic poet explains love by a myth: we were once whole beings, cut in two by the gods, and spend our lives seeking our missing half.",
+      "setup": "At a banquet in praise of Love, the comic poet Aristophanes tells how humans were once double beings, round, with four arms and four legs.",
+      "punch": "Zeus split them in two for their pride. Ever since, each half searches for its other; love is the name for the desire and pursuit of the whole.",
+      "beats": [
+        "Humans were once double, round and powerful.",
+        "They grew proud, and Zeus cut them in half.",
+        "Each half longs for its other.",
+        "Love is the desire and pursuit of the whole."
+      ]
+    },
+    {
+      "id": "keats",
+      "kind": "quote",
+      "family": "art",
+      "notions": [
+        "beauty",
+        "truth",
+        "art"
+      ],
+      "idea": "beautytruth",
+      "title": "Beauty is truth",
+      "text": "“Beauty is truth, truth beauty,” — that is all\nYe know on earth, and all ye need to know.",
+      "lang": "en",
+      "author": "John Keats",
+      "work": "Ode on a Grecian Urn",
+      "locus": "Lines 49–50",
+      "date": "1820",
+      "context": "Whether the urn speaks the whole couplet, or only the first phrase, has been argued about since publication. The ode contemplates art’s permanence against the passing of life.",
+      "rel": [
+        [
+          "nietzsche_art",
+          "contradicts",
+          "Nietzsche: art protects us from truth rather than revealing it."
+        ]
+      ]
+    },
+    {
+      "id": "wilde",
+      "kind": "quote",
+      "family": "art",
+      "notions": [
+        "art",
+        "beauty"
+      ],
+      "idea": "artuseless",
+      "title": "All art is quite useless",
+      "text": "All art is quite useless.",
+      "lang": "en",
+      "author": "Oscar Wilde",
+      "work": "The Picture of Dorian Gray",
+      "locus": "The Preface",
+      "date": "1891",
+      "context": "Wilde’s preface answers critics who found the novel immoral: there is no such thing as a moral or immoral book; books are well written or badly written."
+    },
+    {
+      "id": "nietzsche_art",
+      "kind": "quote",
+      "family": "art",
+      "notions": [
+        "art",
+        "truth",
+        "suffering"
+      ],
+      "idea": "artsaves",
+      "title": "Not to perish of the truth",
+      "text": "Wir haben die Kunst, damit wir nicht an der Wahrheit zugrunde gehen.",
+      "lang": "de",
+      "tr": "We have art so that we do not perish of the truth.",
+      "author": "Friedrich Nietzsche",
+      "work": "Nachgelassene Fragmente",
+      "locus": "1888, 16[40]",
+      "date": "1888",
+      "context": "For the late Nietzsche truth is ugly — the world is without meaning — and art is the great stimulant that makes life possible in spite of it."
+    },
+    {
+      "id": "horace",
+      "kind": "quote",
+      "family": "time",
+      "notions": [
+        "time",
+        "happiness",
+        "death"
+      ],
+      "idea": "carpe",
+      "title": "Seize the day",
+      "text": "Carpe diem, quam minimum credula postero.",
+      "lang": "la",
+      "tr": "Seize the day, trusting as little as possible in tomorrow.",
+      "author": "Horace",
+      "work": "Odes",
+      "locus": "I.11",
+      "date": "23 BC",
+      "context": "The ode tells Leuconoe not to ask the Babylonian numbers how long the gods will give: strain the wine, cut long hope short — while we talk, envious time has fled.",
+      "beware": "‘Carpe’ is a gardener’s verb — pluck, harvest — not a call to frantic action."
+    },
+    {
+      "id": "montaigne_death",
+      "kind": "quote",
+      "family": "time",
+      "notions": [
+        "death",
+        "fear"
+      ],
+      "idea": "learndie",
+      "title": "To learn to die",
+      "text": "Que philosopher, c’est apprendre à mourir.",
+      "lang": "fr",
+      "tr": "That to philosophise is to learn to die.",
+      "author": "Michel de Montaigne",
+      "work": "Essais",
+      "locus": "Livre I, chapitre 20 — its title",
+      "date": "1580",
+      "context": "Montaigne borrows from Cicero, who borrows from Plato’s Phaedo: philosophy detaches the soul from the body. His own advice is to familiarise oneself with death so as to be free of its fear.",
+      "rel": [
+        [
+          "epicurus",
+          "contradicts",
+          "Epicurus: death is nothing to us, so there is nothing to learn."
+        ]
+      ]
+    },
+    {
+      "id": "epicurus",
+      "kind": "argument",
+      "family": "time",
+      "notions": [
+        "death",
+        "fear",
+        "happiness"
+      ],
+      "idea": "deathnothing",
+      "title": "Death is nothing to us",
+      "author": "Epicurus",
+      "work": "Letter to Menoeceus",
+      "locus": "124–125",
+      "date": "c. 300 BC",
+      "context": "Epicurus aims at ataraxia, freedom from disturbance, of which fear of death is the greatest obstacle.",
+      "describe": "Good and evil lie in sensation; death is the end of sensation. When we are, death is not; when death is, we are not. So it is nothing to us.",
+      "essentials": [
+        "All good and evil lie in sensation.",
+        "Death is the privation of sensation.",
+        "When we are, death is not; when death is, we are not — fearing it is irrational."
+      ]
+    },
+    {
+      "id": "croesus",
+      "kind": "precedent",
+      "family": "time",
+      "notions": [
+        "happiness",
+        "fortune",
+        "death"
+      ],
+      "idea": "judgeend",
+      "title": "Solon and Croesus",
+      "author": "Herodotus",
+      "work": "Histories",
+      "locus": "Book I, 30–33 and 86",
+      "date": "6th century BC",
+      "context": "Herodotus places the meeting early in the Histories, as a key to the reversals of fortune that follow.",
+      "describe": "A rich king asks a wise visitor to confirm he is the happiest of men. The visitor refuses: one must see how a life ends.",
+      "setup": "Croesus, the fabulously rich king of Lydia, asks the Athenian Solon who is the happiest man he has seen — expecting to hear his own name.",
+      "punch": "Solon names obscure men who ended their lives well: until a man is dead, call him not happy but fortunate. Years later, on a pyre, Croesus cries out: ‘Solon!’",
+      "beats": [
+        "Croesus displays his wealth to Solon.",
+        "Solon names men who ended their lives well.",
+        "Until a man is dead, call him fortunate, not happy.",
+        "Defeated and on a pyre, Croesus calls out Solon’s name."
+      ],
+      "talk": {
+        "say": "“He’s got everything — the career, the house, the family. The luckiest man alive.”",
+        "use": "Solon would say: call no man happy until he is dead. He told Croesus as much — who remembered it on a pyre."
+      }
+    },
+    {
+      "id": "augustine",
+      "kind": "quote",
+      "family": "religion",
+      "notions": [
+        "god",
+        "faith",
+        "desire",
+        "meaning"
+      ],
+      "idea": "restless",
+      "title": "Our restless heart",
+      "text": "Fecisti nos ad te et inquietum est cor nostrum, donec requiescat in te.",
+      "lang": "la",
+      "tr": "You have made us for yourself, and our heart is restless until it rests in you.",
+      "author": "Augustine of Hippo",
+      "work": "Confessiones",
+      "locus": "I.1",
+      "date": "c. 400",
+      "context": "The Confessions begin in praise: human beings, a small part of creation, desire to praise God, because they are made for him. The whole story of Augustine’s wandering follows from this restlessness.",
+      "rel": [
+        [
+          "nietzsche_god",
+          "contradicts",
+          "Nietzsche announces that the one in whom we were to rest is dead."
+        ]
+      ]
+    },
+    {
+      "id": "nietzsche_god",
+      "kind": "quote",
+      "family": "religion",
+      "notions": [
+        "god",
+        "meaning",
+        "faith"
+      ],
+      "idea": "godless",
+      "title": "God is dead",
+      "text": "Gott ist tot! Gott bleibt tot! Und wir haben ihn getötet!",
+      "lang": "de",
+      "tr": "God is dead! God remains dead! And we have killed him!",
+      "author": "Friedrich Nietzsche",
+      "work": "Die fröhliche Wissenschaft",
+      "locus": "§ 125, « Der tolle Mensch »",
+      "date": "1882",
+      "context": "The madman is mocked by unbelievers: they have not understood what they have done. Without God, the horizon is wiped away — must we not become gods ourselves to be worthy of the deed?",
+      "beware": "Not a triumphant atheist slogan: the madman is horrified, and the crowd of unbelievers is complacent.",
+      "rel": [
+        [
+          "sisyphus",
+          "complements",
+          "Camus answers the same emptiness with revolt."
+        ]
+      ]
+    },
+    {
+      "id": "ecclesiastes",
+      "kind": "quote",
+      "family": "religion",
+      "notions": [
+        "vanity",
+        "meaning",
+        "time"
+      ],
+      "idea": "vanityall",
+      "title": "Vanity of vanities",
+      "text": "Vanity of vanities, saith the Preacher, vanity of vanities; all is vanity.",
+      "lang": "en",
+      "author": "Ecclesiastes",
+      "work": "Ecclesiastes",
+      "locus": "1:2 (King James Version, 1611)",
+      "date": "c. 3rd century BC",
+      "context": "Hebrew ‘hevel’ means breath, vapour: what passes. The Preacher surveys labour, pleasure and wisdom and finds all of it fleeting — yet commends eating, drinking and enjoying one’s work.",
+      "beware": "‘Vanity’ here is emptiness or transience, not conceit."
+    },
+    {
+      "id": "wager",
+      "kind": "argument",
+      "family": "religion",
+      "notions": [
+        "faith",
+        "reason",
+        "decision",
+        "god"
+      ],
+      "idea": "wagerI",
+      "title": "Pascal’s wager",
+      "author": "Blaise Pascal",
+      "work": "Pensées",
+      "locus": "Lafuma 418 · Brunschvicg 233, « Infini rien »",
+      "date": "1670",
+      "context": "A dialogue with a sceptic. Pascal then advises acting as believers do, so that belief may follow.",
+      "beware": "Pascal does not claim the wager proves God exists.",
+      "describe": "Reason cannot decide whether God exists, yet one must choose: refusing is itself a choice. Bet on God and win, and you gain everything; lose, and you lose little.",
+      "essentials": [
+        "Reason cannot settle whether God exists.",
+        "One must bet — ‘you are embarked’.",
+        "An infinite gain against a finite stake makes belief the rational bet."
+      ],
+      "rel": [
+        [
+          "buridan",
+          "complements",
+          "Buridan’s ass starves by not choosing; Pascal says we cannot avoid it."
+        ]
+      ]
+    },
+    {
+      "id": "inquisitor",
+      "kind": "episode",
+      "family": "religion",
+      "notions": [
+        "freedom",
+        "authority",
+        "faith",
+        "comfort"
+      ],
+      "idea": "flight",
+      "title": "The Grand Inquisitor",
+      "author": "Fyodor Dostoevsky",
+      "work": "The Brothers Karamazov",
+      "locus": "Book V, chapter 5",
+      "date": "1880",
+      "context": "Ivan tells the story to Alyosha, who answers it as Christ does — with a kiss.",
+      "beware": "It is Ivan’s poem, answered within the novel; not simply Dostoevsky’s view.",
+      "describe": "A returning saviour is arrested by the head of his own church, who explains that people would rather have bread and authority than the burden of freedom.",
+      "setup": "Ivan Karamazov tells his brother a ‘poem’: in sixteenth-century Seville, Christ returns. The aged Grand Inquisitor has him arrested.",
+      "punch": "The Inquisitor explains that people cannot bear freedom: they want miracle, mystery and authority, and the Church has given them bread in exchange. Christ answers nothing — he kisses the old man, who releases him.",
+      "beats": [
+        "Christ returns to Seville during the Inquisition.",
+        "The Grand Inquisitor has him arrested and visits him at night.",
+        "He argues that humanity cannot bear freedom and wants miracle, mystery and authority.",
+        "Christ silently kisses him; the Inquisitor lets him go."
+      ],
+      "talk": {
+        "say": "“Honestly, I’d rather someone else made the decisions. I just want things to work.”",
+        "use": "That’s the Grand Inquisitor’s argument: people would sooner have bread and authority than the burden of freedom."
+      }
+    }
+  ]
+}
