@@ -61,13 +61,13 @@ function isNotFiled(entry: KnowledgeEntry, topicById: ReturnType<typeof useWorks
 type CardStatus = "missed" | "fresh" | "recalled";
 type SortKind = "newest" | "most" | "fresh" | "oldest";
 type MistakeCardItem = {
-  id: string; source: "logged" | "study"; subject: string; subjectKey: string; glyph: string;
+  id: string; source: "logged" | "study"; subject: string; subjectKey: string;
   topic: string; topicKey: string; date: string; misses: number; status: CardStatus;
   pinned: boolean; repeated: number; entry?: KnowledgeEntry; study?: StudyMistake;
 };
 const normalise = (value: string) => value.trim().toLocaleLowerCase();
 const SHOW_OPTIONS = [
-  { value: "all", label: "Everything" }, { value: "missed", label: "Missed last time" },
+  { value: "all", label: "Any status" }, { value: "missed", label: "Missed last time" },
   { value: "fresh", label: "Not practised yet" }, { value: "recalled", label: "Recalled" },
 ];
 const SORT_OPTIONS = [
@@ -91,9 +91,10 @@ function CardFilter({ label, value, options, onChange }: {
   const current = options.find((option) => option.value === value)?.label ?? options[0]?.label ?? "All";
   return <div className="hc-dropdown" ref={ref}>
     <button type="button" className={"hc-filter" + (value !== options[0]?.value ? " is-set" : "")}
-      aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((shown) => !shown)}
+      aria-label={label + ": " + current} aria-haspopup="menu" aria-expanded={open}
+      onClick={() => setOpen((shown) => !shown)}
       onKeyDown={(event) => { if (event.key === "Escape") setOpen(false); }}>
-      {label}: <strong>{current}</strong><ChevronDown size={13}/>
+      <span className="hc-filter-label">{label}:</span><strong title={current}>{current}</strong><ChevronDown size={13}/>
     </button>
     {open ? <div role="menu" aria-label={label} className="hc-menu" onKeyDown={(event) => {
       if (event.key === "Escape") { event.preventDefault(); setOpen(false); ref.current?.querySelector("button")?.focus(); }
@@ -125,38 +126,43 @@ function FlippingCard({ item, selecting, selected, highlighted, onSelect, onEdit
   const diff = entry && !idea ? mistakeDifference(entry.attempt, entry.correction) : null;
   const chinese = Boolean(entry && /[\u3400-\u9FFF]/u.test(entry.attempt + entry.correction));
   const rule = entry?.title ? ruleParts(entry.title).rule : "";
+  const showingAnswer = flipped && !selecting;
   const statusText = item.status === "missed" ? "Missed last time" :
     item.status === "recalled" ? "Recalled" : "Not practised yet";
-  const place = item.glyph + " " + item.topic + (rule ? " · " + rule : "");
+  const context = <>
+    <span className="hc-subject" data-subject={item.subjectKey}>{item.subject}</span>
+    <span className="hc-card-place">{item.topic}{rule ? " · " + rule : ""}</span>
+  </>;
   const toggle = () => selecting && entry ? onSelect() : setFlipped((value) => !value);
   const press = (event: ReactKeyboardEvent<HTMLElement>) => {
     if (event.target !== event.currentTarget) return;
     if (event.key === "Enter" || event.key === " ") { event.preventDefault(); toggle(); }
   };
-  return <article className={"hc-card" + (flipped ? " is-flipped" : "") +
+  return <article className={"hc-card" + (showingAnswer ? " is-flipped" : "") +
     (card ? " is-study" : "") + (selected ? " is-selected" : "") + (highlighted ? " is-highlighted" : "")}
     role="button" tabIndex={0} aria-pressed={selecting ? selected : flipped}
-    aria-label={(selecting ? "Select " : "Flip ") + (entry?.attempt ?? card?.title ?? "mistake")}
+    aria-label={(selecting ? "Select " : flipped ? "Hide answer for " : "Show answer for ") + (entry?.attempt ?? card?.title ?? "mistake")}
     data-mistake={entry?.id} onClick={(event) => {
       if ((event.target as HTMLElement).closest("button, input, a")) return;
       toggle();
     }} onKeyDown={press}>
     <div className="hc-face hc-front">
-      <div className="hc-card-top">
-        <span className="hc-card-place">{place}</span>
-        {entry ? <span className={"hc-status is-" + item.status}>
-          <i/>{statusText}{item.repeated ? " · Made again " + item.repeated + "×" : ""}{item.pinned ? " · Pinned" : ""}
-        </span> : <span className="hc-status is-study"><Copy size={12}/> Missed {item.misses}× in Review</span>}
-      </div>
+      <div className="hc-card-top">{context}</div>
       <div className={"hc-main" + (idea ? " is-idea" : "")}>
         {entry ? diff ? <MistakeDisplay parts={diff.before} chinese={chinese}/> : entry.attempt || "Not recorded"
           : card?.title}
       </div>
-      <span className="hc-hint">{card ? "What does it mean?" : "What's right?"}</span>
-      {selecting && entry ? <span aria-hidden="true" className="hc-select-mark">{selected ? "✓" : "○"}</span> : null}
+      <div className="hc-card-foot">
+        {entry ? <span className={"hc-status is-" + item.status}>
+          <i/>{statusText}{item.repeated ? " · Made again " + item.repeated + "×" : ""}{item.pinned ? " · Pinned" : ""}
+        </span> : <span className="hc-status is-study"><Copy size={12}/> Missed {item.misses}× in Review</span>}
+        {selecting && entry
+          ? <span aria-hidden="true" className="hc-select-mark">{selected ? "✓" : "○"}</span>
+          : <span className="hc-hint">{card ? "Show answer" : "Show correction"} <ChevronRight size={13}/></span>}
+      </div>
     </div>
     <div className="hc-face hc-back">
-      <div className="hc-card-top"><span className="hc-card-place">{place}</span><span className="hc-success">✓</span></div>
+      <div className="hc-card-top">{context}</div>
       <div className={"hc-main" + (idea ? " is-idea" : "")}>
         {entry ? entry.correction ? diff ? <MistakeDisplay parts={diff.after} chinese={chinese}/> : entry.correction
           : <span className="hc-missing">Add the correct version</span> : card?.reference || "No answer recorded"}
@@ -174,6 +180,7 @@ function FlippingCard({ item, selecting, selected, highlighted, onSelect, onEdit
           <button type="button" onClick={onReview}>Review this card</button>
           <button type="button" className="is-quiet" onClick={onLog}>Add to my log</button>
         </>}
+        <span className="hc-hint">{card ? "Show prompt" : "Show mistake"} <ChevronRight size={13}/></span>
       </div>
     </div>
   </article>;
@@ -217,7 +224,7 @@ function AddMistakeTile({ initialTopicId, prefill, onCancel, onSaved }: {
       workspace.toast("Recorded as made again."); clear();
     } catch (reason) { setError(friendlyError(reason)); } finally { setBusy(false); }
   }
-  return <div className="hc-addform">
+  return <div className="hc-addform" id="hc-add-mistake">
     <form onSubmit={(event) => { event.preventDefault(); void save(); }}
       onKeyDown={(event) => { if (event.key === "Escape" && !pickerOpen) { event.preventDefault(); onCancel(); } }}>
       <textarea ref={input} rows={2} maxLength={5000} aria-label="What you wrote" placeholder="What you wrote"
@@ -277,9 +284,6 @@ export function MistakeLog() {
 
   const mistakes = useMemo(() => snapshot.entries.filter((entry) => entry.kind === "mistake"), [snapshot.entries]);
   const waitingInCaptures = useMemo(() => snapshot.entries.filter((entry) => quickQueueKind(entry) === "mistake").length, [snapshot.entries]);
-  // Reuse the Study collection glyph whenever a Notebook subject shares its name.
-  const studyGlyphs = useMemo(() => new Map(study.items.map((item) =>
-    [normalise(item.subject), item.glyph])), [study.items]);
   const practiceStatus = useMemo(() => {
     const map = new Map<string, { last: { outcome: string; created_at: string } | null; repeated: number; missed: number }>();
     for (const event of snapshot.practice) {
@@ -300,7 +304,7 @@ export function MistakeLog() {
       const name = subject?.name ?? "Unsorted";
       const state = practiceStatus.get(entry.id);
       return { id: "log:" + entry.id, source: "logged", subject: name, subjectKey: normalise(name),
-        glyph: studyGlyphs.get(normalise(name)) ?? name.slice(0, 1), topic: isNotFiled(entry, workspace.topicById, workspace.subjectById)
+        topic: isNotFiled(entry, workspace.topicById, workspace.subjectById)
           ? "Not filed" : topic?.name ?? "Not filed",
         topicKey: topic?.id ?? "__not-filed__",
         date: entry.created_at, misses: (state?.missed ?? 0) + (state?.repeated ?? 0),
@@ -309,11 +313,11 @@ export function MistakeLog() {
     });
     const linked = study.items.map((item): MistakeCardItem => ({
       id: "study:" + item.cardId, source: "study", subject: item.subject, subjectKey: normalise(item.subject),
-      glyph: item.glyph, topic: item.topic, topicKey: normalise(item.topic),
+      topic: item.topic, topicKey: normalise(item.topic),
       date: item.lastWrongAt, misses: item.missCount, status: "missed", pinned: false, repeated: 0, study: item,
     }));
     return [...own, ...linked];
-  }, [mistakes, practiceStatus, workspace.topicById, workspace.subjectById, study.items, studyGlyphs]);
+  }, [mistakes, practiceStatus, workspace.topicById, workspace.subjectById, study.items]);
   const base = allItems.filter((item) => item.source === (showStudy ? "study" : "logged"));
   // Previously saved Notebook UUIDs continue to resolve after the chips adopt shared subject-name keys.
   const subjectKey = selectedSubjectId ? normalise(workspace.subjectById.get(selectedSubjectId)?.name ?? selectedSubjectId) : null;
@@ -331,11 +335,11 @@ export function MistakeLog() {
     : !topicKey || (!showStudy && topicKey === "__not-filed__"
       ? Boolean(item.entry && isNotFiled(item.entry, workspace.topicById, workspace.subjectById))
       : item.topicKey === topicKey);
-  const subjectMap = new Map<string, { value: string; label: string; glyph: string; count: number }>();
+  const subjectMap = new Map<string, { value: string; label: string; count: number }>();
   for (const item of base) {
     const existing = subjectMap.get(item.subjectKey);
-    if (existing) { existing.count++; if (item.source === "study") existing.glyph = item.glyph; }
-    else subjectMap.set(item.subjectKey, { value: item.subjectKey, label: item.subject, glyph: item.glyph, count: 1 });
+    if (existing) existing.count++;
+    else subjectMap.set(item.subjectKey, { value: item.subjectKey, label: item.subject, count: 1 });
   }
   const subjects = [...subjectMap.values()].sort((a, b) => a.label.localeCompare(b.label));
   const topicMap = new Map<string, { value: string; label: string; count: number }>();
@@ -398,6 +402,12 @@ export function MistakeLog() {
     setSelectedSubjectId(null); setSelectedTopicId(null); setSearch(""); setStatus("all");
     remember({ subjectId: null, topicId: null, status: "all" });
   }
+  function openAddMistake() {
+    setAdding(true); setPrefill(null); setEditingId(null);
+  }
+  function closeAddMistake() {
+    setAdding(false); setPrefill(null); setDraftTopicId("");
+  }
   useEffect(() => {
     const keys = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
@@ -405,7 +415,7 @@ export function MistakeLog() {
       if (document.querySelector('[aria-modal="true"], .ws-dialog-backdrop, .qc-panel')) return;
       if (event.key === "/") { event.preventDefault(); event.stopPropagation(); searchRef.current?.focus(); }
       if (!showStudy && workspace.writable && event.key.toLowerCase() === "n") {
-        event.preventDefault(); setAdding(true); setPrefill(null); setEditingId(null);
+        event.preventDefault(); openAddMistake();
       }
     };
     document.addEventListener("keydown", keys); return () => document.removeEventListener("keydown", keys);
@@ -521,20 +531,23 @@ export function MistakeLog() {
   return <div className="ml-page hc-page" ref={listRef}>
     <header className="hc-head">
       <div><h1>Mistake Log</h1>
-        <p>{mistakes.length} {mistakes.length === 1 ? "mistake" : "mistakes"} you logged · {study.items.length}
-          {study.items.length === 1 ? " card" : " cards"} to work on from Study
-          {waitingInCaptures ? <> · <button type="button" className="hc-captures-link" onClick={() => workspace.goTo("queue")}>
-            {waitingInCaptures} waiting in Captures</button></> : null}</p></div>
+        {waitingInCaptures ? <button type="button" className="hc-captures-link" onClick={() => workspace.goTo("queue")}>
+          {waitingInCaptures} waiting in Captures</button> : null}</div>
       <div className="hc-head-actions">
-        <label className="hc-search"><Search size={15}/><span className="sr-only">Search mistakes</span>
-          <input ref={searchRef} type="search" value={search} placeholder="Search"
-            onChange={(event) => setSearch(event.target.value)}/></label>
-        <button type="button" className="hc-from-study" aria-pressed={showStudy} onClick={switchStudy}>
-          <Copy size={15}/> From Study <span>{study.items.length}</span></button>
+        {!showStudy && workspace.writable && !selecting ? <button type="button" className="hc-add-button"
+          aria-expanded={adding} aria-controls={adding ? "hc-add-mistake" : undefined}
+          onClick={adding ? closeAddMistake : openAddMistake}>
+          <Plus size={16}/> Add a mistake</button> : null}
         {!showStudy ? <button type="button" className="hc-primary" disabled={!visibleLogged.length}
           onClick={() => startPractice(visibleLogged)}><Play size={14} fill="currentColor"/> Practise {visibleLogged.length}</button> : null}
       </div>
     </header>
+    <div className="hc-views" role="group" aria-label="Mistake source">
+      <button type="button" aria-pressed={!showStudy} onClick={() => { if (showStudy) switchStudy(); }}>
+        Logged mistakes <span>{mistakes.length}</span></button>
+      <button type="button" aria-pressed={showStudy} onClick={() => { if (!showStudy) switchStudy(); }}>
+        From Study <span>{study.items.length}</span></button>
+    </div>
     {showStudy ? <div className="hc-study-banner">
       <div className="hc-study-icon"><Copy size={19}/></div>
       <div><strong>Cards to work on from Study</strong>
@@ -545,26 +558,32 @@ export function MistakeLog() {
     </div> : null}
     {study.error ? <p className="hc-study-error" role="status">Cards from Study could not be loaded. {study.error}</p> : null}
     <div className="hc-filters">
-      <button type="button" aria-pressed={!subjectKey} className={"hc-chip" + (!subjectKey ? " is-on" : "")}
-        onClick={() => chooseSubject(null)}>All <small>{base.length}</small></button>
-      {subjects.map((subject) => <button type="button" key={subject.value} aria-pressed={subjectKey === subject.value}
-        className={"hc-chip" + (subjectKey === subject.value ? " is-on" : "")}
-        onClick={() => chooseSubject(subject.value)}><span>{subject.glyph}</span>{subject.label} <small>{subject.count}</small></button>)}
-      <span className="hc-separator"/>
-      <CardFilter label="Topic" value={topicKey ?? ""} options={[
-        { value: "", label: "All topics" }, ...topics.map((topic) => ({ ...topic })),
-      ]} onChange={(key) => chooseTopic(key || null)}/>
-      {!showStudy ? <CardFilter label="Show" value={status} options={SHOW_OPTIONS}
-        onChange={(key) => chooseStatus(key as CardStatus | "all")}/> : null}
-      <CardFilter label="Sort" value={sort}
-        options={showStudy ? SORT_OPTIONS.filter((option) => option.value !== "fresh") : SORT_OPTIONS}
-        onChange={(key) => chooseSort(key as SortKind)}/>
+      <div className="hc-subject-filters" role="group" aria-label="Subjects">
+        <button type="button" aria-pressed={!subjectKey} className={"hc-chip" + (!subjectKey ? " is-on" : "")}
+          onClick={() => chooseSubject(null)}>All <small>{base.length}</small></button>
+        {subjects.map((subject) => <button type="button" key={subject.value} aria-pressed={subjectKey === subject.value}
+          className={"hc-chip" + (subjectKey === subject.value ? " is-on" : "")}
+          onClick={() => chooseSubject(subject.value)}>{subject.label} <small>{subject.count}</small></button>)}
+      </div>
+      <div className="hc-filter-controls">
+        <label className="hc-search"><Search size={15} aria-hidden="true"/>
+          <input ref={searchRef} type="search" value={search} aria-label="Search mistakes" placeholder="Search mistakes"
+            onChange={(event) => setSearch(event.target.value)}/></label>
+        <CardFilter label="Topic" value={topicKey ?? ""} options={[
+          { value: "", label: "All topics" }, ...topics,
+        ]} onChange={(key) => chooseTopic(key || null)}/>
+        {!showStudy ? <CardFilter label="Status" value={status} options={SHOW_OPTIONS}
+          onChange={(key) => chooseStatus(key as CardStatus | "all")}/> : null}
+        <CardFilter label="Sort" value={sort}
+          options={showStudy ? SORT_OPTIONS.filter((option) => option.value !== "fresh") : SORT_OPTIONS}
+          onChange={(key) => chooseSort(key as SortKind)}/>
+      </div>
     </div>
-    <div className="hc-count"><span>Showing <strong>{filtered.length}</strong> of {base.length}
-      {activeFilters ? <> · <button type="button" onClick={clearFilters}>Clear filters</button></> : null}</span>
+    <div className="hc-count"><span>{activeFilters ? <>Showing <strong>{filtered.length}</strong> of {base.length}
+      {" · "}<button type="button" onClick={clearFilters}>Clear filters</button></> : null}</span>
       {!showStudy && workspace.writable ? <button type="button" className="hc-select-toggle" aria-pressed={selecting}
         onClick={() => { setSelecting((value) => !value); setSelectedIds([]); }}>
-        {selecting ? "Done selecting" : "Select"}</button> : null}
+        {selecting ? "Done selecting" : "Select mistakes"}</button> : null}
     </div>
     {selecting && !showStudy ? <div className="ml-bulk-toolbar ml-bulk-expanded" role="group" aria-label="Selected mistakes">
       <span className="ws-muted">{selectedIds.length} selected</span>
@@ -585,14 +604,12 @@ export function MistakeLog() {
         onClose={() => setBulkPicker(false)} onChange={(id) => void moveSelected(id)}/>
     </div></Portal> : null}
     <div className="hc-grid">
-      {!showStudy && workspace.writable && !selecting ? adding ? <AddMistakeTile key={"add:" + (prefill?.correction ?? "blank")}
+      {!showStudy && workspace.writable && !selecting && adding ? <AddMistakeTile key={"add:" + (prefill?.correction ?? "blank")}
         initialTopicId={chosenDefaultTopic} prefill={prefill}
-        onCancel={() => { setAdding(false); setPrefill(null); setDraftTopicId(""); }}
+        onCancel={closeAddMistake}
         onSaved={(id) => { setHighlightId(id); setPrefill(null); setDraftTopicId("");
           setSelectedSubjectId(null); setSelectedTopicId(null); setSearch(""); setStatus("all");
-          remember({ subjectId: null, topicId: null, status: "all" }); }}/> :
-        <button type="button" className="hc-add-tile" onClick={() => { setAdding(true); setPrefill(null); setEditingId(null); }}>
-          <Plus size={25}/><span>Add a mistake</span></button> : null}
+          remember({ subjectId: null, topicId: null, status: "all" }); }}/> : null}
       {filtered.map((item) => item.entry && editingId === item.entry.id
         ? <div className="hc-edit-row" key={item.id}><MistakeEditor entry={item.entry}
             onDone={() => setEditingId(null)}/></div>
