@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Check, CheckSquare, ChevronDown, ChevronRight, CircleHelp, Columns2, Download, FilePlus2, FolderInput, FolderPlus, GraduationCap, LayoutGrid, List, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Pencil, Plus, ListChecks, TableProperties, Trash2, Pin, PinOff, Search, X } from "lucide-react";
+import { Check, CheckSquare, ChevronDown, ChevronRight, CircleHelp, Download, FilePlus2, FolderInput, FolderPlus, GraduationCap, LayoutGrid, List, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Pencil, Plus, ListChecks, SlidersHorizontal, TableProperties, Trash2, Pin, PinOff, Search, X } from "lucide-react";
 import {
   entryTitle, isDocument, isLesson, isOpenQuestion, localDateKey, normaliseSearch,
   type KnowledgeEntry, type KnowledgeTopic,
@@ -322,6 +322,8 @@ function ScopePage({ scope, navigate, newAction, notesV2, topicReferences }: {
     try { localStorage.setItem("heuresis:notebook:sort", sort); } catch { /* Optional device preference. */ }
   }, [sort]);
   const [iconFilter, setIconFilter] = useState("all");
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const filterPopover = usePopover(filtersOpen, useCallback(() => setFiltersOpen(false), []));
   // A reading preference belongs to the device, not to individual notes or the database.
   const viewKey = notesV2 ? "heuresis:notebook:view:v2" : "heuresis:notebook:view";
   const storedView = (key: string): NoteView => {
@@ -463,6 +465,30 @@ function ScopePage({ scope, navigate, newAction, notesV2, topicReferences }: {
     }
   }
 
+  const noteSearch = <label className="nb-list-search"><Search size={15} aria-hidden="true" />
+    <input type="search" value={search} onChange={(event) => {
+      setSearch(event.target.value);
+      rememberTopicReference({ query: event.target.value });
+    }}
+      placeholder={notesV2 ? "Search notes and phrases…" : "Find a note…"} aria-label="Search notes in this topic" />
+  </label>;
+  const bySymbol = <select aria-label="Filter notes by symbol" value={iconFilter} onChange={(event) => setIconFilter(event.target.value)}>
+    <option value="all">All symbols</option>
+    <option value="none">No symbol</option>
+    {icons.map((icon) => <option key={icon} value={icon}>{icon} · {docs.filter((entry) => entry.icon === icon).length}</option>)}
+  </select>;
+  const sortNotes = <select aria-label="Sort notes" value={sort} onChange={(event) => setSort(event.target.value as NoteSort)}>
+    <option value="updated">Recently edited</option>
+    <option value="created">Oldest first</option>
+    <option value="title">Title A–Z</option>
+    <option value="icon">By symbol</option>
+    <option value="colour">By colour</option>
+  </select>;
+  const selectNotes = workspace.writable ? <button type="button" className={`nb-select-toggle ${selecting ? "is-active" : ""}`}
+    aria-pressed={selecting} onClick={() => selecting ? stopSelection() : setSelecting(true)}>
+    {selecting ? <X size={15}/> : <CheckSquare size={15}/>} {selecting ? "Done" : "Select"}
+  </button> : null;
+
   return <div className="nb-scope">
     {movingNote ? <Portal><div className="ws-dialog-backdrop" role="presentation"
       onMouseDown={(event) => { if (event.target === event.currentTarget && !movingBusy) setMovingNote(null); }}>
@@ -508,7 +534,33 @@ function ScopePage({ scope, navigate, newAction, notesV2, topicReferences }: {
         Use New → New topic to organise your notes. Quick captures can go into an Inbox.
       </EmptyState> : null
     ) : docs.length ? <>
-      <div className="nb-list-toolbar">
+      {notesV2 ? <div className="nb-list-toolbar nb-v2-topic-tools">
+        {noteSearch}
+        <div className="nb-v2-topic-controls">
+          <label className="nb-v2-layout-control">View
+            <select aria-label="Note layout" value={view} onChange={(event) => setView(event.target.value as NoteView)}>
+              <option value="board">Board</option>
+              <option value="cards">Cards</option>
+              <option value="list">List</option>
+              <option value="details">Details</option>
+            </select>
+          </label>
+          <div className="nb-v2-filters" ref={filterPopover}>
+            <button type="button" className={`nb-select-toggle ${filter !== "all" || iconFilter !== "all" ? "is-active" : ""}`}
+              aria-expanded={filtersOpen} onClick={() => setFiltersOpen(!filtersOpen)}><SlidersHorizontal size={15}/> Filters</button>
+            {filtersOpen ? <div className="nb-v2-filter-popover" role="group" aria-label="Note filters">
+              <label>Show<select aria-label="Show notes" value={filter} onChange={(event) => setFilter(event.target.value as ListFilter)}>
+                <option value="all">All ({counts.all})</option>
+                <option value="notes">Notes ({counts.notes})</option>
+                <option value="questions">Questions ({counts.questions})</option>
+              </select></label>
+              <label>Symbol{bySymbol}</label>
+              <label>Sort by{sortNotes}</label>
+            </div> : null}
+          </div>
+          {selectNotes}
+        </div>
+      </div> : <div className="nb-list-toolbar">
         <div className="ws-segmented" role="tablist" aria-label="Show notes">
           {(["all", "notes", "questions"] as ListFilter[]).map((key) => <button type="button" role="tab" key={key}
             aria-selected={filter === key} className={`${filter === key ? "is-active" : ""} ${counts[key] === 0 ? "is-zero" : ""}`}
@@ -517,41 +569,19 @@ function ScopePage({ scope, navigate, newAction, notesV2, topicReferences }: {
           </button>)}
         </div>
         <div className="nb-list-tools">
-          <label className="nb-list-search"><Search size={15} aria-hidden="true" />
-            <input type="search" value={search} onChange={(event) => {
-              setSearch(event.target.value);
-              rememberTopicReference({ query: event.target.value });
-            }}
-              placeholder={notesV2 ? "Find notes or phrases…" : "Find a note…"} aria-label="Search notes in this topic" />
-          </label>
-          <select aria-label="Filter notes by symbol" value={iconFilter} onChange={(event) => setIconFilter(event.target.value)}>
-            <option value="all">All symbols</option>
-            <option value="none">No symbol</option>
-            {icons.map((icon) => <option key={icon} value={icon}>{icon} · {docs.filter((entry) => entry.icon === icon).length}</option>)}
-          </select>
-          <select aria-label="Sort notes" value={sort} onChange={(event) => setSort(event.target.value as NoteSort)}>
-            <option value="updated">Recently edited</option>
-            <option value="created">Oldest first</option>
-            <option value="title">Title A–Z</option>
-            <option value="icon">By symbol</option>
-            <option value="colour">By colour</option>
-          </select>
+          {noteSearch}{bySymbol}{sortNotes}
           <div className="nb-view-switch" role="group" aria-label="Note layout">
-            {([{ key: "board", icon: <Columns2 size={16} />, label: "Board" },
-              { key: "cards", icon: <LayoutGrid size={16} />, label: "Cards" },
+            {([{ key: "cards", icon: <LayoutGrid size={16} />, label: "Cards" },
               { key: "list", icon: <List size={16} />, label: "List" },
-              { key: "details", icon: <TableProperties size={16} />, label: "Details" }] as const).filter((option) => notesV2 || option.key !== "board").map((option) =>
+              { key: "details", icon: <TableProperties size={16} />, label: "Details" }] as const).map((option) =>
               <button key={option.key} type="button" title={`${option.label} view`}
                 aria-label={`${option.label} view`} aria-pressed={view === option.key}
                 className={view === option.key ? "is-active" : ""}
                 onClick={() => setView(option.key)}>{option.icon}<span>{option.label}</span></button>)}
           </div>
-          {workspace.writable ? <button type="button" className={`nb-select-toggle ${selecting ? "is-active" : ""}`}
-            aria-pressed={selecting} onClick={() => selecting ? stopSelection() : setSelecting(true)}>
-            {selecting ? <X size={15}/> : <CheckSquare size={15}/>} {selecting ? "Done" : "Select"}
-          </button> : null}
+          {selectNotes}
         </div>
-      </div>
+      </div>}
       {selecting ? <div className="nb-selection-bar" role="region" aria-label="Note selection">
         <strong>{selected.length} selected</strong>
         <button type="button" disabled={selectionBusy || !page.visible.length || selectedVisibleCount === page.visible.length}
@@ -562,8 +592,12 @@ function ScopePage({ scope, navigate, newAction, notesV2, topicReferences }: {
         <button type="button" disabled={!selected.length || selectionBusy} onClick={() => void applyToSelection("unpin")}><PinOff size={14}/> Unpin</button>
         <button type="button" className="is-danger" disabled={!selected.length || selectionBusy} onClick={() => void applyToSelection("delete")}><Trash2 size={14}/> Delete</button>
       </div> : null}
-      {view === "board" && !selecting ? <NotebookBoard notes={shown} query={search}
+      {view === "board" && !selecting ? <NotebookBoard notes={shown} query={search} topicTitle={title} showNoteList={docs.length > 1}
         selectedId={previewId} onSelect={(id) => { setPreviewId(id); rememberTopicReference({ selectedId: id }); }}
+        onEdit={(entry) => {
+          rememberTopicReference({ selectedId: entry.id });
+          workspace.openDocument(entry.id, { edit: true });
+        }}
         onOpen={(entry) => {
           rememberTopicReference({ selectedId: entry.id });
           navigate({ topicId: entry.topic_id, docId: entry.id });

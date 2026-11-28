@@ -20,6 +20,7 @@ const note = (title, body, fields = {}) => ({
 const phrases = note("Small Talk", "我还不错，谢谢。你呢？\n\nWǒ hái búcuò, xièxie. Nǐ ne?\n\n今天是星期日。\nJīntiān shì xīngqīrì.\n\n[[Selection Review]]", { pinned: true });
 const homework = note("Homework", "Practise asking the time.");
 const table = note("Selection Review", [
+  "# Language Reference · Selection Review", "",
   "# Vocabulary", "",
   "| # | 中文 | Pinyin | English | Review |", "| --- | --- | --- | --- | --- |",
   "| 1 | 生日 | shēngrì | birthday | □ |",
@@ -84,6 +85,15 @@ try {
   await settings.getByRole("button", { name: "Close settings" }).click();
   const preview = page.getByRole("region", { name: "Note preview" });
   await preview.getByRole("heading", { name: "Small Talk" }).waitFor();
+  const layout = page.getByRole("combobox", { name: "Note layout" });
+  assert.equal(await layout.inputValue(), "board");
+  await layout.selectOption("list");
+  await page.getByRole("list", { name: "Liwei Lessons notes" }).waitFor();
+  await layout.selectOption("board");
+  await page.getByRole("button", { name: "Filters" }).click();
+  await page.getByRole("combobox", { name: "Sort notes" }).selectOption("title");
+  await page.getByRole("searchbox", { name: "Search notes in this topic" }).click();
+  assert.equal(await page.getByRole("group", { name: "Note filters" }).count(), 0);
   assert.match(await preview.locator(".nb-v2-phrase").first().innerText(), /我还不错.*\s+Wǒ hái búcuò/u);
   if (process.env.NOTES_SCREENSHOTS) await page.screenshot({ path: join(process.env.NOTES_SCREENSHOTS, "board.png") });
   await page.getByRole("button", { name: "Homework", exact: true }).click();
@@ -144,10 +154,33 @@ try {
   await preview.getByRole("button", { name: "Open lesson companion" }).click();
   await page.getByText("Pop-up blocked. You can use the preview here.", { exact: true }).waitFor();
 
+  await page.getByRole("navigation", { name: "Location" }).getByRole("button", { name: "Chinese" }).click();
+  await page.locator(".nb-topic-grid").getByRole("button", { name: /Language Reference/ }).click();
+  await preview.getByRole("heading", { name: "Selection Review", exact: true }).waitFor();
+  assert.equal(await page.getByRole("complementary", { name: "Choose a note" }).count(), 0);
+  assert.equal(await preview.getByRole("heading", { name: "Language Reference · Selection Review" }).count(), 0);
+  await preview.getByRole("heading", { name: "Vocabulary", exact: true }).waitFor();
+  assert.equal(await preview.getByRole("searchbox", { name: "Find in this note" }).count(), 0);
+  await preview.getByRole("button", { name: "Find in this note" }).click();
+  const noteSearch = preview.getByRole("searchbox", { name: "Find in this note" });
+  assert.equal(await noteSearch.evaluate((element) => element === document.activeElement), true);
+  await noteSearch.fill("shengri");
+  await preview.getByText("1 match", { exact: true }).waitFor();
+  assert.equal(await preview.getByRole("row").count(), 2);
+  await preview.getByRole("button", { name: "Find in this note" }).click();
+  assert.equal(await noteSearch.count(), 0);
+  if (process.env.NOTES_SCREENSHOTS) await page.screenshot({ path: join(process.env.NOTES_SCREENSHOTS, "reference.png") });
   await page.setViewportSize({ width: 390, height: 844 });
   assert.equal(await page.locator(".nb-v2-board").evaluate((element) =>
     getComputedStyle(element).gridTemplateColumns.split(" ").length), 1);
-  await preview.getByRole("button", { name: "Open note" }).click();
+  await page.getByRole("button", { name: "Filters" }).click();
+  assert.ok(await page.getByRole("group", { name: "Note filters" }).evaluate((element) => {
+    const bounds = element.getBoundingClientRect();
+    return bounds.left >= 0 && bounds.right <= innerWidth;
+  }));
+  await page.getByRole("button", { name: "Filters" }).click();
+  await preview.getByRole("button", { name: "Edit", exact: true }).click();
+  await page.locator(".nb-editor[contenteditable='true']").waitFor();
   assert.equal(await page.locator(".nb-doc").evaluate((element) =>
     element.getBoundingClientRect().right <= innerWidth + 1), true);
   assert.deepEqual(errors, []);
