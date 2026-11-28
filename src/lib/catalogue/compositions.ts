@@ -90,7 +90,7 @@ export type IllustratedLayout = { cover: CoverBlock; body: Block[]; frames: numb
  */
 export function illustratedLayout(blocks: Block[]): IllustratedLayout {
   const body: Block[] = blocks.map((block) => ({ ...block }));
-  const firstText = body.findIndex((block) => block.type === "text");
+  const firstText = body.findIndex((block) => block.type === "text" && !block.callout);
   if (firstText >= 0 && body.slice(0, firstText).every((block) => block.type === "heading")) {
     body[firstText] = { ...(body[firstText] as TextBlock), dropCap: true };
   }
@@ -105,7 +105,7 @@ export function illustratedLayout(blocks: Block[]): IllustratedLayout {
   let read = 0;
   body.forEach((block, index) => {
     if (block.type === "heading" && block.level === "section" && index > firstText) candidates.push({ at: read, index, line: null, heading: true });
-    if (block.type === "text") for (const item of paragraphBreaks(block.content)) candidates.push({ at: read + item.wordsBefore, index, line: item.line, heading: false });
+    if (block.type === "text" && !block.callout) for (const item of paragraphBreaks(block.content)) candidates.push({ at: read + item.wordsBefore, index, line: item.line, heading: false });
     read += blockWords(block);
   });
   // Keep the opening typographic, and leave the last lines as they are.
@@ -134,7 +134,7 @@ export function illustratedLayout(blocks: Block[]): IllustratedLayout {
     if (item.heading) {
       // Before a section: a wide picture; or the section's first paragraphs beside a tall one.
       const next = body[item.index + 1];
-      const split = style === "beside" && next?.type === "text" && !next.columns ? takeParagraphs(next.content, 170) : null;
+      const split = style === "beside" && next?.type === "text" && !next.callout && !next.columns ? takeParagraphs(next.content, 170) : null;
       if (split && split[0]) {
         const rest: Block[] = split[1] ? [{ ...next, content: split[1], dropCap: false } as TextBlock] : [];
         body.splice(item.index + 1, 1, beside({ frame: "4:5", side, content: split[0] }), ...rest);

@@ -12,6 +12,7 @@ import {
 import { COMPOSITIONS, compositionBlocks, type CompositionId } from "../../lib/catalogue/compositions";
 import { coverFrameAspect } from "../../lib/catalogue/presets";
 import { ConflictError, catalogueError, createArticle, fetchArticle, updateArticle, type ArticlePatch } from "../../lib/catalogue/store";
+import { CALLOUTS, CALLOUT_VARIANTS, type CalloutVariant } from "../../lib/noteFormat";
 import { Portal, useConfirm } from "../workspace/ui";
 import { useWorkspace } from "../workspace/WorkspaceContext";
 import { ArticlePageView, DesignerContext, type DesignerApi } from "./ArticlePage";
@@ -883,7 +884,16 @@ function BlockToolbar({ block, pageIndex, pageCount, index, blocksOnPage, positi
   const spacing = block.spaceBefore ?? "default";
   return <div className={`ct-block-toolbar ${position.docked ? "is-docked" : ""}`} style={position.docked ? undefined : { top: position.top, left: position.left }}
     role="toolbar" aria-label={`${BLOCK_LABELS[block.type]} options`} onMouseDown={(event) => { if ((event.target as HTMLElement).tagName !== "SELECT") event.preventDefault(); }}>
-    <span className="ct-tool-label">{BLOCK_LABELS[block.type]}</span>
+    {block.type === "text" ? <label className="ct-preset-select ct-block-style" title="Block style">
+      <select aria-label="Block style" value={block.callout ?? ""} onChange={(event) => {
+        const callout = event.target.value as CalloutVariant | "";
+        onPatch({ callout: callout || undefined });
+      }}>
+        <option value="">Text</option>
+        {CALLOUT_VARIANTS.map((variant) => <option key={variant} value={variant}>{CALLOUTS[variant]}</option>)}
+      </select>
+      <ChevronDown size={13} aria-hidden="true" />
+    </label> : <span className="ct-tool-label">{BLOCK_LABELS[block.type]}</span>}
     {specific}
     <span className="ct-tool-group">
       <button type="button" aria-label="Move up" title="Move up (Alt+↑)" disabled={index === 0} onClick={() => onMove(-1)}><ArrowUp size={15} /></button>

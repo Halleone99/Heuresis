@@ -5,7 +5,7 @@ import { editorToMarkdown } from "../../lib/noteFormat";
 import { ensureArticleFonts } from "../../lib/catalogue/fonts";
 import { prefetchCatalogueImages } from "../../lib/catalogue/media";
 import {
-  articleImages, isCoverPage, newPage, uid, type ArticlePage, type Block, type CatalogueArticle, type CatalogueVolume, type TextBlock,
+  LIMITS, articleImages, isCoverPage, newPage, uid, type ArticlePage, type Block, type CatalogueArticle, type CatalogueVolume, type TextBlock,
 } from "../../lib/catalogue/model";
 import { ArticlePageView, LayoutPlaceholders } from "./ArticlePage";
 import { VolumeContentsPage, volumeTitleArticle, type ContentsEntry, type VolumeLook } from "./VolumeFrontMatter";
@@ -301,7 +301,7 @@ function divide(page: ArticlePage, element: HTMLElement): { keep: Block[]; carry
   const block = page.blocks[index];
   const available = limit - blockElement.offsetTop;
   const lineHeight = parseFloat(getComputedStyle(blockElement).lineHeight) || 20;
-  if (block?.type === "text" && available >= lineHeight * 1.6) {
+  if (block?.type === "text" && available >= lineHeight * 1.6 && (!block.callout || blockElement.offsetHeight > limit)) {
     const split = splitText(block, blockElement, available);
     if (split) return { keep: [...page.blocks.slice(0, index), split.first], carry: [split.rest, ...page.blocks.slice(index + 1)] };
   }
@@ -323,7 +323,8 @@ function divide(page: ArticlePage, element: HTMLElement): { keep: Block[]; carry
 // ---------------------------------------------------------------------------
 const ITEM_START = /^\s*(?:[-*+]|\d+[.)])\s+|^>\s?/;
 function joinable(previous: Block | undefined, next: Block | undefined): next is TextBlock {
-  return previous?.type === "text" && next?.type === "text" && Boolean(next.continued) && previous.columns === next.columns;
+  return previous?.type === "text" && next?.type === "text" && Boolean(next.continued)
+    && previous.columns === next.columns && previous.callout === next.callout;
 }
 function joinText(previous: TextBlock, next: TextBlock): TextBlock {
   if (next.continued === true) {
@@ -410,10 +411,17 @@ export async function flowOverflow(article: CatalogueArticle, options: { startPa
     while (index < pages.length && guard < 600) {
       guard += 1;
       const [element] = stage.render({ ...article, pages }, [pages[index]], index, options.labels);
-      if (!element || pageOverflowPx(element) <= 1) { index += 1; continue; }
-      const floatedPage = floatEmptyFrame(pages[index], element, floated);
+      if (!element) { index += 1; continue; }
+      const page = pages[index];
+      const overflows = pageOverflowPx(element) > 1;
+      const tooManyBlocks = page.blocks.length > LIMITS.blocksPerPage;
+      if (!overflows && !tooManyBlocks) { index += 1; continue; }
+      const floatedPage = overflows ? floatEmptyFrame(page, element, floated) : null;
       if (floatedPage) { pages[index] = floatedPage; changed = true; continue; }
-      const division = divide(pages[index], element);
+      let division = overflows ? divide(page, element) : null;
+      if (tooManyBlocks && (!overflows || (division && division.keep.length > LIMITS.blocksPerPage))) {
+        division = { keep: page.blocks.slice(0, LIMITS.blocksPerPage), carry: page.blocks.slice(LIMITS.blocksPerPage) };
+      }
       if (!division || !division.carry.length || !division.keep.length) { unresolved.push(index); index += 1; continue; }
       changed = true;
       pages[index] = { ...pages[index], blocks: division.keep };

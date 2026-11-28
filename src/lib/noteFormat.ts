@@ -4,7 +4,7 @@
  *   # Section                ## Subsection
  *   - bullet  /  1. numbered  (two spaces per nesting level)
  *   > quotation
- *   > [!example]  > [!rule]  > [!correction]  > [!tip]  callout blocks
+ *   > [!example]  > [!rule]  > [!comment]  > [!correction]  > [!tip]  callout blocks
  *   ---                      divider
  *   **bold**  *italic*  ==highlight==  ~~struck out~~  [[Link to another note]]
  *   {color:blue}text{/color}  {bg:amber}text{/bg}  (safe named colours)
@@ -15,7 +15,11 @@
 
 import { decodeHandNote, HAND_NOTE_PREFIX, HAND_NOTE_SIZE } from "./handNote";
 
-export type CalloutVariant = "example" | "rule" | "correction" | "tip";
+export const CALLOUTS = {
+  example: "Example", rule: "Rule", comment: "Comment", correction: "Correction", tip: "Tip",
+} as const;
+export type CalloutVariant = keyof typeof CALLOUTS;
+export const CALLOUT_VARIANTS = Object.keys(CALLOUTS) as CalloutVariant[];
 export type ListItem = { text: string; depth: number; ordered: boolean; start?: number };
 export type TableStyle = "plain" | "striped" | "study";
 export type Block =
@@ -37,10 +41,10 @@ export type Inline =
   | { type: "link"; target: string; label: string }
   | { type: "colour" | "tint"; colour: NoteColour; text: string };
 
-export const CALLOUTS: Record<CalloutVariant, string> = {
-  example: "Example", rule: "Rule", correction: "Correction", tip: "Tip",
-};
-const CALLOUT_RE = /^>\s?\[!(example|rule|correction|tip)\]\s*$/i;
+const CALLOUT_RE = new RegExp(`^>\\s?\\[!(${CALLOUT_VARIANTS.join("|")})\\]\\s*$`, "i");
+export function noteCalloutVariant(line: string): CalloutVariant | undefined {
+  return line.match(CALLOUT_RE)?.[1].toLowerCase() as CalloutVariant | undefined;
+}
 const LIST_RE = /^(\s*)([-*•]|\d+[.)])\s+(.*)$/;
 const LAYOUT_LIST_RE = /^([ \t]*)([-*•]|\d+[.)])[ \t]([^\r\n]*)$/;
 const HEADING_RE = /^(#{1,6})\s+(.*)$/;
@@ -100,14 +104,14 @@ export function parseBlocks(markdown: string, preserveLayout = false): Block[] {
         continue;
       }
     }
-    const callout = line.match(CALLOUT_RE);
+    const callout = noteCalloutVariant(line);
     if (callout) {
       const body: string[] = [];
       while (index + 1 < lines.length && /^>/.test(lines[index + 1]) && !CALLOUT_RE.test(lines[index + 1])) {
         index += 1;
         body.push(lines[index].replace(/^>\s?/, ""));
       }
-      blocks.push({ type: "callout", variant: callout[1].toLowerCase() as CalloutVariant, lines: body.length ? body : [""] });
+      blocks.push({ type: "callout", variant: callout, lines: body.length ? body : [""] });
       continue;
     }
     if (/^>/.test(line)) {
