@@ -16,7 +16,13 @@ function readSession(key: string): CompanionSession {
   try {
     const saved = JSON.parse(localStorage.getItem(key) ?? "null");
     if (!saved || !Array.isArray(saved.tabs)) return empty;
-    return { ...empty, ...saved, tabs: [...new Set<string>(saved.tabs.filter((id: unknown) => typeof id === "string"))] };
+    return {
+      tabs: [...new Set<string>(saved.tabs.filter((id: unknown) => typeof id === "string"))],
+      scroll: saved.scroll && typeof saved.scroll === "object" ? saved.scroll : {},
+      queries: saved.queries && typeof saved.queries === "object" ? saved.queries : {},
+      layout: saved.layout === "strip" ? "strip" : "column",
+      links: Array.isArray(saved.links) ? saved.links.filter((link: CompanionLink) => link && typeof link.label === "string" && typeof link.url === "string" && safeLink(link.url)) : [],
+    };
   } catch { return empty; }
 }
 function safeLink(value: string) {
@@ -93,7 +99,7 @@ export function NoteCompanion({ initialId, renderFullNote }: {
   }, [sessionKey, tabs, layout, links]);
   useEffect(() => { persist(); }, [persist]);
   const changeNote = useCallback((id: string, query = "") => {
-    if (!expanded && id !== noteId) rememberPosition(noteId);
+    if (!expanded && id !== noteId) { rememberPosition(noteId); persist(); }
     setTabs((previous) => previous.includes(id) ? previous : [...previous, id]);
     if (query) { scrollByNote.current[id] = 0; queryByNote.current[id] = query; }
     if (id !== noteId || query) {
@@ -106,7 +112,7 @@ export function NoteCompanion({ initialId, renderFullNote }: {
     const url = new URL(window.location.href);
     url.searchParams.set("noteId", id);
     window.history.replaceState(null, "", url);
-  }, [closePicker, expanded, noteId, rememberPosition]);
+  }, [closePicker, expanded, noteId, rememberPosition, persist]);
   function choose(next: KnowledgeEntry, query = "") {
     changeNote(next.id, query);
     browseButton.current?.focus({ preventScroll: true });
@@ -122,6 +128,16 @@ export function NoteCompanion({ initialId, renderFullNote }: {
   }, [changeNote, expanded, noteId, workspace.toast]);
   useEffect(() => subscribeToCompanionNotes((id) => onRequestedNote.current(id)), []);
   const ready = !workspace.loading && Boolean(entry);
+  useEffect(() => {
+    if (workspace.loading || workspace.error) return;
+    setTabs((previous) => {
+      const remaining = previous.filter((id) => {
+        const item = workspace.entryById.get(id);
+        return id === noteId || (item && isDocument(item));
+      });
+      return remaining.length === previous.length ? previous : remaining;
+    });
+  }, [workspace.loading, workspace.error, workspace.entryById, noteId]);
   useLayoutEffect(() => {
     if (expanded) window.scrollTo(0, 0);
     else if (ready) window.scrollTo(0, compactScroll.current);
@@ -143,19 +159,25 @@ export function NoteCompanion({ initialId, renderFullNote }: {
     if (id === noteId) changeNote(remaining[Math.max(0, tabs.indexOf(id) - 1)]);
     setTabs(remaining);
   }
-  async function toggleLayout() {
-    rememberPosition(noteId);
-    const next = layout === "column" ? "strip" : "column";
-    setLayout(next);
-    setToolsOpen(false);
-    const width = next === "strip" ? Math.min(1050, screen.availWidth) : 460;
-    const height = next === "strip" ? 360 : 680;
+  const resizeLayout = useCallback(async (next: CompanionSession["layout"]) => {
+    const width = next === "strip" ? Math.min(1050, screen.availWidth) : Math.min(460, screen.availWidth);
+    const height = Math.min(next === "strip" ? 360 : 680, screen.availHeight);
     try {
       if ("__TAURI_INTERNALS__" in window) {
         const { getCurrentWindow, LogicalSize } = await import("@tauri-apps/api/window");
         await getCurrentWindow().setSize(new LogicalSize(width, height));
       } else window.resizeTo(width, height);
     } catch { /* The user can still resize manually. */ }
+  }, []);
+  useEffect(() => {
+    if (saved.layout === "strip") void resizeLayout("strip");
+  }, [saved.layout, resizeLayout]);
+  async function toggleLayout() {
+    rememberPosition(noteId);
+    const next = layout === "column" ? "strip" : "column";
+    setLayout(next);
+    setToolsOpen(false);
+    await resizeLayout(next);
   }
   function addLink() {
     const url = safeLink(linkUrl.trim());
@@ -188,6 +210,7 @@ export function NoteCompanion({ initialId, renderFullNote }: {
       <style>{`
         .nb-v2-companion { --nb-v2-companion-bar: 84px; }
         .nb-detached-root.nb-v2-companion .nb-window-top { height: auto; min-height: var(--nb-v2-companion-bar); grid-template-rows: 44px 32px; gap: 0 7px; }
+        .nb-v2-companion .nb-window-actions .ws-icon-button { width: 30px; height: 30px; min-width: 30px; }
         .nb-companion-tabs { grid-column: 1 / -1; display: flex; align-items: center; gap: 3px; overflow-x: auto; scrollbar-width: thin; min-width: 0; }
         .nb-companion-tab { display: flex; align-items: center; flex: 0 0 auto; max-width: 180px; border-bottom: 2px solid transparent; }
         .nb-companion-tab.is-active { border-color: var(--ws-accent); background: var(--ws-accent-soft); }
@@ -232,7 +255,7 @@ export function NoteCompanion({ initialId, renderFullNote }: {
             <Pin size={16} fill={pinnedWindow ? "currentColor" : "none"}/>
           </button> : null}
           <button type="button" className="ws-icon-button" aria-label="Close companion" title="Close companion"
-            onClick={() => void closeNoteWindow().catch(showError)}><X size={18}/></button>
+            onClick={() => { if (ready) rememberPosition(noteId); persist(); void closeNoteWindow().catch(showError); }}><X size={18}/></button>
         </div>
         <nav className="nb-companion-tabs" aria-label="Open notes">
           {tabs.map((id) => {
