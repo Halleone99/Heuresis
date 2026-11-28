@@ -38,3 +38,52 @@
 .q2 .q2-notice{color:var(--ws-good)}
 .lit-reading-quotes>.q2{max-width:none;margin:0}
 @media(max-width:600px){.q2 .q2-nav{display:flex;width:100%}.q2 .q2-nav button{min-width:0;flex:1;padding:7px 4px}.q2 .q2-lenses{align-self:stretch}.q2 .q2-lenses button{padding:6px 8px;font-size:11px}.q2 .q2-heading{align-items:flex-start}.q2 .q2-passage{font-size:18px}}
+
+/* Progressive disclosure for Quotes 2.0; all colours inherit the workspace. */
+.q2 .q2-topline{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:0 0 16px}
+.q2 .q2-topline .q2-nav,.q2 .q2-topline h1{margin:0}
+.q2 .q2-archive-toolbar{display:flex;flex-direction:row;align-items:center;gap:10px;margin-bottom:7px}
+.q2 .q2-archive-toolbar .q2-search{flex:1;min-width:0}
+.q2 .q2-browse-label{display:flex;align-items:center;gap:8px;white-space:nowrap;color:var(--ws-muted);font-size:11px}
+.q2 .q2-browse-label select{width:auto;max-width:180px;min-height:40px}
+.q2 .q2-archive-meta{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;color:var(--ws-muted);font-size:11px;margin:0 0 14px}
+.q2 .q2-archive-meta button,.q2 button.q2-quiet{background:transparent;border-color:transparent;color:var(--ws-muted);padding:5px 0;min-height:28px}
+.q2 .q2-archive-meta button:hover,.q2 button.q2-quiet:hover{color:var(--ws-ink);border-color:transparent}
+.q2 .q2-grid{gap:12px}
+.q2 button.q2-ref{min-height:130px;padding:17px 18px;gap:8px}
+.q2 .q2-ref .q2-passage{font-size:19px;line-height:1.48;-webkit-line-clamp:5}
+.q2 .q2-ref .q2-source{font-size:11px}
+.q2 .q2-ref .q2-tags{margin-top:0}
+.q2 .q2-reading{padding:clamp(20px,4vw,42px)}
+.q2 .q2-reading .q2-actions{align-items:center}
+.q2 .q2-panel.q2-form{gap:14px}
+.q2 .q2-form>label,.q2 .q2-more-body>label{font-size:12px;color:var(--ws-muted);font-weight:600}
+.q2 .q2-form .q2-inline{flex-wrap:nowrap}
+.q2 .q2-form .q2-inline>button{flex:none}
+.q2 .q2-form .q2-inline>input{flex:1;min-width:0}
+.q2 .q2-chips button[aria-pressed=true]{color:var(--ws-ink);background:var(--ws-accent-soft);border-color:var(--ws-accent-line)}
+.q2 .q2-current-idea{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-radius:8px;background:var(--ws-surface-2)}
+.q2 .q2-current-idea button{flex:none;padding:5px;min-height:28px;background:transparent;border:0}
+.q2 .q2-suggestions{display:grid;gap:4px}
+.q2 .q2-suggestions button{justify-content:flex-start;text-align:left;white-space:normal}
+.q2 .q2-more{border-top:1px solid var(--ws-line);padding-top:10px}
+.q2 .q2-more summary,.q2 .q2-data summary{cursor:pointer;color:var(--ws-muted);font-size:12px;padding:5px 0}
+.q2 .q2-more summary:hover,.q2 .q2-data summary:hover{color:var(--ws-ink)}
+.q2 .q2-more-body{display:flex;flex-direction:column;gap:12px;padding:12px 0 4px}
+.q2 .q2-more-body .q2-inline{flex-wrap:wrap}
+.q2 .q2-more-body .q2-inline>select{flex:1 1 150px}
+.q2 .q2-learning-panel h2{font-size:22px}
+.q2 .q2-learning-panel .q2-chips button{font-size:12px;padding:7px 10px}
+.q2 .q2-practice-intro{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:24px;border:1px solid var(--ws-line);border-radius:var(--ws-card-radius,10px);background:var(--ws-surface);margin-bottom:15px}
+.q2 .q2-practice-intro h2{font-size:27px;margin-bottom:5px}
+.q2 .q2-practice-intro p{font-size:12px}
+.q2 .q2-main-modes{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.q2 .q2-main-modes button{position:relative;min-height:105px;padding:16px 30px 14px 15px;align-items:flex-start;justify-content:center;border-radius:var(--ws-card-radius,10px)}
+.q2 .q2-main-modes button strong{font:400 21px/1.2 var(--ws-display,Georgia,serif)}
+.q2 .q2-main-modes button svg{position:absolute;right:12px;top:50%;transform:translateY(-50%);color:var(--ws-muted)}
+.q2 .q2-practice-hint{font-size:12px;margin:12px 0}
+.q2 .q2-practice-options{margin-top:22px}
+.q2 .q2-notebook-link{margin-top:12px}
+.q2 .q2-footer{margin-top:28px;justify-content:flex-start}
+.q2 .q2-data p{max-width:60ch;margin:6px 0;font-size:11px}
+@media(max-width:600px){.q2 .q2-topline .q2-nav{width:auto;flex:1}.q2 .q2-topline>.q2-primary{flex:none}.q2 .q2-archive-toolbar{flex-direction:column;align-items:stretch}.q2 .q2-browse-label{justify-content:space-between}.q2 .q2-browse-label select{flex:1;max-width:none}.q2 .q2-main-modes{grid-template-columns:1fr}.q2 .q2-main-modes button{min-height:70px}.q2 .q2-practice-intro{padding:18px}.q2 .q2-practice-intro>.q2-primary{width:100%}}
