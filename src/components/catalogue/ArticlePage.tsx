@@ -1,6 +1,6 @@
 import { createContext, memo, useContext, useEffect, useLayoutEffect, useRef, type CSSProperties, type KeyboardEvent } from "react";
-import { ImagePlus } from "lucide-react";
-import { CALLOUTS, editorToMarkdown, markdownToEditorHtml } from "../../lib/noteFormat";
+import { BookOpenText, ImagePlus, Lightbulb, MessageSquareText, PencilLine, Scale } from "lucide-react";
+import { CALLOUTS, editorToMarkdown, markdownToEditorHtml, type CalloutVariant } from "../../lib/noteFormat";
 import { frameGeometry } from "../../lib/catalogue/crop";
 import { useCatalogueImage } from "../../lib/catalogue/media";
 import {
@@ -262,6 +262,18 @@ function Cover({ block, article, kicker }: { block: CoverBlock; article: Catalog
   </>;
 }
 
+const CALLOUT_ICONS = {
+  example: BookOpenText, rule: Scale, comment: MessageSquareText, correction: PencilLine, tip: Lightbulb,
+};
+
+function CalloutLabel({ variant }: { variant: CalloutVariant }) {
+  const Icon = CALLOUT_ICONS[variant];
+  return <div className="ap-callout-label">
+    <span className="ap-callout-mark" aria-hidden="true"><Icon size={16} strokeWidth={1.65} /></span>
+    <span>{CALLOUTS[variant]}</span>
+  </div>;
+}
+
 function BlockBody({ block, article, kicker, titleOnCover }: { block: Block; article: CatalogueArticle; kicker: string; titleOnCover: boolean }) {
   const designer = useDesigner();
   const placeholders = useContext(LayoutPlaceholders);
@@ -280,7 +292,7 @@ function BlockBody({ block, article, kicker, titleOnCover }: { block: Block; art
       </>;
     case "text":
       return <>
-        {block.callout ? <div className="ap-callout-label">{CALLOUTS[block.callout]}</div> : null}
+        {block.callout ? <CalloutLabel variant={block.callout} /> : null}
         <RichField className="ap-text-body" value={block.content} label="Text" placeholder="Write, or paste text…" onChange={(content) => patch({ content })} />
       </>;
     case "image":

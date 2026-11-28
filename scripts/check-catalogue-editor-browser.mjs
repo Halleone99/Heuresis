@@ -141,6 +141,7 @@ try {
   const preview = previewBlock.locator(".ap-text-body");
   await preview.waitFor();
   assert.equal(await previewBlock.locator(".ap-callout-label").textContent(), "Example");
+  assert.equal(await previewBlock.locator(".ap-callout-mark[aria-hidden='true'] .lucide-book-open-text").isVisible(), true);
   assert.equal(await preview.locator("ol > li").first().locator("br").count(), 1);
   assert.equal(await preview.locator("p").count(), 5);
 
@@ -150,9 +151,11 @@ try {
   await page.locator(".ct-block-toolbar.is-docked").getByRole("combobox", { name: "Block style" }).selectOption("rule");
   await saved();
   assert.equal(await block.locator(".ap-callout-label").textContent(), "Rule");
+  assert.equal(await block.locator(".ap-callout-mark .lucide-scale").isVisible(), true);
   await style.selectOption("");
   await saved();
   assert.equal(await block.getAttribute("data-callout"), null);
+  assert.equal(await block.locator(".ap-callout-mark").count(), 0);
   assert.equal(article.pages[0].blocks[0].content, original.content);
   await page.getByRole("button", { name: "More block actions" }).click();
   await page.getByRole("menuitem", { name: "Space above: large" }).click();

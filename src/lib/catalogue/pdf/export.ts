@@ -1,6 +1,6 @@
 import fontkit from "@pdf-lib/fontkit";
 import {
-  PDFDocument, clip, endPath, popGraphicsState, pushGraphicsState, rectangle, rgb, degrees,
+  PDFDocument, clip, endPath, popGraphicsState, pushGraphicsState, rectangle, rgb, degrees, LineCapStyle,
   setCharacterSpacing, setLineWidth, setStrokingColor, setTextRenderingMode, TextRenderingMode,
   type PDFFont, type PDFImage, type PDFPage, type RGB,
 } from "pdf-lib";
@@ -172,6 +172,34 @@ function paintBorders(ctx: Ctx, rect: DOMRect, style: CSSStyleDeclaration) {
       const centre = side === "Left" ? x + width / 2 : x - width / 2;
       ctx.page.drawLine({ start: { x: X(ctx, centre), y: Y(ctx, y) }, end: { x: X(ctx, centre), y: Y(ctx, y + length) }, thickness, color: colour.color, opacity: colour.alpha, dashArray: dash });
     }
+  }
+}
+
+/** Paint the callout's circular mark and its line icon as vectors. */
+function paintCalloutMark(ctx: Ctx, element: HTMLElement, style: CSSStyleDeclaration) {
+  const rect = element.getBoundingClientRect();
+  const borderWidth = parseFloat(style.borderTopWidth) * ctx.scale;
+  const fill = parseColour(style.backgroundColor);
+  const border = parseColour(style.borderTopColor);
+  ctx.page.drawCircle({
+    x: X(ctx, rect.left + rect.width / 2), y: Y(ctx, rect.top + rect.height / 2),
+    size: (rect.width * ctx.scale - borderWidth) / 2,
+    color: fill?.color, opacity: fill?.alpha, borderColor: border?.color, borderOpacity: border?.alpha, borderWidth,
+  });
+
+  const icon = element.querySelector("svg");
+  if (!icon) return;
+  const iconRect = icon.getBoundingClientRect();
+  const iconStyle = getComputedStyle(icon);
+  const stroke = parseColour(iconStyle.stroke);
+  const scale = iconRect.width * ctx.scale / icon.viewBox.baseVal.width;
+  if (!stroke || !Number.isFinite(scale) || scale <= 0) return;
+  for (const path of icon.querySelectorAll("path[d]")) {
+    ctx.page.drawSvgPath(path.getAttribute("d")!, {
+      x: X(ctx, iconRect.left), y: Y(ctx, iconRect.top), scale,
+      borderColor: stroke.color, borderOpacity: stroke.alpha,
+      borderWidth: parseFloat(iconStyle.strokeWidth), borderLineCap: LineCapStyle.Round,
+    });
   }
 }
 
@@ -408,6 +436,10 @@ async function paintElement(ctx: Ctx, element: Element, decoration: TextStyle["d
   if (element.classList.contains("ap-no-print")) return;
   const style = getComputedStyle(element);
   if (style.display === "none" || style.visibility === "hidden" || style.visibility === "collapse") return;
+  if (element.classList.contains("ap-callout-mark")) {
+    paintCalloutMark(ctx, element, style);
+    return;
+  }
   const inline = style.display === "inline";
   const background = parseColour(style.backgroundColor);
   if (element.classList.contains("ap-orn-diamond")) {
