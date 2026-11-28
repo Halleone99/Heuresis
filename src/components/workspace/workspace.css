@@ -641,6 +641,7 @@
 .nb-prose blockquote[data-callout]::after, .nb-prose .nb-callout::after { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 0 3px 3px 0; background: var(--ws-accent); }
 .nb-prose blockquote[data-callout="example"]::before { content: "Example"; }
 .nb-prose blockquote[data-callout="rule"]::before { content: "Rule"; }
+.nb-prose blockquote[data-callout="comment"]::before { content: "Comment"; }
 .nb-prose blockquote[data-callout="correction"]::before { content: "Correction"; }
 .nb-prose blockquote[data-callout="tip"]::before { content: "Tip"; }
 .nb-prose [data-callout="rule"] { background: color-mix(in srgb, var(--ws-surface) 88%, var(--ws-accent) 4%); }

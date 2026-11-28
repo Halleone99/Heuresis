@@ -40,7 +40,7 @@ let browser;
 try {
   await server.listen();
   const url = `http://127.0.0.1:${server.httpServer.address().port}/${folder}/`;
-  browser = await chromium.launch();
+  browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   await context.addInitScript(({ userId, articleId }) => {
     sessionStorage.setItem(`heuresis.catalogue.route.v1:${userId}`, JSON.stringify({ view: "design", id: articleId }));
@@ -120,15 +120,40 @@ try {
   await saved();
   assert.equal(article.pages[0].blocks.length, 2);
 
+  const block = stage.locator(`[data-block-id="${textId}"]`);
+  await field.click();
+  const style = page.getByRole("combobox", { name: "Block style" });
+  assert.deepEqual(await style.locator("option").allTextContents(), ["Text", "Example", "Rule", "Comment", "Correction", "Tip"]);
+  await style.selectOption("example");
+  await saved();
+  assert.equal(await block.locator(".ap-callout-label").textContent(), "Example");
+  assert.equal(article.pages[0].blocks[0].content, original.content);
+  await style.selectOption("comment");
+  await saved();
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await saved();
+  assert.equal(await block.getAttribute("data-callout"), "example");
+  await page.reload();
+  assert.equal(await block.getAttribute("data-callout"), "example");
+
   await page.getByRole("button", { name: "Preview", exact: true }).click();
-  const preview = page.locator(`.ct-reader [data-block-id="${textId}"] .ap-text-body`);
+  const previewBlock = page.locator(`.ct-reader [data-block-id="${textId}"]`);
+  const preview = previewBlock.locator(".ap-text-body");
   await preview.waitFor();
+  assert.equal(await previewBlock.locator(".ap-callout-label").textContent(), "Example");
   assert.equal(await preview.locator("ol > li").first().locator("br").count(), 1);
   assert.equal(await preview.locator("p").count(), 5);
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.reload();
   await field.click();
+  await page.locator(".ct-block-toolbar.is-docked").getByRole("combobox", { name: "Block style" }).selectOption("rule");
+  await saved();
+  assert.equal(await block.locator(".ap-callout-label").textContent(), "Rule");
+  await style.selectOption("");
+  await saved();
+  assert.equal(await block.getAttribute("data-callout"), null);
+  assert.equal(article.pages[0].blocks[0].content, original.content);
   await page.getByRole("button", { name: "More block actions" }).click();
   await page.getByRole("menuitem", { name: "Space above: large" }).click();
   await saved();

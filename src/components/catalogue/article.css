@@ -172,6 +172,17 @@
 }
 .ap-type-literary .ap-text.has-dropcap .ap-text-body > p:first-child::first-letter { font-weight: 500; font-size: 3.9em; line-height: .82; }
 
+.ap-text[data-callout] { padding: 2.4mm 3.5mm; border-left: .9pt solid var(--ap-accent); }
+.ap-callout-label {
+  margin-bottom: 1mm; color: var(--ap-muted);
+  font: 600 8pt/1.35 var(--ap-meta); letter-spacing: .14em; text-transform: uppercase;
+}
+.ap-text[data-callout="rule"] { border-left-width: 1.5pt; border-top: .5pt solid var(--ap-hair); border-bottom: .5pt solid var(--ap-hair); }
+.ap-text[data-callout="comment"] { border-left: .7pt solid var(--ap-hair); }
+.ap-text[data-callout="comment"] .ap-text-body { color: var(--ap-muted); }
+.ap-text[data-callout="correction"] { border-left-color: var(--ap-red); }
+.ap-text[data-callout="tip"] { border-left-color: var(--ap-green); }
+
 /* Figures */
 .ap-figure { margin: 0; }
 .ap-image .ap-figure { width: 100%; }

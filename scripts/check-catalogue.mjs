@@ -110,15 +110,22 @@ assert.throws(() => model.validateArticle({ ...article, pages: Array.from({ leng
 // ---------------------------------------------------------------- conversion (copies, never rewrites)
 const convert = loadTs("src/lib/catalogue/convert.ts");
 const report = { skippedHandwriting: 0 };
-const note = "# Essay\nFirst paragraph with **bold** and [[Linked note]].\n\n# The battle\nText.\n> Alea iacta est.\n> — Caesar\n\n---\n> [!example]\n> kept in the text\n";
+const note = "# Essay\nFirst paragraph with **bold** and [[Linked note]].\n\n# The battle\nText.\n> Alea iacta est.\n> — Caesar\n\n---\n> [!example]\n> A **formatted** example.\n>\n> With two paragraphs.\n> [!RULE]\n> A rule.\n> [!comment]\n> A comment.\nBack to the article.\n";
 const { blocks, subtitle } = convert.noteToBlocks("Essay", "A subtitle", note, report);
 assert.equal(subtitle, "A subtitle");
-assert.deepEqual(blocks.map((block) => block.type), ["heading", "text", "heading", "text", "quote", "divider", "text"]);
+assert.deepEqual(blocks.map((block) => block.type), ["heading", "text", "heading", "text", "quote", "divider", "text", "text", "text", "text"]);
 assert.equal(blocks[0].level, "opening", "the article opens with its title block");
 assert.equal(blocks[1].content, "First paragraph with **bold** and Linked note.", "words are copied exactly; wiki links become plain text");
 assert.equal(blocks[2].text, "The battle");
 assert.deepEqual([blocks[4].text, blocks[4].attribution], ["Alea iacta est.", "Caesar"]);
-assert.match(blocks[6].content, /\[!example\]/, "callouts stay inside the text");
+assert.deepEqual(blocks.slice(6).map(({ callout, content }) => [callout, content]), [
+  ["example", "A **formatted** example.\n\nWith two paragraphs."],
+  ["rule", "A rule."],
+  ["comment", "A comment."],
+  [undefined, "Back to the article."],
+]);
+assert.deepEqual(model.normaliseBlock(blocks[6]), blocks[6], "a callout style survives loading from storage");
+assert.equal(model.normaliseBlock({ ...blocks[6], callout: "other" }).callout, undefined);
 
 // ---------------------------------------------------------------- page layouts and the illustrated arrangement
 const compositions = loadTs("src/lib/catalogue/compositions.ts");
