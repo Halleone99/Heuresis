@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
-import { Check, ChevronDown, ChevronRight, Copy, GraduationCap, Play, Plus, Search, Trash2, X } from "lucide-react";
+import { ArrowRight, Check, ChevronDown, ChevronRight, Copy, GraduationCap, LayoutGrid, List, Play, Plus, Search, Trash2, X } from "lucide-react";
 import { comparableCorrection, friendlyError, type KnowledgeEntry } from "../../lib/knowledgeWorkspace";
-import { Kbd, MOD_KEY, Portal, TopicPicker, useConfirm } from "./ui";
+import { formatDay, Kbd, MOD_KEY, Portal, TopicPicker, useConfirm } from "./ui";
 import { useWorkspace } from "./WorkspaceContext";
 import { RichEditor, type RichEditorHandle } from "./RichEditor";
 import { RichText } from "./RichText";
@@ -114,25 +114,57 @@ function CardFilter({ label, value, options, onChange }: {
   </div>;
 }
 
-function FlippingCard({ item, selecting, selected, highlighted, onSelect, onEdit, onPractise, onReview, onLog }: {
+type MistakeItemProps = {
   item: MistakeCardItem; selecting: boolean; selected: boolean; highlighted: boolean;
   onSelect: () => void; onEdit: () => void; onPractise: () => void;
   onReview: () => void; onLog: () => void;
-}) {
-  const [flipped, setFlipped] = useState(false);
+};
+
+function mistakeContent(item: MistakeCardItem) {
   const entry = item.entry;
   const card = item.study;
   const idea = Boolean(entry && isIdeaStyle(entry));
   const diff = entry && !idea ? mistakeDifference(entry.attempt, entry.correction) : null;
   const chinese = Boolean(entry && /[\u3400-\u9FFF]/u.test(entry.attempt + entry.correction));
   const rule = entry?.title ? ruleParts(entry.title).rule : "";
-  const showingAnswer = flipped && !selecting;
   const statusText = item.status === "missed" ? "Missed last time" :
     item.status === "recalled" ? "Recalled" : "Not practised yet";
   const context = <>
     <span className="hc-subject" data-subject={item.subjectKey}>{item.subject}</span>
     <span className="hc-card-place">{item.topic}{rule ? " · " + rule : ""}</span>
   </>;
+  const attempt = entry ? entry.attempt.trim() ? diff ? <MistakeDisplay parts={diff.before} chinese={chinese}/> : entry.attempt
+    : "Not recorded" : card?.title;
+  const correction = entry ? entry.correction.trim() ? diff ? <MistakeDisplay parts={diff.after} chinese={chinese}/> : entry.correction
+    : <span className="hc-missing">Add the correct version</span> : card?.reference || "No answer recorded";
+  const status = entry ? <span className={"hc-status is-" + item.status}>
+    <i/>{statusText}{item.repeated ? " · Made again " + item.repeated + "×" : ""}{item.pinned ? " · Pinned" : ""}
+  </span> : <span className="hc-status is-study"><Copy size={12}/> Missed {item.misses}× in Review</span>;
+  const explanation = entry?.explanation ? <RichText text={entry.explanation} className="hc-explanation is-compact"/>
+    : card ? <div className="hc-explanation">
+      {card.attempt ? <span className="hc-wrong">You wrote {card.attempt}. </span> : null}
+      {card.direction}{card.explanation ? " · " + card.explanation : ""}
+    </div> : null;
+  return { idea, context, attempt, correction, status, explanation };
+}
+
+function MistakeActions({ item, onEdit, onPractise, onReview, onLog }: MistakeItemProps) {
+  if (item.entry) return <>
+    <button type="button" disabled={!item.entry.correction.trim()} onClick={onPractise}>Practise</button>
+    <button type="button" className="is-quiet" onClick={onEdit}>Edit</button>
+  </>;
+  return <>
+    <button type="button" onClick={onReview}>Review this card</button>
+    <button type="button" className="is-quiet" onClick={onLog}>Add to my log</button>
+  </>;
+}
+
+function FlippingCard(props: MistakeItemProps) {
+  const { item, selecting, selected, highlighted, onSelect } = props;
+  const [flipped, setFlipped] = useState(false);
+  const { entry, study: card } = item;
+  const { idea, context, attempt, correction, status, explanation } = mistakeContent(item);
+  const showingAnswer = flipped && !selecting;
   const toggle = () => selecting && entry ? onSelect() : setFlipped((value) => !value);
   const press = (event: ReactKeyboardEvent<HTMLElement>) => {
     if (event.target !== event.currentTarget) return;
@@ -148,14 +180,9 @@ function FlippingCard({ item, selecting, selected, highlighted, onSelect, onEdit
     }} onKeyDown={press}>
     <div className="hc-face hc-front">
       <div className="hc-card-top">{context}</div>
-      <div className={"hc-main" + (idea ? " is-idea" : "")}>
-        {entry ? diff ? <MistakeDisplay parts={diff.before} chinese={chinese}/> : entry.attempt || "Not recorded"
-          : card?.title}
-      </div>
+      <div className={"hc-main" + (idea ? " is-idea" : "")}>{attempt}</div>
       <div className="hc-card-foot">
-        {entry ? <span className={"hc-status is-" + item.status}>
-          <i/>{statusText}{item.repeated ? " · Made again " + item.repeated + "×" : ""}{item.pinned ? " · Pinned" : ""}
-        </span> : <span className="hc-status is-study"><Copy size={12}/> Missed {item.misses}× in Review</span>}
+        {status}
         {selecting && entry
           ? <span aria-hidden="true" className="hc-select-mark">{selected ? "✓" : "○"}</span>
           : <span className="hc-hint">{card ? "Show answer" : "Show correction"} <ChevronRight size={13}/></span>}
@@ -163,26 +190,50 @@ function FlippingCard({ item, selecting, selected, highlighted, onSelect, onEdit
     </div>
     <div className="hc-face hc-back">
       <div className="hc-card-top">{context}</div>
-      <div className={"hc-main" + (idea ? " is-idea" : "")}>
-        {entry ? entry.correction ? diff ? <MistakeDisplay parts={diff.after} chinese={chinese}/> : entry.correction
-          : <span className="hc-missing">Add the correct version</span> : card?.reference || "No answer recorded"}
-      </div>
-      {entry?.explanation ? <RichText text={entry.explanation} className="hc-explanation is-compact"/> : null}
-      {card ? <div className="hc-explanation">
-        {card.attempt ? <span className="hc-wrong">You wrote {card.attempt}. </span> : null}
-        {card.direction}{card.explanation ? " · " + card.explanation : ""}
-      </div> : null}
+      <div className={"hc-main" + (idea ? " is-idea" : "")}>{correction}</div>
+      {explanation}
       <div className="hc-card-actions">
-        {entry ? <>
-          <button type="button" disabled={!entry.correction.trim()} onClick={onPractise}>Practise</button>
-          <button type="button" className="is-quiet" onClick={onEdit}>Edit</button>
-        </> : <>
-          <button type="button" onClick={onReview}>Review this card</button>
-          <button type="button" className="is-quiet" onClick={onLog}>Add to my log</button>
-        </>}
+        <MistakeActions {...props}/>
         <span className="hc-hint">{card ? "Show prompt" : "Show mistake"} <ChevronRight size={13}/></span>
       </div>
     </div>
+  </article>;
+}
+
+function MistakeListRow(props: MistakeItemProps) {
+  const { item, selecting, selected, highlighted, onSelect } = props;
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const { idea, context, attempt, correction, status, explanation } = mistakeContent(item);
+  const date = formatDay(item.date);
+  const textClass = "hc-main" + (idea ? " is-idea" : "");
+  return <article className={"hc-row" + (selected ? " is-selected" : "") + (highlighted ? " is-highlighted" : "")}
+    data-mistake={item.entry?.id}>
+    <div className="hc-row-head">
+      {selecting && item.entry ? <input type="checkbox" checked={selected} onChange={onSelect}
+        aria-label={"Select " + (item.entry.attempt || item.entry.correction || "mistake")}/> : null}
+      <div className="hc-card-top">{context}</div>
+      {date ? <time dateTime={item.date} title={item.entry ? "Logged date" : "Last missed"}>{date}</time> : null}
+    </div>
+    <div className="hc-row-pair">
+      <div>
+        <span className="hc-row-label">{item.entry ? "Mistake" : "Prompt"}</span>
+        <div className={textClass}>{attempt}</div>
+      </div>
+      <ArrowRight className="hc-row-arrow" size={15} aria-hidden="true"/>
+      <div>
+        <span className="hc-row-label">{item.entry ? "Correction" : "Answer"}</span>
+        <div className={textClass}>{correction}</div>
+      </div>
+    </div>
+    <div className="hc-row-foot">
+      {status}
+      {!selecting ? <div className="hc-row-actions">
+        {explanation ? <button type="button" className="is-quiet" aria-expanded={detailsOpen}
+          onClick={() => setDetailsOpen((open) => !open)}>{item.entry ? "Why" : "Review details"}</button> : null}
+        <MistakeActions {...props}/>
+      </div> : null}
+    </div>
+    {detailsOpen && !selecting ? explanation : null}
   </article>;
 }
 
@@ -263,6 +314,8 @@ export function MistakeLog() {
   const { snapshot, focusMistake, clearFocusMistake } = workspace;
   const study = useStudyMistakes();
   const stored = workspace.memory.mistakes;
+  const layout = stored.layout;
+  const MistakeItem = layout === "list" ? MistakeListRow : FlippingCard;
   const [selectedSubjectId, setSelectedSubjectId] = useState<string | null>(stored.subjectId);
   const [selectedTopicId, setSelectedTopicId] = useState<string | null>(stored.topicId);
   const [status, setStatus] = useState<CardStatus | "all">(stored.status ?? "all");
@@ -581,9 +634,17 @@ export function MistakeLog() {
     </div>
     <div className="hc-count"><span>{activeFilters ? <>Showing <strong>{filtered.length}</strong> of {base.length}
       {" · "}<button type="button" onClick={clearFilters}>Clear filters</button></> : null}</span>
-      {!showStudy && workspace.writable ? <button type="button" className="hc-select-toggle" aria-pressed={selecting}
-        onClick={() => { setSelecting((value) => !value); setSelectedIds([]); }}>
-        {selecting ? "Done selecting" : "Select mistakes"}</button> : null}
+      <div className="hc-view-actions">
+        {!showStudy && workspace.writable ? <button type="button" className="hc-select-toggle" aria-pressed={selecting}
+          onClick={() => { setSelecting((value) => !value); setSelectedIds([]); }}>
+          {selecting ? "Done selecting" : "Select mistakes"}</button> : null}
+        <div className="hc-layout-switch" role="group" aria-label="Mistake layout">
+          <button type="button" aria-pressed={layout === "cards"} onClick={() => remember({ layout: "cards" })}>
+            <LayoutGrid size={14} aria-hidden="true"/> Cards</button>
+          <button type="button" aria-pressed={layout === "list"} onClick={() => remember({ layout: "list" })}>
+            <List size={15} aria-hidden="true"/> List</button>
+        </div>
+      </div>
     </div>
     {selecting && !showStudy ? <div className="ml-bulk-toolbar ml-bulk-expanded" role="group" aria-label="Selected mistakes">
       <span className="ws-muted">{selectedIds.length} selected</span>
@@ -603,7 +664,7 @@ export function MistakeLog() {
       <TopicPicker value={selectedTopicId && workspace.topicById.has(selectedTopicId) ? selectedTopicId : null}
         onClose={() => setBulkPicker(false)} onChange={(id) => void moveSelected(id)}/>
     </div></Portal> : null}
-    <div className="hc-grid">
+    <div className="hc-grid" data-layout={layout}>
       {!showStudy && workspace.writable && !selecting && adding ? <AddMistakeTile key={"add:" + (prefill?.correction ?? "blank")}
         initialTopicId={chosenDefaultTopic} prefill={prefill}
         onCancel={closeAddMistake}
@@ -613,7 +674,7 @@ export function MistakeLog() {
       {filtered.map((item) => item.entry && editingId === item.entry.id
         ? <div className="hc-edit-row" key={item.id}><MistakeEditor entry={item.entry}
             onDone={() => setEditingId(null)}/></div>
-        : <FlippingCard key={item.id} item={item} selecting={selecting} highlighted={highlightId === item.entry?.id}
+        : <MistakeItem key={item.id} item={item} selecting={selecting} highlighted={highlightId === item.entry?.id}
           selected={Boolean(item.entry && selectedIds.includes(item.entry.id))}
           onSelect={() => { if (item.entry) setSelectedIds((ids) => ids.includes(item.entry!.id)
             ? ids.filter((id) => id !== item.entry!.id) : [...ids, item.entry!.id]); }}

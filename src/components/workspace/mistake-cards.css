@@ -65,13 +65,35 @@
 .hc-menu button:hover, .hc-menu button:focus-visible { background:var(--ws-accent-soft); }
 .hc-menu-check { width:13px; color:var(--ws-accent); }
 .hc-menu button small { margin-left:auto; color:var(--ws-faint); }
-.hc-count { display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:23px;
+.hc-count { display:flex; align-items:center; justify-content:space-between; gap:7px 12px; flex-wrap:wrap; min-height:23px;
   margin:0 1px 8px; color:var(--ws-muted); font:400 12px/1.4 var(--ws-sans); }
 .hc-count strong { color:var(--ws-text); }
 .hc-count button { padding:0; border:0; color:var(--ws-accent); background:transparent;
   cursor:pointer; font-size:12px; }
 .hc-count .hc-select-toggle { color:var(--ws-muted); }
+.hc-view-actions { display:flex; align-items:center; flex-wrap:wrap; gap:12px; margin-inline-start:auto; }
+.hc-layout-switch { display:inline-flex; align-items:center; gap:2px; padding:2px; border:1px solid var(--ws-line); border-radius:8px; }
+.hc-layout-switch button { display:inline-flex; align-items:center; gap:5px; padding:5px 8px; border-radius:5px;
+  color:var(--ws-muted); font:600 11px/1.3 var(--ws-sans); }
+.hc-layout-switch button:hover { color:var(--ws-ink); }
+.hc-layout-switch button[aria-pressed="true"] { color:var(--ws-ink); background:var(--ws-accent-soft); }
 .hc-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+.hc-grid[data-layout="list"] { grid-template-columns:minmax(0,1fr); gap:8px; }
+.hc-row { min-width:0; padding:10px 14px; border:1px solid var(--ws-line); border-radius:9px;
+  background:color-mix(in srgb,var(--ws-raised) 35%,var(--ws-surface)); }
+.hc-row.is-selected, .hc-row.is-highlighted { border-color:var(--ws-accent); background:var(--ws-accent-soft); }
+.hc-row-head, .hc-row-foot { display:flex; align-items:center; flex-wrap:wrap; column-gap:12px; row-gap:5px; }
+.hc-row-head .hc-card-top { flex:1; min-width:0; }
+.hc-row-head input { width:15px; height:15px; margin:0; accent-color:var(--ws-accent); }
+.hc-row-head time { margin-inline-start:auto; color:var(--ws-muted); font:400 11px/1.3 var(--ws-sans); white-space:nowrap; }
+.hc-row-pair { display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); align-items:start; gap:12px; margin:8px 0; }
+.hc-row-label { display:block; margin-bottom:3px; color:var(--ws-muted); font:600 10px/1.25 var(--ws-sans); }
+.hc-row .hc-main { font-size:16px; }
+.hc-row .hc-main.is-idea { font-size:14px; }
+.hc-row-arrow { align-self:center; color:var(--ws-muted); }
+.hc-row-foot { padding-top:6px; border-top:1px solid var(--ws-line); }
+.hc-row-actions { display:flex; align-items:center; gap:8px 12px; flex-wrap:wrap; margin-inline-start:auto; }
+.hc-row .hc-explanation { display:block; margin-top:9px; overflow:visible; font-size:12px; }
 .hc-card { position:relative; display:grid; grid-template-columns:minmax(0,1fr); min-height:142px;
   cursor:pointer; perspective:900px; outline:none; }
 .hc-card .hc-face { grid-area:1/1; display:flex; min-width:0; flex-direction:column; gap:11px;
@@ -117,10 +139,10 @@
 .hc-explanation p { margin:0; }
 .hc-wrong { color:var(--c-cinnabar); }
 .hc-missing { color:var(--ws-faint); }
-.hc-card-actions button { padding:0; border:0; background:none; color:var(--ws-accent);
+:is(.hc-card-actions, .hc-row-actions) button { padding:0; border:0; background:none; color:var(--ws-accent);
   font:600 11.5px/1.4 var(--ws-sans); cursor:pointer; }
-.hc-card-actions button.is-quiet { color:var(--ws-muted); font-weight:400; }
-.hc-card-actions button:disabled { opacity:.45; cursor:not-allowed; }
+:is(.hc-card-actions, .hc-row-actions) button.is-quiet { color:var(--ws-muted); font-weight:400; }
+:is(.hc-card-actions, .hc-row-actions) button:disabled { opacity:.45; cursor:not-allowed; }
 .hc-select-mark { margin-left:auto; color:var(--ws-accent); }
 .hc-addform { grid-column:1/-1; padding:13px; border:1px solid var(--ws-accent-line);
   border-radius:11px; background:var(--ws-raised); }
@@ -156,6 +178,8 @@
   .hc-filter-label { display:none; }
   .hc-dropdown { position:static; }
   .hc-menu { right:auto; left:0; }
+  .hc-row-pair { grid-template-columns:minmax(0,1fr); gap:7px; }
+  .hc-row-arrow { display:none; }
   .hc-addform form { grid-template-columns:minmax(0,1fr); }
 }
 @media (prefers-reduced-motion: reduce) { .hc-card .hc-face { transition:none; }
