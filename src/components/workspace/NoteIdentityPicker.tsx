@@ -1,14 +1,10 @@
-import { useCallback, useMemo, useState } from "react";
-import { Check, SmilePlus } from "lucide-react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { Check, X } from "lucide-react";
 import type { EntryPatch, KnowledgeEntry, MistakeAccent } from "../../lib/knowledgeWorkspace";
-import { KindIcon, usePopover } from "./ui";
+import { NOTE_SYMBOLS, NoteSymbol, noteSymbolKey, noteSymbolLabel } from "./NoteSymbol";
+import { usePopover } from "./ui";
 import { useWorkspace } from "./WorkspaceContext";
 
-const PRESETS = [
-  { name: "Study", icons: ["📚", "📖", "📝", "✍️", "🧠", "🎓", "📐", "🔤"] },
-  { name: "Conversation", icons: ["💬", "🗣️", "🎧", "❓", "💡", "✅", "📌", "⭐"] },
-  { name: "Languages & themes", icons: ["🇨🇳", "🇩🇪", "🇷🇺", "🇫🇷", "🇬🇧", "🌍", "📅", "🔎"] },
-] as const;
 const ACCENTS: Array<{ id: MistakeAccent | null; label: string }> = [
   { id: null, label: "No colour" },
   { id: "red", label: "Red" },
@@ -22,18 +18,40 @@ const ACCENTS: Array<{ id: MistakeAccent | null; label: string }> = [
 export function NoteIdentityPicker({ entry }: { entry: KnowledgeEntry }) {
   const workspace = useWorkspace();
   const [open, setOpen] = useState(false);
-  const [custom, setCustom] = useState("");
   const [busy, setBusy] = useState(false);
-  const close = useCallback(() => setOpen(false), []);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const close = useCallback(() => {
+    if (panel.current?.contains(document.activeElement)) trigger.current?.focus();
+    setOpen(false);
+  }, []);
   const ref = usePopover(open, close);
-  const common = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const row of workspace.snapshot.entries) {
-      if (row.kind !== "note" || !row.icon) continue;
-      counts.set(row.icon, (counts.get(row.icon) ?? 0) + 1);
-    }
-    return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 8).map(([icon]) => icon);
-  }, [workspace.snapshot.entries]);
+  const currentSymbol = noteSymbolKey(entry.icon);
+  const currentAccent = entry.accent_color ?? null;
+
+  useLayoutEffect(() => {
+    const anchor = trigger.current;
+    const picker = panel.current;
+    if (!open || !anchor || !picker) return;
+    const placePicker = () => {
+      const view = document.documentElement;
+      const bounds = anchor.getBoundingClientRect();
+      const workspaceBounds = anchor.closest("main")?.getBoundingClientRect();
+      const leftEdge = Math.max(0, workspaceBounds?.left ?? 0) + 12;
+      const rightEdge = Math.min(view.clientWidth, workspaceBounds?.right ?? view.clientWidth) - 12;
+      picker.style.setProperty("--nb-picker-width", `${rightEdge - leftEdge}px`);
+      const left = Math.max(leftEdge, Math.min(bounds.left, rightEdge - picker.offsetWidth));
+      const above = bounds.top - Math.max(0, workspaceBounds?.top ?? 0) - 16;
+      const below = view.clientHeight - bounds.bottom - 16;
+      const opensUp = below < Math.min(picker.scrollHeight + 2, 440) && above > below;
+      picker.dataset.side = opensUp ? "above" : "below";
+      picker.style.setProperty("--nb-picker-offset", `${left - bounds.left}px`);
+      picker.style.setProperty("--nb-picker-height", `${Math.max(0, opensUp ? above : below)}px`);
+    };
+    placePicker();
+    window.addEventListener("resize", placePicker);
+    return () => window.removeEventListener("resize", placePicker);
+  }, [open]);
 
   async function save(patch: EntryPatch) {
     if (busy || !workspace.writable) return;
@@ -42,45 +60,34 @@ export function NoteIdentityPicker({ entry }: { entry: KnowledgeEntry }) {
     catch (error) { workspace.toast(error instanceof Error ? error.message : "Could not save note appearance.", { tone: "error" }); }
     finally { setBusy(false); }
   }
-  function choose(icon: string | null) {
-    void save({ icon });
-  }
   return <div className="nb-identity" ref={ref}>
-    <button type="button" className={`nb-identity-trigger nb-accent-${entry.accent_color ?? "none"}`}
-      onClick={() => setOpen((value) => !value)} title="Choose note icon and colour" aria-label={`Choose icon and colour for ${entry.title || "note"}`}
+    <button type="button" className="nb-identity-trigger" ref={trigger}
+      onClick={() => setOpen((value) => !value)} title={`${noteSymbolLabel(currentSymbol)} · Change symbol and colour`}
+      aria-label={`Choose symbol and colour for ${entry.title || "note"}`}
       aria-expanded={open} aria-haspopup="dialog">
-      {entry.icon ? <span className="nb-identity-emoji" aria-hidden="true">{entry.icon}</span> : <KindIcon entry={entry} size={16} />}
+      <NoteSymbol entry={entry}/>
     </button>
-    {open ? <div className="nb-identity-popover" role="dialog" aria-label="Note icon and colour">
-      <div className="nb-identity-head"><strong>Identify this note</strong><button type="button" onClick={close} className="nb-identity-done">Done</button></div>
-      {common.length ? <div className="nb-identity-section">
-        <span className="nb-identity-caption">Used in your notebook</span>
-        <div className="nb-identity-grid">
-          {common.map((icon) => <button key={icon} type="button" disabled={busy} aria-label={`Use ${icon}`} aria-pressed={entry.icon === icon}
-            className={entry.icon === icon ? "is-selected" : ""} onClick={() => choose(icon)}>{icon}</button>)}
-        </div>
-      </div> : null}
-      {PRESETS.map((set) => <div className="nb-identity-section" key={set.name}>
-        <span className="nb-identity-caption">{set.name}</span>
-        <div className="nb-identity-grid">
-          {set.icons.map((icon) => <button key={icon} type="button" disabled={busy} aria-label={`Use ${icon}`} aria-pressed={entry.icon === icon}
-            className={entry.icon === icon ? "is-selected" : ""} onClick={() => choose(icon)}>{icon}</button>)}
-        </div>
-      </div>)}
-      <form className="nb-identity-custom" onSubmit={(event) => { event.preventDefault(); if (custom.trim()) { choose(custom.trim()); setCustom(""); } }}>
-        <input aria-label="Custom emoji or symbol" placeholder="Or paste an emoji / symbol" maxLength={32} value={custom}
-          onChange={(event) => setCustom(event.target.value)} />
-        <button type="submit" disabled={busy || !custom.trim()} aria-label="Use custom symbol"><SmilePlus size={16} /></button>
-        <button type="button" disabled={busy || !entry.icon} onClick={() => choose(null)} title="Remove icon">Clear</button>
-      </form>
+    {open ? <div className="nb-identity-popover" ref={panel} role="dialog" aria-label="Note symbol and colour">
+      <div className="nb-identity-head"><strong>Note symbol</strong>
+        <button type="button" onClick={close} className="ws-icon-button" aria-label="Close symbol picker"><X size={15}/></button>
+      </div>
+      <div className="nb-identity-grid" role="group" aria-label="Symbols">
+        <button type="button" disabled={busy} aria-pressed={!currentSymbol} onClick={() => void save({ icon: null })}>
+          <NoteSymbol entry={{ ...entry, icon: null }}/> Default
+        </button>
+        {NOTE_SYMBOLS.map(({ id, label, Icon }) => <button key={id} type="button" disabled={busy}
+          aria-pressed={currentSymbol === id} onClick={() => void save({ icon: id })}>
+          <Icon size={15} strokeWidth={1.6} aria-hidden="true"/> {label}
+        </button>)}
+      </div>
       <div className="nb-identity-section">
         <span className="nb-identity-caption">Colour</span>
         <div className="nb-identity-colours">
           {ACCENTS.map((accent) => <button key={accent.id ?? "none"} type="button" disabled={busy}
-            title={accent.label} aria-label={accent.label} aria-pressed={(entry.accent_color ?? null) === accent.id}
-            className={`nb-swatch nb-swatch-${accent.id ?? "none"} ${entry.accent_color === accent.id ? "is-selected" : ""}`}
+            title={accent.label} aria-label={accent.label} aria-pressed={currentAccent === accent.id}
+            className={`nb-swatch nb-swatch-${accent.id ?? "none"}`}
             onClick={() => void save({ accent_color: accent.id })}>
-            {entry.accent_color === accent.id ? <Check size={13} /> : null}
+            {currentAccent === accent.id ? <Check size={13} aria-hidden="true"/> : null}
           </button>)}
         </div>
       </div>

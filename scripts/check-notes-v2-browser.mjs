@@ -17,8 +17,8 @@ const note = (title, body, fields = {}) => ({
   id: randomUUID(), user_id: userId, topic_id: lessonsId, kind: "note", title, body,
   category: "note", pinned: false, lesson_id: null, recall_due_at: null, created_at: date, updated_at: date, ...fields,
 });
-const phrases = note("Small Talk", "我还不错，谢谢。你呢？\n\nWǒ hái búcuò, xièxie. Nǐ ne?\n\n今天是星期日。\nJīntiān shì xīngqīrì.\n\n[[Selection Review]]", { pinned: true });
-const homework = note("Homework", "Practise asking the time.");
+const phrases = note("Small Talk", "我还不错，谢谢。你呢？\n\nWǒ hái búcuò, xièxie. Nǐ ne?\n\n今天是星期日。\nJīntiān shì xīngqīrì.\n\n[[Selection Review]]", { pinned: true, icon: "✅" });
+const homework = note("Homework", "Practise asking the time.", { icon: "📌" });
 const table = note("Selection Review", [
   "# Language Reference · Selection Review", "",
   "# Vocabulary", "",
@@ -54,7 +54,7 @@ try {
     const id = target.searchParams.get("id")?.slice(3);
     if (target.pathname.endsWith("/knowledge_records") && request.method() === "PATCH") {
       const entry = records.find((record) => record.id === id);
-      assert.ok(entry, "Pinning updates an existing note");
+      assert.ok(entry, "Updating a note requires an existing record");
       Object.assign(entry, request.postDataJSON());
       await route.fulfill({ json: entry });
       return;
@@ -88,8 +88,47 @@ try {
   await preview.getByRole("heading", { name: "Small Talk" }).waitFor();
   const layout = page.getByRole("combobox", { name: "Note layout" });
   assert.equal(await layout.inputValue(), "board");
+  await page.getByRole("button", { name: "Small Talk", exact: true }).locator(".nb-v2-note-icon svg.lucide-check").waitFor();
   await layout.selectOption("list");
   await page.getByRole("list", { name: "Liwei Lessons notes" }).waitFor();
+  const homeworkSymbol = page.getByRole("button", { name: "Choose symbol and colour for Homework" });
+  await homeworkSymbol.locator("svg.lucide-pin").waitFor();
+  assert.equal(await homeworkSymbol.evaluate((element) => getComputedStyle(element).backgroundColor), "rgba(0, 0, 0, 0)");
+  if (process.env.NOTES_SCREENSHOTS) await page.screenshot({ path: join(process.env.NOTES_SCREENSHOTS, "symbols-list.png") });
+  await homeworkSymbol.click();
+  const symbolPicker = page.getByRole("dialog", { name: "Note symbol and colour" });
+  assert.equal(await symbolPicker.getByRole("button", { name: "Flagged", exact: true }).getAttribute("aria-pressed"), "true");
+  const symbolSaved = page.waitForResponse((response) => response.request().method() === "PATCH"
+    && response.request().postDataJSON()?.icon === "symbol:done");
+  await symbolPicker.getByRole("button", { name: "Done", exact: true }).click();
+  assert.ok((await symbolSaved).ok());
+  await homeworkSymbol.locator("svg.lucide-check").waitFor();
+  assert.equal(homework.icon, "symbol:done");
+  assert.equal(phrases.icon, "✅", "Showing the new outline leaves the old saved value alone");
+  await page.keyboard.press("Escape");
+  await symbolPicker.waitFor({ state: "hidden" });
+  await page.getByRole("button", { name: "Filters" }).click();
+  const symbolFilter = page.getByRole("combobox", { name: "Filter notes by symbol" });
+  await symbolFilter.selectOption({ label: "Done · 2" });
+  assert.equal(await page.getByRole("list", { name: "Liwei Lessons notes" }).getByRole("listitem").count(), 2);
+  await symbolFilter.selectOption("all");
+  await page.getByRole("button", { name: "Filters" }).click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await homeworkSymbol.click();
+  const pickerBounds = await symbolPicker.boundingBox();
+  const workspaceBounds = await page.locator("main.desktop-content").boundingBox();
+  assert.ok(pickerBounds.x >= workspaceBounds.x && pickerBounds.x + pickerBounds.width <= 390
+    && pickerBounds.y >= 0 && pickerBounds.y + pickerBounds.height <= 844, "The picker fits the mobile viewport");
+  if (process.env.NOTES_SCREENSHOTS) await page.screenshot({ path: join(process.env.NOTES_SCREENSHOTS, "symbols-picker.png") });
+  await symbolPicker.getByRole("button", { name: "Flagged", exact: true }).click();
+  await homeworkSymbol.locator("svg.lucide-pin").waitFor();
+  const colourSaved = page.waitForResponse((response) => response.request().method() === "PATCH"
+    && response.request().postDataJSON()?.accent_color === "blue");
+  await symbolPicker.getByRole("button", { name: "Blue", exact: true }).click();
+  assert.ok((await colourSaved).ok());
+  assert.equal(homework.accent_color, "blue");
+  await symbolPicker.getByRole("button", { name: "Close symbol picker" }).click();
+  await page.setViewportSize({ width: 1440, height: 960 });
   await layout.selectOption("board");
   await page.getByRole("button", { name: "Filters" }).click();
   await page.getByRole("combobox", { name: "Sort notes" }).selectOption("title");

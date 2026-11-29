@@ -528,8 +528,6 @@
 .nb-doc-list > li { border-bottom: 1px solid var(--ws-line); }
 .nb-doc-row { width: 100%; display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 12px; align-items: start; padding: 14px 6px; border: 0; background: transparent; color: inherit; text-align: left; cursor: pointer; border-radius: 0; transition: background-color .12s; }
 .nb-doc-row:hover { background: var(--ws-accent-soft); }
-.nb-doc-icon { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 9px; background: var(--ws-surface-2); color: var(--ws-muted); border: 1px solid var(--ws-line); }
-.nb-doc-row.is-lesson .nb-doc-icon { color: var(--ws-accent); background: var(--ws-accent-soft); border-color: var(--ws-accent-line); }
 .nb-doc-text { display: grid; gap: 4px; min-width: 0; padding-top: 2px; }
 .nb-doc-text strong { color: var(--ws-ink); font: 500 15px/1.35 var(--ws-sans); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nb-pin-dot { margin-left: 6px; color: var(--ws-accent); }

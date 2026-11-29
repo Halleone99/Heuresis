@@ -97,7 +97,7 @@
 .nb-v2-note-list ul { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
 .nb-v2-note-list button:not(.ws-show-more) {
   display: grid;
-  grid-template-columns: 28px minmax(0, 1fr);
+  grid-template-columns: 20px minmax(0, 1fr);
   align-items: center;
   gap: 8px;
   width: 100%;
@@ -119,15 +119,6 @@
 }
 .nb-v2-note-list strong { font-weight: 590; }
 .nb-v2-note-list small { display: block; margin-top: 2px; color: var(--ws-muted); font-size: 11px; }
-.nb-v2-note-icon {
-  display: grid;
-  place-items: center;
-  width: 26px;
-  height: 26px;
-  border-radius: 7px;
-  background: var(--nb-v2-inset);
-  color: var(--ws-accent);
-}
 .nb-v2-board-head {
   display: flex;
   align-items: center;
