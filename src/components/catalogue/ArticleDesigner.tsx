@@ -5,7 +5,7 @@ import {
   Plus, Quote, Redo2, Rows3, Square, Trash2, Type, Undo2, X,
 } from "lucide-react";
 import {
-  BLOCK_LABELS, COLOUR_PRESETS, PAGE_HEIGHT_PX, PAGE_WIDTH_PX, TYPOGRAPHY_PRESETS, articleTitle, deletePage, duplicatePage, emptyPictureFrames, findBlock,
+  BLOCK_LABELS, COLOUR_PRESETS, LIMITS, PAGE_HEIGHT_PX, PAGE_WIDTH_PX, TYPOGRAPHY_PRESETS, articleTitle, deletePage, duplicatePage, emptyPictureFrames, findBlock,
   insertBlock, insertPage, isCoverPage, moveBlockToPage, pageHasContent, moveBlockWithinPage, movePage, newBlock, newPage, removeBlock, stableJson, uid, updateBlock,
   type Block, type BlockType, type CatalogueArticle, type ImageRef, type Spacing,
 } from "../../lib/catalogue/model";
@@ -108,6 +108,9 @@ function DesignerStudio({ articleId }: { articleId: string }) {
   const lastEdit = useRef<{ key: string; at: number }>({ key: "", at: 0 });
   const [, setHistoryVersion] = useState(0);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  // Null means normal editing; an empty array means selection mode is active.
+  const [batchIds, setBatchIds] = useState<string[] | null>(null);
+  const batchMode = batchIds !== null;
   const [resetKey, setResetKey] = useState(0);
   const [saveState, setSaveState] = useState<SaveState>("saved");
   const [saveError, setSaveError] = useState("");
@@ -383,8 +386,99 @@ function DesignerStudio({ articleId }: { articleId: string }) {
   const requestImage = useCallback((blockId: string) => setImageTarget({ kind: "block", blockId }), []);
 
   const api = useMemo<DesignerApi>(() => ({
-    selectedId, select: setSelectedId, patchBlock, patchArticle, requestImage, resetKey,
-  }), [patchArticle, patchBlock, requestImage, resetKey, selectedId]);
+    selectedId: batchMode ? null : selectedId, select: (id) => { if (!batchMode) setSelectedId(id); },
+    patchBlock, patchArticle, requestImage, resetKey,
+  }), [patchArticle, patchBlock, requestImage, resetKey, selectedId, batchMode]);
+
+  // Selection is a visual editor affordance only; it never changes printed layout or saved content.
+  useLayoutEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || !batchMode) return;
+    const ids = new Set(batchIds);
+    const elements = Array.from(canvas.querySelectorAll<HTMLElement>(".ct-live-page [data-block-id]"))
+      .filter((element) => ids.has(element.dataset.blockId ?? ""));
+    elements.forEach((element) => element.setAttribute("data-batch-selected", "true"));
+    return () => elements.forEach((element) => element.removeAttribute("data-batch-selected"));
+  }, [article, batchIds, batchMode]);
+
+  function toggleBatchMode() {
+    flushEditing();
+    if (batchMode) { setBatchIds(null); setSelectedId(null); return; }
+    const first = selectedId && articleRef.current ? findBlock(articleRef.current.pages, selectedId) : null;
+    setBatchIds(first && !isCoverPage(first.page) ? [first.block.id] : []);
+    setSelectedId(null);
+  }
+
+  function chooseBatchBlock(id: string, range: boolean) {
+    const current = articleRef.current;
+    const hit = current && findBlock(current.pages, id);
+    if (!current || !hit || isCoverPage(hit.page)) return;
+    setCurrentPage(hit.page.id);
+    setBatchIds((previous) => {
+      if (!previous) return previous;
+      const same = previous.filter((item) => hit.page.blocks.some((block) => block.id === item));
+      const anchor = same[same.length - 1];
+      if (range && anchor) {
+        const from = hit.page.blocks.findIndex((block) => block.id === anchor);
+        const ids = hit.page.blocks.slice(Math.min(from, hit.index), Math.max(from, hit.index) + 1).map((block) => block.id);
+        return [...new Set([...same, ...ids])];
+      }
+      return same.includes(id) ? same.filter((item) => item !== id) : [...same, id];
+    });
+  }
+
+  function moveBatch(direction: -1 | 1, acrossPages: boolean) {
+    if (!batchIds?.length) return;
+    flushEditing();
+    const current = articleRef.current;
+    if (!current) return;
+    const ids = new Set(batchIds);
+    const sourceIndex = current.pages.findIndex((page) => page.blocks.some((block) => ids.has(block.id)));
+    const source = current.pages[sourceIndex];
+    if (!source || isCoverPage(source)) return;
+    const moving = source.blocks.filter((block) => ids.has(block.id));
+    if (!moving.length) return;
+    let pages = [...current.pages];
+    let destinationId = source.id;
+    if (acrossPages) {
+      const targetIndex = sourceIndex + direction;
+      if (targetIndex < 0 || (targetIndex === pages.length && pages.length >= LIMITS.pages)) return;
+      if (targetIndex === pages.length) pages.push(newPage());
+      const target = pages[targetIndex];
+      if (!target || isCoverPage(target)) return;
+      if (target.blocks.length + moving.length > LIMITS.blocksPerPage) {
+        workspace.toast("Too many blocks on the destination page.", { tone: "error" });
+        return;
+      }
+      pages[sourceIndex] = { ...source, blocks: source.blocks.filter((block) => !ids.has(block.id)) };
+      pages[targetIndex] = { ...target, blocks: direction < 0 ? [...target.blocks, ...moving] : [...moving, ...target.blocks] };
+      destinationId = target.id;
+    } else {
+      const blocks = [...source.blocks];
+      // Walk towards the movement so every selected run advances by one position, without reversing it.
+      const start = direction < 0 ? 1 : blocks.length - 2;
+      for (let index = start; index >= 0 && index < blocks.length; index -= direction) {
+        const target = index + direction;
+        if (ids.has(blocks[index].id) && !ids.has(blocks[target].id)) {
+          [blocks[index], blocks[target]] = [blocks[target], blocks[index]];
+        }
+      }
+      if (blocks.every((block, index) => block === source.blocks[index])) return;
+      pages[sourceIndex] = { ...source, blocks };
+    }
+    apply((latest) => ({ ...latest, pages }));
+    setBatchIds(moving.map((block) => block.id));
+    setCurrentPage(destinationId);
+    if (acrossPages) {
+      window.requestAnimationFrame(() => {
+        const element = Array.from(canvasRef.current?.querySelectorAll<HTMLElement>(".ct-live-page [data-block-id]") ?? [])
+          .find((item) => item.dataset.blockId === moving[0].id);
+        if (element) element.scrollIntoView({ block: "center", behavior: "smooth" });
+        else scrollToPage(destinationId);
+      });
+      workspace.toast(`${moving.length} ${moving.length === 1 ? "block" : "blocks"} moved to the ${direction < 0 ? "previous" : "next"} page.`, { action: { label: "Undo", run: undo } });
+    }
+  }
 
   const addBlock = (type: BlockType, pageId: string, index: number) => {
     setAddMenu(null);
@@ -534,7 +628,15 @@ function DesignerStudio({ articleId }: { articleId: string }) {
       if (mod && event.code === "KeyS") { event.preventDefault(); void saveNow(); return; }
       if (event.key === "Escape") {
         if (typing && target) { target.blur(); event.preventDefault(); return; }
+        if (batchMode) { setBatchIds(null); setSelectedId(null); event.preventDefault(); return; }
         if (selectedId) { setSelectedId(null); event.preventDefault(); }
+        return;
+      }
+      if (batchMode) {
+        if (!typing && event.altKey && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
+          event.preventDefault();
+          moveBatch(event.key === "ArrowUp" ? -1 : 1, event.shiftKey);
+        }
         return;
       }
       if (typing || !selectedId) return;
@@ -572,11 +674,17 @@ function DesignerStudio({ articleId }: { articleId: string }) {
     catalogue.returnTo(from ?? { view: "library" });
   };
   // Preview shows exactly what is on screen (saved or not) and closes back into the designer.
-  const preview = () => { flushEditing(); setSelectedId(null); setPreviewing(true); };
+  const preview = () => { flushEditing(); setSelectedId(null); setBatchIds(null); setPreviewing(true); };
   const saveLabel = { saved: "Saved", unsaved: "Unsaved changes", saving: "Saving…", offline: "Saved on this device", error: "Not saved", conflict: "Changed elsewhere" }[saveState];
   const overflowPages = article.pages.map((page, index) => ({ page, index, px: overflow[page.id] ?? 0 })).filter((item) => item.px > 0);
   const blockForImage = imageTarget?.kind === "block" ? findBlock(article.pages, imageTarget.blockId)?.block ?? null : null;
 
+  const batchSourceIndex = article.pages.findIndex((page) => page.blocks.some((block) => batchIds?.includes(block.id)));
+  const batchSource = article.pages[batchSourceIndex];
+  const batchCount = batchSource?.blocks.filter((block) => batchIds?.includes(block.id)).length ?? 0;
+  const previousPage = article.pages[batchSourceIndex - 1];
+  const nextPage = article.pages[batchSourceIndex + 1];
+  const batchAllPage = batchSource ?? article.pages.find((page) => page.id === currentPage);
   const topBar = <header className="ct-studio-bar">
     <button type="button" className="ct-bar-back" onClick={back} aria-label="Back to Catalogue"><ArrowLeft size={17} /><span>Catalogue</span></button>
     <button type="button" className={`ws-icon-button ct-rail-toggle ${railOpen ? "is-on" : ""}`} aria-label={railOpen ? "Hide pages" : "Show pages"} aria-pressed={railOpen} onClick={() => setRailOpen((value) => !value)}><PanelLeft size={16} /></button>
@@ -587,6 +695,7 @@ function DesignerStudio({ articleId }: { articleId: string }) {
       <button type="button" className="ws-icon-button" aria-label="Undo" title="Undo (Ctrl+Z)" disabled={!history.current.length} onClick={undo}><Undo2 size={16} /></button>
       <button type="button" className="ws-icon-button" aria-label="Redo" title="Redo (Ctrl+Shift+Z)" disabled={!future.current.length} onClick={redo}><Redo2 size={16} /></button>
     </span>
+    <button type="button" className={`ws-button is-small ct-bar-button ${batchMode ? "is-primary" : ""}`} aria-pressed={batchMode} title="Select multiple blocks to move together" onClick={toggleBatchMode}><List size={14} /><span>Select blocks</span></button>
     <span className="ct-bar-spacer" />
     <label className="ct-preset-select" title="Typography">
       <span className="ct-sr">Typography</span>
@@ -615,7 +724,7 @@ function DesignerStudio({ articleId }: { articleId: string }) {
       ]} />}
   </header>;
 
-  const blockToolbar = selected && toolbar ? <BlockToolbar block={selected.block} pageIndex={selected.pageIndex} pageCount={article.pages.length}
+  const blockToolbar = !batchMode && selected && toolbar ? <BlockToolbar block={selected.block} pageIndex={selected.pageIndex} pageCount={article.pages.length}
     index={selected.index} blocksOnPage={selected.page.blocks.length} position={toolbar}
     onPatch={(patch) => patchBlock(selected.block.id, patch)}
     onMove={(delta) => apply((current) => ({ ...current, pages: moveBlockWithinPage(current.pages, selected.block.id, delta) }))}
@@ -633,6 +742,25 @@ function DesignerStudio({ articleId }: { articleId: string }) {
     <div className={`ct-studio ${railOpen ? "has-rail" : ""} ${detailsOpen ? "has-details" : ""}`} role="dialog" aria-modal="true" aria-label="Article Designer">
       {confirmElement}
       {topBar}
+      {batchMode ? <>
+        <style>{`
+          .ct-canvas.is-batch-select .ct-live-page .ap-block,
+          .ct-canvas.is-batch-select .ct-live-page .ap-editable { cursor: pointer; user-select: none; }
+          .ct-canvas.is-batch-select .ct-live-page .ap-block[data-batch-selected="true"]::after {
+            border-color: var(--ap-accent); border-width: 2px; background: color-mix(in srgb, var(--ap-accent) 7%, transparent);
+          }
+        `}</style>
+        <div className="ct-notice" role="toolbar" aria-label="Move selected blocks" style={{ flexWrap: "wrap", gap: 6 }}>
+          <span role="status" style={{ flex: "1 1 140px" }}>{batchCount ? `${batchCount} selected · Page ${batchSourceIndex + 1}` : "Click blocks on a page to select them"}</span>
+          <button type="button" className="ws-button is-small" disabled={!batchAllPage || isCoverPage(batchAllPage) || !batchAllPage.blocks.length} onClick={() => { if (batchAllPage) setBatchIds(batchAllPage.blocks.map((block) => block.id)); }}>Select all on page</button>
+          <button type="button" className="ws-button is-small" disabled={!batchCount} aria-label="Move selected blocks up" title="Move up (Alt+↑)" onClick={() => moveBatch(-1, false)}><ArrowUp size={14} /></button>
+          <button type="button" className="ws-button is-small" disabled={!batchCount} aria-label="Move selected blocks down" title="Move down (Alt+↓)" onClick={() => moveBatch(1, false)}><ArrowDown size={14} /></button>
+          <button type="button" className="ws-button is-small" disabled={!batchCount || !previousPage || isCoverPage(previousPage)} title="Alt+Shift+↑" onClick={() => moveBatch(-1, true)}><ChevronsUp size={14} /> Previous page</button>
+          <button type="button" className="ws-button is-small" disabled={!batchCount || (nextPage ? isCoverPage(nextPage) : article.pages.length >= LIMITS.pages)} title="Alt+Shift+↓" onClick={() => moveBatch(1, true)}><ChevronsDown size={14} /> {nextPage ? "Next page" : "New page"}</button>
+          <button type="button" className="ws-button is-small" disabled={!batchCount} onClick={() => setBatchIds([])}>Clear</button>
+          <button type="button" className="ws-button is-small" onClick={toggleBatchMode}>Done</button>
+        </div>
+      </> : null}
       {notice ? <div className="ct-notice" role="status">
         <div>{notice.map((line) => <p key={line}>{line}</p>)}</div>
         <button type="button" className="ws-icon-button" aria-label="Dismiss" onClick={() => { setNotice(null); clearDesignerNotice(article.id); }}><X size={15} /></button>
@@ -671,7 +799,17 @@ function DesignerStudio({ articleId }: { articleId: string }) {
           </ol>
           <button type="button" className="ct-rail-add" onClick={() => setLayoutMenu({ index: article.pages.length })}><Plus size={14} /> Add Page</button>
         </aside> : null}
-        <div className="ct-canvas" ref={canvasRef}
+        <div className={`ct-canvas ${batchMode ? "is-batch-select" : ""}`} ref={canvasRef}
+          onMouseDownCapture={(event) => {
+            if (batchMode && (event.target as HTMLElement).closest(".ct-live-page [data-block-id]")) { event.preventDefault(); event.stopPropagation(); }
+          }}
+          onClickCapture={(event) => {
+            if (!batchMode) return;
+            const block = (event.target as HTMLElement).closest<HTMLElement>(".ct-live-page [data-block-id]");
+            if (!block?.dataset.blockId) return;
+            event.preventDefault(); event.stopPropagation();
+            chooseBatchBlock(block.dataset.blockId, event.shiftKey);
+          }}
           onMouseDown={(event) => { if (event.target === event.currentTarget || (event.target as HTMLElement).classList.contains("ct-page-column")) setSelectedId(null); }}>
           <div className="ct-page-column">
             {article.pages.map((page, index) => {
@@ -898,6 +1036,8 @@ function BlockToolbar({ block, pageIndex, pageCount, index, blocksOnPage, positi
     <span className="ct-tool-group">
       <button type="button" aria-label="Move up" title="Move up (Alt+↑)" disabled={index === 0} onClick={() => onMove(-1)}><ArrowUp size={15} /></button>
       <button type="button" aria-label="Move down" title="Move down (Alt+↓)" disabled={index >= blocksOnPage - 1} onClick={() => onMove(1)}><ArrowDown size={15} /></button>
+      <button type="button" aria-label="Move block to previous page" title="Move to previous page" disabled={pageIndex === 0} onClick={() => onMovePage(-1)}><ChevronsUp size={15} /></button>
+      <button type="button" aria-label="Move block to next page" title={pageIndex >= pageCount - 1 ? "Move to a new page" : "Move to next page"} onClick={() => onMovePage(1)}><ChevronsDown size={15} /></button>
     </span>
     <Menu label="More block actions" align="right" trigger={<MoreHorizontal size={15} />} items={[
       { label: "Add block below", icon: <Plus size={14} />, run: onAdd },
