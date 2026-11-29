@@ -1,6 +1,6 @@
 import { createContext, memo, useContext, useEffect, useLayoutEffect, useRef, type CSSProperties, type KeyboardEvent } from "react";
 import { ImagePlus } from "lucide-react";
-import { editorToMarkdown, markdownToEditorHtml } from "../../lib/noteFormat";
+import { CALLOUTS, editorToMarkdown, markdownToEditorHtml } from "../../lib/noteFormat";
 import { frameGeometry } from "../../lib/catalogue/crop";
 import { useCatalogueImage } from "../../lib/catalogue/media";
 import {
@@ -279,7 +279,10 @@ function BlockBody({ block, article, kicker, titleOnCover }: { block: Block; art
           onChange={(intro) => patch({ intro })} /> : null}
       </>;
     case "text":
-      return <RichField className="ap-text-body" value={block.content} label="Text" placeholder="Write, or paste text…" onChange={(content) => patch({ content })} />;
+      return <>
+        {block.callout ? <div className="ap-callout-label">{CALLOUTS[block.callout]}</div> : null}
+        <RichField className="ap-text-body" value={block.content} label="Text" placeholder="Write, or paste text…" onChange={(content) => patch({ content })} />
+      </>;
     case "image":
       return <figure className="ap-figure">
         <ImageFrame image={block.image} blockId={block.id} aspect={block.image ? undefined : emptyFrameAspect(block.frame)} />
@@ -334,6 +337,7 @@ const BlockView = memo(function BlockView({ block, article, kicker, selected, ti
   if (printsNothing && !designer) return null;
   return <section className={`${blockClass(block)}${titleOnCover && block.type === "heading" && block.level === "opening" ? " is-after-cover" : ""}${runsOn ? " runs-on" : ""}`} data-block-id={block.id} data-space={block.spaceBefore ?? undefined}
     data-selected={selected ? "true" : undefined} data-print-empty={printsNothing ? "true" : undefined}
+    data-callout={block.type === "text" ? block.callout : undefined}
     onMouseDown={designer ? (event) => { if (!(event.target as HTMLElement).closest(".ap-no-print")) designer.select(block.id); } : undefined}
     onFocusCapture={designer ? () => designer.select(block.id) : undefined}>
     <BlockBody block={block} article={article} kicker={kicker} titleOnCover={titleOnCover} />
@@ -368,7 +372,8 @@ export const ArticlePageView = memo(function ArticlePageView({ article, page, pa
   const titleOnCover = coverIndex >= 0 && coverIndex < pageIndex;
   const nextFirst = article.pages[pageIndex + 1]?.blocks[0];
   const lastBlock = page.blocks[page.blocks.length - 1];
-  const runsOnId = lastBlock?.type === "text" && nextFirst?.type === "text" && nextFirst.continued === true ? lastBlock.id : null;
+  const runsOnId = lastBlock?.type === "text" && nextFirst?.type === "text" && nextFirst.continued === true
+    && lastBlock.callout === nextFirst.callout ? lastBlock.id : null;
   return <div className={`ap-page ap-type-${article.typography_preset} ap-colour-${article.colour_preset} ${cover ? "is-cover" : ""} ${mode === "edit" ? "is-editing" : "is-reading"} ${className}`}
     style={scale && scale !== 1 ? { ...pageStyle(article.typography_preset), transform: `scale(${scale})`, transformOrigin: "0 0" } : pageStyle(article.typography_preset)}
     data-page-id={page.id} data-page-index={pageIndex}>

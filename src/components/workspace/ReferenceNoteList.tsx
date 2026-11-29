@@ -1,6 +1,7 @@
 import { Pin } from "lucide-react";
 import { entryTitle, type KnowledgeEntry } from "../../lib/knowledgeWorkspace";
-import { KindIcon, ShowMore, useProgressiveList } from "./ui";
+import { NoteSymbol } from "./NoteSymbol";
+import { ShowMore, useProgressiveList } from "./ui";
 
 export function ReferenceNoteList({ notes, activeId, onChoose, detail, resetKey }: {
   notes: KnowledgeEntry[];
@@ -22,7 +23,7 @@ export function ReferenceNoteList({ notes, activeId, onChoose, detail, resetKey 
             const subtitle = detail?.(entry);
             return <li key={entry.id}>
               <button type="button" aria-current={entry.id === activeId ? "true" : undefined} onClick={() => onChoose(entry)}>
-                <span className="nb-v2-note-icon" aria-hidden="true">{entry.icon || <KindIcon entry={entry} size={16}/>}</span>
+                <span className={`nb-v2-note-icon nb-accent-${entry.accent_color ?? "none"}`} aria-hidden="true"><NoteSymbol entry={entry}/></span>
                 <span><strong>{entryTitle(entry)}</strong>{subtitle ? <small>{subtitle}</small> : null}</span>
               </button>
             </li>;

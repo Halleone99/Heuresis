@@ -71,8 +71,11 @@
 }
 .nb-doc-checkbox.is-checked { border-color: var(--ws-accent); color: var(--ws-accent); background: var(--ws-accent-soft); }
 .nb-doc-list:is(.nb-display-cards, .nb-display-list, .nb-display-details) .nb-doc-row {
-  box-sizing: border-box; grid-template-columns: 36px minmax(0,1fr) 26px;
-  gap: 11px; align-items: start; cursor: default;
+  box-sizing: border-box; grid-template-columns: 34px minmax(0,1fr) 26px;
+  gap: 8px; align-items: start; cursor: default;
+}
+.nb-doc-list:is(.nb-display-list, .nb-display-details) .nb-doc-row {
+  align-items: center;
 }
 .nb-doc-list:is(.nb-display-cards, .nb-display-list, .nb-display-details) .nb-doc-open {
   display: flex; flex-direction: column; align-items: stretch; justify-content: space-between;
@@ -124,13 +127,11 @@
   border-top: 1px solid var(--ws-line); font-size: 11px;
 }
 .nb-display-cards .nb-doc-meta small { white-space: normal; text-align: right; }
-.nb-display-cards .nb-identity-trigger, .nb-display-cards .nb-doc-icon { width: 36px; height: 36px; }
-.nb-display-cards .nb-identity-emoji { font-size: 19px; }
 
 /* List: one-line rows when the user needs speed rather than previews. */
 .nb-doc-list.nb-display-list { border-top: 1px solid var(--ws-line); }
 .nb-display-list > li { border-bottom: 1px solid var(--ws-line); }
-.nb-display-list .nb-doc-row { min-height: 55px; padding: 10px 7px; align-items: center; border-radius: 7px; }
+.nb-display-list .nb-doc-row { min-height: 49px; padding: 7px; border-radius: 6px; }
 .nb-display-list .nb-doc-open { flex-direction: row !important; align-items: center !important; gap: 15px !important; }
 .nb-display-list .nb-doc-text { padding: 0; }
 .nb-display-list .nb-doc-text strong { font: 500 14px/1.3 var(--ws-sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
@@ -140,18 +141,18 @@
 
 /* Details: a familiar Explorer-like file list with comparable columns. */
 .nb-details-header {
-  display: grid; grid-template-columns: 36px minmax(0,1fr) minmax(98px,130px) minmax(65px,100px) 26px;
-  gap: 11px; align-items: center; padding: 9px 7px;
+  display: grid; grid-template-columns: 34px minmax(0,1fr) minmax(98px,130px) minmax(65px,100px) 26px;
+  gap: 8px; align-items: center; padding: 9px 7px;
   border-top: 1px solid var(--ws-line); border-bottom: 1px solid var(--ws-line);
   color: var(--ws-muted); font: 600 11px/1.2 var(--ws-sans);
 }
 .nb-details-header span:first-child { grid-column: 2; }
 .nb-doc-list.nb-display-details { border-top: 0; }
 .nb-display-details > li { border-bottom: 1px solid var(--ws-line); }
-.nb-display-details .nb-doc-row { align-items: center; min-height: 48px; padding: 7px; }
+.nb-display-details .nb-doc-row { min-height: 48px; padding: 7px; }
 .nb-display-details .nb-doc-open {
   display: grid !important; grid-template-columns: minmax(0,1fr) minmax(98px,130px) minmax(65px,100px);
-  align-items: center !important; gap: 11px !important;
+  align-items: center !important; gap: 8px !important;
 }
 .nb-display-details .nb-doc-text { min-width: 0; padding: 0; }
 .nb-display-details .nb-doc-text strong { display: block; font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

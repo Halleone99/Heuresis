@@ -12,14 +12,16 @@ import { inlinePlain } from "../../lib/noteFormat";
 import { DocumentPage } from "./DocumentPage";
 import { quickQueueKind } from "../../lib/quickQueue";
 import { NoteIdentityPicker } from "./NoteIdentityPicker";
+import { NoteSymbol, noteSymbolKey, noteSymbolLabel } from "./NoteSymbol";
 import { openNoteWindow } from "../../lib/noteWindow";
+import { prefersSingleWindowNavigation } from "../../lib/platform";
 import { matchesReference, noteReferenceText, referenceTerms } from "../../lib/noteReference";
 import { useNotesVersion } from "../../lib/notesVersion";
 import { friendlyError } from "../../lib/knowledgeWorkspace";
 import { SubjectCard } from "./SubjectCard";
 import { NotebookSidebarTree } from "./NotebookSidebarTree";
 import { NotebookBoard } from "./NotebookBoard";
-import { EmptyState, InlineNameForm, KindIcon, MOD_KEY, Portal, ShowMore, TopicPicker, entryKindLabel, formatDay, relativeTime, usePopover, useProgressiveList } from "./ui";
+import { EmptyState, InlineNameForm, MOD_KEY, Portal, ShowMore, TopicPicker, entryKindLabel, formatDay, relativeTime, usePopover, useProgressiveList } from "./ui";
 import { useWorkspace } from "./WorkspaceContext";
 import "./notebook-views.css";
 
@@ -218,7 +220,8 @@ export function NotebookView() {
     onCreated={(created) => { stableKeys.current.set(created.id, `new-${newDoc.draftKey ?? newDoc.topicId}`); setNewDoc(null); navigate({ topicId: created.topic_id, docId: created.id }, { push: false }); }}
     onNewNote={startNewNote} newAction={newAction} notesV2={notesV2} />;
   else if (doc && isDocument(doc)) main = <DocumentPage key={stableKeys.current.get(doc.id) ?? doc.id} entry={doc} newDoc={null} onBack={goBack} onClose={() => closeDocument(doc.topic_id)} navigate={navigate} onCreated={() => undefined} onNewNote={startNewNote} newAction={newAction}
-    notesV2={notesV2} onDetach={() => void openNoteWindow({ noteId: doc.id }).catch((error) => workspace.toast(friendlyError(error), { tone: "error" }))} />;
+    notesV2={notesV2} onDetach={notesV2 || prefersSingleWindowNavigation() ? undefined :
+      () => void openNoteWindow({ noteId: doc.id }).catch((error) => workspace.toast(friendlyError(error), { tone: "error" }))} />;
   else if (topic) main = <ScopePage key={topic.id} scope={{ topic }} navigate={navigate} newAction={newAction}
     notesV2={notesV2} topicReferences={topicReferences.current} />;
   else if (subject) main = <ScopePage key={subject.id} scope={{ subjectId: subject.id }} navigate={navigate} newAction={newAction} notesV2={notesV2} />;
@@ -298,13 +301,6 @@ function ScopePage({ scope, navigate, newAction, notesV2, topicReferences }: {
   const subject = workspace.subjectById.get(subjectId) ?? null;
   const path = topic ? workspace.topicPath(topic.id) : { subject, chain: [] };
   const children = workspace.childrenOf(topic?.id ?? null, subjectId);
-  const mistakeTopicIds = topic ? new Set(workspace.subtreeIds(topic.id))
-    : new Set(snapshot.topics.filter((row) => row.subject_id === subjectId).map((row) => row.id));
-  const topicMistakes = snapshot.entries.filter((entry) => entry.kind === "mistake" && mistakeTopicIds.has(entry.topic_id));
-  const viewMistakes = () => {
-    workspace.updateMemory((current) => ({ ...current, mistakes: { ...current.mistakes, subjectId, topicId: topic?.id ?? null, study: false, status: "all" } }));
-    workspace.goTo("mistakes");
-  };
 
   const filter: ListFilter = memory.notebook.filter === "lessons" ? "all" : memory.notebook.filter;
   const [search, setSearch] = useState(() => notesV2 && topic ? topicReferences?.get(topic.id)?.query ?? "" : "");
@@ -356,7 +352,12 @@ function ScopePage({ scope, navigate, newAction, notesV2, topicReferences }: {
     notes: docs.filter((entry) => !isOpenQuestion(entry)).length,
     questions: docs.filter(isOpenQuestion).length,
   };
-  const icons = [...new Set(docs.map((entry) => entry.icon).filter((icon): icon is string => Boolean(icon)))].sort((a, b) => a.localeCompare(b));
+  const symbolCounts = new Map<string, number>();
+  for (const entry of docs) {
+    const key = noteSymbolKey(entry.icon);
+    if (key) symbolCounts.set(key, (symbolCounts.get(key) ?? 0) + 1);
+  }
+  const symbols = [...symbolCounts].sort(([a], [b]) => noteSymbolLabel(a).localeCompare(noteSymbolLabel(b)));
   const query = normaliseSearch(search.trim());
   const terms = referenceTerms(query);
   const searching = Boolean(query);
@@ -370,8 +371,7 @@ function ScopePage({ scope, navigate, newAction, notesV2, topicReferences }: {
     .map(inlinePlain).join("\n");
   const shown = docs.filter((entry) => {
     if (filter !== "all" && (filter === "questions") !== isOpenQuestion(entry)) return false;
-    if (iconFilter === "none" && entry.icon) return false;
-    if (iconFilter !== "all" && iconFilter !== "none" && entry.icon !== iconFilter) return false;
+    if (iconFilter !== "all" && noteSymbolKey(entry.icon) !== (iconFilter === "none" ? null : iconFilter)) return false;
     if (referenceIndex) return matchesReference(referenceIndex.get(entry.id) ?? "", terms);
     return !query || normaliseSearch(entryTitle(entry)).includes(query)
       || (!quickQueueKind(entry) && normaliseSearch(entry.description).includes(query))
@@ -380,7 +380,12 @@ function ScopePage({ scope, navigate, newAction, notesV2, topicReferences }: {
     const pinned = Number(b.pinned) - Number(a.pinned);
     if (pinned) return pinned;
     if (sort === "title") return entryTitle(a).localeCompare(entryTitle(b));
-    if (sort === "icon") return (a.icon ?? "￿").localeCompare(b.icon ?? "￿") || entryTitle(a).localeCompare(entryTitle(b));
+    if (sort === "icon") {
+      const symbolA = noteSymbolKey(a.icon);
+      const symbolB = noteSymbolKey(b.icon);
+      return (symbolA ? noteSymbolLabel(symbolA) : "￿").localeCompare(symbolB ? noteSymbolLabel(symbolB) : "￿")
+        || entryTitle(a).localeCompare(entryTitle(b));
+    }
     if (sort === "colour") return (a.accent_color ?? "￿").localeCompare(b.accent_color ?? "￿") || entryTitle(a).localeCompare(entryTitle(b));
     if (sort === "created") return a.created_at.localeCompare(b.created_at);
     return docSortKey(b).localeCompare(docSortKey(a));
@@ -474,8 +479,8 @@ function ScopePage({ scope, navigate, newAction, notesV2, topicReferences }: {
   </label>;
   const bySymbol = <select aria-label="Filter notes by symbol" value={iconFilter} onChange={(event) => setIconFilter(event.target.value)}>
     <option value="all">All symbols</option>
-    <option value="none">No symbol</option>
-    {icons.map((icon) => <option key={icon} value={icon}>{icon} · {docs.filter((entry) => entry.icon === icon).length}</option>)}
+    <option value="none">Default symbol</option>
+    {symbols.map(([key, count]) => <option key={key} value={key}>{noteSymbolLabel(key)} · {count}</option>)}
   </select>;
   const sortNotes = <select aria-label="Sort notes" value={sort} onChange={(event) => setSort(event.target.value as NoteSort)}>
     <option value="updated">Recently edited</option>
@@ -509,8 +514,6 @@ function ScopePage({ scope, navigate, newAction, notesV2, topicReferences }: {
       <div className="nb-scope-actions">
         {workspace.writable && topic && isInboxTopic(topic) ? <button type="button" className="ws-button"
           onClick={() => workspace.openCleanup({ kind: "inbox", id: topic.id })}><ListChecks size={15}/> Organise Inbox</button> : null}
-        {topicMistakes.length ? <button type="button" className="ws-button" onClick={viewMistakes}>
-          {topicMistakes.length} {topicMistakes.length === 1 ? "mistake" : "mistakes"} · View</button> : null}
         {newAction}
       </div>
     </header>
@@ -617,7 +620,7 @@ function ScopePage({ scope, navigate, newAction, notesV2, topicReferences }: {
                 aria-label={`Select ${entryTitle(entry)}`} onClick={() => toggleSelection(entry.id)}>
                 {isSelected ? <Check size={14}/> : null}
               </button> : workspace.writable ? <NoteIdentityPicker entry={entry} /> :
-                <span className="nb-doc-icon" aria-hidden="true">{entry.icon || <KindIcon entry={entry} size={16}/>}</span>}
+                <span className="nb-doc-icon" aria-hidden="true"><NoteSymbol entry={entry}/></span>}
               <button type="button" className="nb-doc-open"
                 aria-label={`${selecting ? isSelected ? "Deselect" : "Select" : "Open"} ${entryTitle(entry)}`}
                 onClick={(event) => {

@@ -354,6 +354,9 @@
   max-height: calc(100dvh - 72px - env(safe-area-inset-bottom)); overflow-y: auto;
 }
 .ct-tool-label { padding: 0 6px 0 4px; color: var(--ws-muted); font: 600 10.5px/1 var(--ws-sans); letter-spacing: .12em; text-transform: uppercase; white-space: nowrap; }
+.ct-block-style { flex: none; }
+.ct-block-style select { height: 30px; font-size: 12px; }
+.ct-block-style select:hover { border-color: var(--ws-accent-line); }
 .ct-tool-group { display: inline-flex; gap: 1px; padding: 0 2px; border-left: 1px solid var(--ws-line); }
 .ct-tool-group:first-of-type { border-left: 0; }
 .ct-tool-group button, .ct-tool-close, .ct-block-toolbar .ct-menu-trigger { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 7px; background: none; color: var(--ws-text); cursor: pointer; }

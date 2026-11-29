@@ -47,7 +47,7 @@ const DEFAULT_MEMORY: WorkspaceMemory = {
   recentDocs: [],
   currentLesson: null,
   capture: { topicId: null, subjectId: null, keepOpen: false, attachToLesson: true, stream: false },
-  mistakes: { subjectId: null, topicId: null, status: "all", sort: "newest", study: false, layout: "cards" },
+  mistakes: { subjectId: null, topicId: null, status: "all", sort: "newest", study: false, layout: "list" },
   study: { view: null, packId: null },
   progress: { range: 12 },
 };
@@ -101,7 +101,7 @@ export function readMemory(userId: string): WorkspaceMemory {
     recentDocs: Array.isArray(stored.recentDocs) ? stored.recentDocs.filter((id) => typeof id === "string").slice(0, 12) : [],
     currentLesson: stored.currentLesson ?? null,
     capture: { ...DEFAULT_MEMORY.capture, ...(stored.capture ?? {}) },
-    mistakes: { ...DEFAULT_MEMORY.mistakes, ...(stored.mistakes ?? {}), layout: stored.mistakes?.layout === "list" ? "list" : "cards" },
+    mistakes: { ...DEFAULT_MEMORY.mistakes, ...(stored.mistakes ?? {}), layout: stored.mistakes?.layout === "cards" ? "cards" : "list" },
     study: { ...DEFAULT_MEMORY.study, ...(stored.study ?? {}) },
     progress: { range: stored.progress?.range === 8 || stored.progress?.range === 26 ? stored.progress.range : 12 },
   };

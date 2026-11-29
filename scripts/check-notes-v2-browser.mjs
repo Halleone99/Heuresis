@@ -17,8 +17,8 @@ const note = (title, body, fields = {}) => ({
   id: randomUUID(), user_id: userId, topic_id: lessonsId, kind: "note", title, body,
   category: "note", pinned: false, lesson_id: null, recall_due_at: null, created_at: date, updated_at: date, ...fields,
 });
-const phrases = note("Small Talk", "我还不错，谢谢。你呢？\n\nWǒ hái búcuò, xièxie. Nǐ ne?\n\n今天是星期日。\nJīntiān shì xīngqīrì.\n\n[[Selection Review]]", { pinned: true });
-const homework = note("Homework", "Practise asking the time.");
+const phrases = note("Small Talk", "我还不错，谢谢。你呢？\n\nWǒ hái búcuò, xièxie. Nǐ ne?\n\n今天是星期日。\nJīntiān shì xīngqīrì.\n\n[[Selection Review]]", { pinned: true, icon: "✅" });
+const homework = note("Homework", "Practise asking the time.", { icon: "📌" });
 const table = note("Selection Review", [
   "# Language Reference · Selection Review", "",
   "# Vocabulary", "",
@@ -26,6 +26,7 @@ const table = note("Selection Review", [
   "| 1 | 生日 | shēngrì | birthday | □ |",
   ...Array.from({ length: 32 }, (_, i) => `| ${i + 2} | 礼物 | lǐwù | present ${i + 1} | □ |`),
   "", "## Examples", "", "今天是我的生日。",
+  ...Array.from({ length: 20 }, (_, i) => `\nExtra example ${i + 1}.`),
 ].join("\n"), { topic_id: referenceId, category: "reference" });
 const records = [phrases, homework, table];
 const topics = [
@@ -53,7 +54,7 @@ try {
     const id = target.searchParams.get("id")?.slice(3);
     if (target.pathname.endsWith("/knowledge_records") && request.method() === "PATCH") {
       const entry = records.find((record) => record.id === id);
-      assert.ok(entry, "Pinning updates an existing note");
+      assert.ok(entry, "Updating a note requires an existing record");
       Object.assign(entry, request.postDataJSON());
       await route.fulfill({ json: entry });
       return;
@@ -87,8 +88,47 @@ try {
   await preview.getByRole("heading", { name: "Small Talk" }).waitFor();
   const layout = page.getByRole("combobox", { name: "Note layout" });
   assert.equal(await layout.inputValue(), "board");
+  await page.getByRole("button", { name: "Small Talk", exact: true }).locator(".nb-v2-note-icon svg.lucide-check").waitFor();
   await layout.selectOption("list");
   await page.getByRole("list", { name: "Liwei Lessons notes" }).waitFor();
+  const homeworkSymbol = page.getByRole("button", { name: "Choose symbol and colour for Homework" });
+  await homeworkSymbol.locator("svg.lucide-pin").waitFor();
+  assert.equal(await homeworkSymbol.evaluate((element) => getComputedStyle(element).backgroundColor), "rgba(0, 0, 0, 0)");
+  if (process.env.NOTES_SCREENSHOTS) await page.screenshot({ path: join(process.env.NOTES_SCREENSHOTS, "symbols-list.png") });
+  await homeworkSymbol.click();
+  const symbolPicker = page.getByRole("dialog", { name: "Note symbol and colour" });
+  assert.equal(await symbolPicker.getByRole("button", { name: "Flagged", exact: true }).getAttribute("aria-pressed"), "true");
+  const symbolSaved = page.waitForResponse((response) => response.request().method() === "PATCH"
+    && response.request().postDataJSON()?.icon === "symbol:done");
+  await symbolPicker.getByRole("button", { name: "Done", exact: true }).click();
+  assert.ok((await symbolSaved).ok());
+  await homeworkSymbol.locator("svg.lucide-check").waitFor();
+  assert.equal(homework.icon, "symbol:done");
+  assert.equal(phrases.icon, "✅", "Showing the new outline leaves the old saved value alone");
+  await page.keyboard.press("Escape");
+  await symbolPicker.waitFor({ state: "hidden" });
+  await page.getByRole("button", { name: "Filters" }).click();
+  const symbolFilter = page.getByRole("combobox", { name: "Filter notes by symbol" });
+  await symbolFilter.selectOption({ label: "Done · 2" });
+  assert.equal(await page.getByRole("list", { name: "Liwei Lessons notes" }).getByRole("listitem").count(), 2);
+  await symbolFilter.selectOption("all");
+  await page.getByRole("button", { name: "Filters" }).click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await homeworkSymbol.click();
+  const pickerBounds = await symbolPicker.boundingBox();
+  const workspaceBounds = await page.locator("main.desktop-content").boundingBox();
+  assert.ok(pickerBounds.x >= workspaceBounds.x && pickerBounds.x + pickerBounds.width <= 390
+    && pickerBounds.y >= 0 && pickerBounds.y + pickerBounds.height <= 844, "The picker fits the mobile viewport");
+  if (process.env.NOTES_SCREENSHOTS) await page.screenshot({ path: join(process.env.NOTES_SCREENSHOTS, "symbols-picker.png") });
+  await symbolPicker.getByRole("button", { name: "Flagged", exact: true }).click();
+  await homeworkSymbol.locator("svg.lucide-pin").waitFor();
+  const colourSaved = page.waitForResponse((response) => response.request().method() === "PATCH"
+    && response.request().postDataJSON()?.accent_color === "blue");
+  await symbolPicker.getByRole("button", { name: "Blue", exact: true }).click();
+  assert.ok((await colourSaved).ok());
+  assert.equal(homework.accent_color, "blue");
+  await symbolPicker.getByRole("button", { name: "Close symbol picker" }).click();
+  await page.setViewportSize({ width: 1440, height: 960 });
   await layout.selectOption("board");
   await page.getByRole("button", { name: "Filters" }).click();
   await page.getByRole("combobox", { name: "Sort notes" }).selectOption("title");
@@ -116,14 +156,12 @@ try {
   assert.equal(await topicSearch.inputValue(), "wo bucuo", "Board search survives opening and closing a document");
 
   const popupEvent = page.waitForEvent("popup");
-  await preview.getByRole("button", { name: "Open lesson companion" }).click();
+  await preview.getByRole("button", { name: "Pop out note" }).click();
   const popup = await popupEvent;
   popup.setDefaultTimeout(8000);
+  await popup.setViewportSize({ width: 460, height: 680 });
   await popup.getByRole("heading", { name: "Small Talk" }).waitFor();
-  if (process.env.NOTES_SCREENSHOTS) {
-    await popup.setViewportSize({ width: 490, height: 680 });
-    await popup.screenshot({ path: join(process.env.NOTES_SCREENSHOTS, "companion.png") });
-  }
+  if (process.env.NOTES_SCREENSHOTS) await popup.screenshot({ path: join(process.env.NOTES_SCREENSHOTS, "companion.png") });
   assert.match(popup.url(), /companion=1/);
   await popup.getByRole("button", { name: "Chinese notes" }).click();
   await popup.getByRole("searchbox", { name: "Find notes or phrases" }).fill("shengri");
@@ -145,13 +183,63 @@ try {
   assert.ok(sticky.scroll > 0 && sticky.position === "sticky" && Math.abs(sticky.offset) < 3,
     "Table headings stay visible when scrolling long tables");
 
-  await popup.getByRole("link", { name: "Open full note" }).click();
+  const jump = popup.getByRole("combobox", { name: "Jump to section" });
+  await jump.selectOption({ label: "Examples" });
+  await popup.waitForFunction(() => window.scrollY > 200);
+  const position = await popup.evaluate(() => window.scrollY);
+  const tabs = popup.getByRole("navigation", { name: "Open notes" });
+  await tabs.getByRole("button", { name: "Small Talk", exact: true }).click();
+  await popup.getByRole("heading", { name: "Small Talk", exact: true }).waitFor();
+  await tabs.getByRole("button", { name: "Selection Review", exact: true }).click();
+  await popup.getByRole("heading", { name: "Selection Review", exact: true }).waitFor();
+  assert.equal(await popup.evaluate(() => window.scrollY), position, "Each tab restores its reading position");
+  await popup.getByRole("button", { name: "Lesson links" }).click();
+  await popup.getByRole("textbox", { name: "Link name" }).fill("Dictionary");
+  await popup.getByRole("textbox", { name: "Link address" }).fill("https://example.com/dictionary");
+  await popup.getByRole("button", { name: "Save link" }).click();
+  assert.equal(await popup.getByRole("link", { name: "Dictionary" }).getAttribute("target"), "_blank");
+  await popup.getByRole("button", { name: "Lesson links" }).click();
+  await popup.waitForFunction(() => Object.keys(localStorage).some((key) => key.startsWith("heuresis.note-companion.session.v1:") && JSON.parse(localStorage.getItem(key)).tabs.length === 2));
+  await popup.evaluate(() => { document.body.dataset.companionTest = "same-page"; });
+  await popup.getByRole("button", { name: "Open full note" }).click();
   await popup.getByRole("combobox", { name: "Reading view" }).selectOption("document");
   await popup.getByRole("button", { name: "Back to companion" }).click();
-  await popup.getByRole("button", { name: "Chinese notes" }).waitFor();
+  assert.equal(await popup.evaluate(() => document.body.dataset.companionTest), "same-page");
+  assert.equal(await popup.evaluate(() => window.scrollY), position);
+
+  await popup.getByRole("searchbox", { name: "Find in this note" }).fill("shengri");
+  await popup.getByText("1 match", { exact: true }).waitFor();
+  await popup.getByRole("button", { name: "Open full note" }).click();
+  await popup.getByRole("button", { name: "Back to companion" }).click();
+  assert.equal(await popup.getByRole("searchbox", { name: "Find in this note" }).inputValue(), "shengri");
+
+  await popup.getByRole("button", { name: "Open full note" }).click();
+  await popup.getByRole("button", { name: "Edit", exact: true }).click();
+  await popup.locator(".nb-editor[contenteditable='true']").waitFor();
+  const editor = popup.locator(".nb-editor[contenteditable='true']");
+  await editor.press("Control+End");
+  await popup.keyboard.insertText(" Edit from companion.");
+  await preview.getByRole("button", { name: "Open note" }).click();
+  await page.getByRole("button", { name: "Pop out note" }).click();
+  await popup.getByText("Return to the companion to open the requested note.").waitFor();
+  assert.equal(context.pages().length, 2, "Both entry points reuse the same companion");
+  assert.match(await editor.innerText(), /Edit from companion/);
+  await popup.getByRole("button", { name: "Back to companion" }).click();
+  await popup.getByRole("heading", { name: "Small Talk", exact: true }).waitFor();
+  assert.match(table.body, /Edit from companion/);
+  assert.equal(await popup.evaluate(() => document.body.dataset.companionTest), "same-page");
+  await page.getByRole("button", { name: "Close note" }).click();
   await popup.close();
+  const reopenedEvent = page.waitForEvent("popup");
+  await preview.getByRole("button", { name: "Pop out note" }).click();
+  const reopened = await reopenedEvent;
+  await reopened.getByRole("heading", { name: "Small Talk", exact: true }).waitFor();
+  await reopened.getByRole("navigation", { name: "Open notes" }).getByRole("button", { name: "Selection Review", exact: true }).waitFor();
+  await reopened.getByRole("button", { name: "Lesson links" }).click();
+  await reopened.getByRole("link", { name: "Dictionary" }).waitFor();
+  await reopened.close();
   await page.evaluate(() => { window.open = () => null; });
-  await preview.getByRole("button", { name: "Open lesson companion" }).click();
+  await preview.getByRole("button", { name: "Pop out note" }).click();
   await page.getByText("Pop-up blocked. You can use the preview here.", { exact: true }).waitFor();
 
   await page.getByRole("navigation", { name: "Location" }).getByRole("button", { name: "Chinese" }).click();
@@ -184,7 +272,7 @@ try {
   assert.equal(await page.locator(".nb-doc").evaluate((element) =>
     element.getBoundingClientRect().right <= innerWidth + 1), true);
   assert.deepEqual(errors, []);
-  console.log("Notes 2.0 passed Chromium checks for Settings, Board, pinning, Hanzi/Pinyin lookup, pop-ups, sticky tables and narrow layouts.");
+  console.log("Notes 2.0 passed Chromium checks for the Board, Hanzi/Pinyin lookup, companion reuse, section jumps, draft safety and narrow layouts.");
 } finally {
   await browser?.close();
   await server.close();

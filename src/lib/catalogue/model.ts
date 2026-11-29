@@ -14,6 +14,8 @@
  * Pages are stored inside the article row as ordered JSON (position = index).
  */
 
+import { CALLOUT_VARIANTS, type CalloutVariant } from "../noteFormat";
+
 export const A4 = { widthMm: 210, heightMm: 297 } as const;
 /** CSS pixels at 96 dpi; the browser lays the page out at exactly this size. */
 export const MM_TO_PX = 96 / 25.4;
@@ -107,6 +109,7 @@ export type TextBlock = BlockBase & {
   columns: 1 | 2;
   align: "justify" | "left";
   dropCap: boolean;
+  callout?: CalloutVariant;
   /**
    * Set when the overflow flow divided a text block: true when the division fell inside
    * a paragraph, "paragraph" when it fell between paragraphs. Such a part is joined
@@ -302,7 +305,15 @@ export function normaliseBlock(raw: unknown): Block | null {
   switch (row.type) {
     case "cover": return { ...base, type: "cover", kicker: str(row.kicker).slice(0, LIMITS.subtitle), image: normaliseImage(row.image), style: oneOf(row.style, ["framed", "full-bleed", "plain"] as const, "framed") };
     case "heading": return { ...base, type: "heading", level: oneOf(row.level, ["opening", "section"] as const, "section"), kicker: str(row.kicker).slice(0, LIMITS.subtitle), text: str(row.text).slice(0, LIMITS.title), intro: str(row.intro).slice(0, LIMITS.quote), align: oneOf(row.align, ["left", "center"] as const, "left") };
-    case "text": return { ...base, type: "text", content: str(row.content).slice(0, LIMITS.text), columns: row.columns === 2 ? 2 : 1, align: oneOf(row.align, ["justify", "left"] as const, "justify"), dropCap: row.dropCap === true, ...(row.continued === true ? { continued: true as const } : row.continued === "paragraph" ? { continued: "paragraph" as const } : {}) };
+    case "text": {
+      const callout = CALLOUT_VARIANTS.find((variant) => variant === row.callout);
+      const continued = row.continued === true || row.continued === "paragraph" ? row.continued : undefined;
+      return {
+        ...base, type: "text", content: str(row.content).slice(0, LIMITS.text),
+        columns: row.columns === 2 ? 2 : 1, align: oneOf(row.align, ["justify", "left"] as const, "justify"),
+        dropCap: row.dropCap === true, ...(callout ? { callout } : {}), ...(continued ? { continued } : {}),
+      };
+    }
     case "image": return { ...base, type: "image", image: normaliseImage(row.image), size: oneOf(row.size, ["full", "wide", "half", "third"] as const, "full"), placement: oneOf(row.placement, ["left", "center", "right"] as const, "center"), bleed: row.bleed === true, caption: str(row.caption).slice(0, LIMITS.caption), showCredit: row.showCredit !== false, ...frameHint(row.frame) };
     case "image-text": return { ...base, type: "image-text", image: normaliseImage(row.image), side: oneOf(row.side, ["left", "right"] as const, "left"), ratio: row.ratio === 33 || row.ratio === 50 ? row.ratio : 40, content: str(row.content).slice(0, LIMITS.text), caption: str(row.caption).slice(0, LIMITS.caption), showCredit: row.showCredit !== false, ...frameHint(row.frame) };
     case "quote": return { ...base, type: "quote", text: str(row.text).slice(0, LIMITS.quote), attribution: str(row.attribution).slice(0, LIMITS.credit), style: oneOf(row.style, ["centred", "pull"] as const, "centred") };

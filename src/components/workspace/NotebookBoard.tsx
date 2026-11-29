@@ -66,7 +66,7 @@ function BoardNote({ selected, query, topicTitle, onSelect, onOpen, onEdit }: {
             {selected.pinned ? <PinOff size={16}/> : <Pin size={16}/>}
           </button> : null}
           {!prefersSingleWindowNavigation() ? <button type="button" className="ws-icon-button"
-            aria-label="Open lesson companion" title="Open lesson companion"
+            aria-label="Pop out note" title="Pop out note into the lesson companion"
             onClick={() => void openNoteWindow({ noteId: selected.id, companion: true }).catch((error) => {
               if (error instanceof NoteWindowBlockedError) workspace.toast("Pop-up blocked. You can use the preview here.");
               else workspace.toast(friendlyError(error), { tone: "error" });

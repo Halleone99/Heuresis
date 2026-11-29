@@ -26,7 +26,9 @@ function refineSingleWord(before: DifferencePart[], after: DifferencePart[]): Mi
   if (prefix < 2 && suffix < 2) return { before: condense(before), after: condense(after) };
   const split = (value: string[], kind: DifferencePart["kind"]): DifferencePart[] => [
     ...(prefix ? [{ text: value.slice(0, prefix).join(""), kind: "same" as const }] : []),
-    { text: value.slice(prefix, value.length - suffix).join(""), kind },
+    ...(kind === "wrong" && value.length === prefix + suffix
+      ? [{ text: "‸", kind: "gap" as const }]
+      : [{ text: value.slice(prefix, value.length - suffix).join(""), kind }]),
     ...(suffix ? [{ text: value.slice(value.length - suffix).join(""), kind: "same" as const }] : []),
   ].filter((part) => part.text);
   return {

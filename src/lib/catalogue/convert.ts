@@ -1,4 +1,4 @@
-import { editorToMarkdown } from "../noteFormat";
+import { editorToMarkdown, noteCalloutVariant } from "../noteFormat";
 import {
   newBlock, openingBlock, type Block, type CaptionBlock, type DividerBlock, type HeadingBlock,
   type ImageBlock, type QuoteBlock, type TextBlock,
@@ -8,13 +8,11 @@ import {
  * Turning existing writing into article blocks. Conversion COPIES text and
  * keeps the author's words exactly: no rewriting, summarising or "improving".
  * Only the visual structure is chosen (sections → headings, quotations →
- * quotation blocks, dividers → dividers); everything else stays in text blocks
- * in the Heuresis note format.
+ * quotation blocks, labelled callouts → styled text, dividers → dividers).
  */
 
 const HEADING_RE = /^(#{1,6})\s+(.*)$/;
 const HR_RE = /^\s*(-{3,}|\*{3,}|_{3,})\s*$/;
-const CALLOUT_RE = /^>\s?\[!(example|rule|correction|tip)\]\s*$/i;
 const HAND_NOTE_PREFIX = "::handnote:";
 const ATTRIBUTION_RE = /^\s*(?:—|–|--|~)\s*(.+)$/;
 
@@ -54,23 +52,24 @@ export function markdownToBlocks(markdown: string, report: ConversionReport = { 
       continue;
     }
     if (HR_RE.test(line)) { flush(); blocks.push(newBlock("divider") as DividerBlock); continue; }
-    if (/^>/.test(line) && !CALLOUT_RE.test(line)) {
-      const quote = [line.replace(/^>\s?/, "")];
-      while (index + 1 < lines.length && /^>/.test(lines[index + 1]) && !CALLOUT_RE.test(lines[index + 1])) {
-        index += 1; quote.push(lines[index].replace(/^>\s?/, ""));
+    if (line.startsWith(">")) {
+      const callout = noteCalloutVariant(line);
+      const quoted = callout ? [] : [line.replace(/^>\s?/, "")];
+      while (index + 1 < lines.length && lines[index + 1].startsWith(">") && !noteCalloutVariant(lines[index + 1])) {
+        index += 1;
+        quoted.push(lines[index].replace(/^>\s?/, ""));
       }
-      const body = quote.map((part) => inlineToPlain(part).trim());
+      if (callout) {
+        flush();
+        blocks.push({ ...(newBlock("text") as TextBlock), content: quoted.join("\n"), callout, align: "left" });
+        continue;
+      }
+      const body = quoted.map((part) => inlineToPlain(part).trim());
       let attribution = "";
       const last = body.length > 1 ? body[body.length - 1].match(ATTRIBUTION_RE) : null;
       if (last) { attribution = last[1].trim(); body.pop(); }
       const textValue = body.join("\n").replace(/\n{3,}/g, "\n\n").trim();
       if (textValue) { flush(); blocks.push({ ...(newBlock("quote") as QuoteBlock), text: textValue, attribution }); }
-      continue;
-    }
-    if (CALLOUT_RE.test(line)) {
-      // Example/Rule/Tip boxes stay inside the text, exactly as written.
-      text.push(line);
-      while (index + 1 < lines.length && /^>/.test(lines[index + 1]) && !CALLOUT_RE.test(lines[index + 1])) { index += 1; text.push(lines[index]); }
       continue;
     }
     text.push(heading ? `${"#".repeat(heading[1].length)} ${heading[2]}` : line);

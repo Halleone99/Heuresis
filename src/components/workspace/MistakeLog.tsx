@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { ArrowRight, Check, ChevronDown, ChevronRight, Copy, GraduationCap, LayoutGrid, List, Play, Plus, Search, Trash2, X } from "lucide-react";
 import { comparableCorrection, friendlyError, type KnowledgeEntry } from "../../lib/knowledgeWorkspace";
 import { formatDay, Kbd, MOD_KEY, Portal, TopicPicker, useConfirm } from "./ui";
@@ -14,6 +14,8 @@ import "./mistake-cards.css";
 
 function DiffLine({ parts }: { parts: DifferencePart[] }) {
   return <>{parts.map((part, index) => <span key={index}
+    title={part.kind === "gap" ? "Missing here" : undefined}
+    aria-label={part.kind === "gap" ? "Missing here" : undefined}
     className={part.kind === "wrong" ? "ml-diff-wrong" : part.kind === "corrected" ? "ml-diff-right"
       : part.kind === "gap" ? "ml-diff-gap" : undefined}>{part.text}</span>)}</>;
 }
@@ -136,7 +138,7 @@ function mistakeContent(item: MistakeCardItem) {
   const attempt = entry ? entry.attempt.trim() ? diff ? <MistakeDisplay parts={diff.before} chinese={chinese}/> : entry.attempt
     : "Not recorded" : card?.title;
   const correction = entry ? entry.correction.trim() ? diff ? <MistakeDisplay parts={diff.after} chinese={chinese}/> : entry.correction
-    : <span className="hc-missing">Add the correct version</span> : card?.reference || "No answer recorded";
+    : <span className="hc-missing">Correction needed</span> : card?.reference || "No answer recorded";
   const status = entry ? <span className={"hc-status is-" + item.status}>
     <i/>{statusText}{item.repeated ? " · Made again " + item.repeated + "×" : ""}{item.pinned ? " · Pinned" : ""}
   </span> : <span className="hc-status is-study"><Copy size={12}/> Missed {item.misses}× in Review</span>;
@@ -145,13 +147,32 @@ function mistakeContent(item: MistakeCardItem) {
       {card.attempt ? <span className="hc-wrong">You wrote {card.attempt}. </span> : null}
       {card.direction}{card.explanation ? " · " + card.explanation : ""}
     </div> : null;
-  return { idea, context, attempt, correction, status, explanation };
+  const hasCorrection = Boolean(entry ? entry.correction.trim() : card?.reference.trim());
+  return { idea, context, attempt, correction, hasCorrection, status, explanation };
+}
+
+function MistakeSideLabel({ tone, children }: { tone?: "mistake" | "correction"; children: ReactNode }) {
+  return <span className="hc-side-label" data-tone={tone}>
+    {tone === "mistake" ? <X size={13} aria-hidden="true"/> : tone === "correction" ? <Check size={13} aria-hidden="true"/> : null}
+    {children}
+  </span>;
+}
+
+function MistakeSide({ label, tone, idea, children }: {
+  label: string; tone?: "mistake" | "correction"; idea?: boolean; children: ReactNode;
+}) {
+  return <div className="hc-side" data-tone={tone}>
+    <MistakeSideLabel tone={tone}>{label}</MistakeSideLabel>
+    <div className={"hc-main" + (idea ? " is-idea" : "")}>{children}</div>
+  </div>;
 }
 
 function MistakeActions({ item, onEdit, onPractise, onReview, onLog }: MistakeItemProps) {
   if (item.entry) return <>
-    <button type="button" disabled={!item.entry.correction.trim()} onClick={onPractise}>Practise</button>
-    <button type="button" className="is-quiet" onClick={onEdit}>Edit</button>
+    {item.entry.correction.trim() ? <>
+      <button type="button" onClick={onPractise}>Practise</button>
+      <button type="button" className="is-quiet" onClick={onEdit}>Edit</button>
+    </> : <button type="button" onClick={onEdit}>Add correction</button>}
   </>;
   return <>
     <button type="button" onClick={onReview}>Review this card</button>
@@ -163,7 +184,7 @@ function FlippingCard(props: MistakeItemProps) {
   const { item, selecting, selected, highlighted, onSelect } = props;
   const [flipped, setFlipped] = useState(false);
   const { entry, study: card } = item;
-  const { idea, context, attempt, correction, status, explanation } = mistakeContent(item);
+  const { idea, context, attempt, correction, hasCorrection, status, explanation } = mistakeContent(item);
   const showingAnswer = flipped && !selecting;
   const toggle = () => selecting && entry ? onSelect() : setFlipped((value) => !value);
   const press = (event: ReactKeyboardEvent<HTMLElement>) => {
@@ -180,7 +201,7 @@ function FlippingCard(props: MistakeItemProps) {
     }} onKeyDown={press}>
     <div className="hc-face hc-front">
       <div className="hc-card-top">{context}</div>
-      <div className={"hc-main" + (idea ? " is-idea" : "")}>{attempt}</div>
+      <MistakeSide label={entry ? "Mistake" : "Prompt"} tone={entry ? "mistake" : undefined} idea={idea}>{attempt}</MistakeSide>
       <div className="hc-card-foot">
         {status}
         {selecting && entry
@@ -190,7 +211,8 @@ function FlippingCard(props: MistakeItemProps) {
     </div>
     <div className="hc-face hc-back">
       <div className="hc-card-top">{context}</div>
-      <div className={"hc-main" + (idea ? " is-idea" : "")}>{correction}</div>
+      <MistakeSide label={entry ? "Correction" : "Answer"}
+        tone={hasCorrection ? "correction" : undefined} idea={idea}>{correction}</MistakeSide>
       {explanation}
       <div className="hc-card-actions">
         <MistakeActions {...props}/>
@@ -203,9 +225,8 @@ function FlippingCard(props: MistakeItemProps) {
 function MistakeListRow(props: MistakeItemProps) {
   const { item, selecting, selected, highlighted, onSelect } = props;
   const [detailsOpen, setDetailsOpen] = useState(false);
-  const { idea, context, attempt, correction, status, explanation } = mistakeContent(item);
+  const { idea, context, attempt, correction, hasCorrection, status, explanation } = mistakeContent(item);
   const date = formatDay(item.date);
-  const textClass = "hc-main" + (idea ? " is-idea" : "");
   return <article className={"hc-row" + (selected ? " is-selected" : "") + (highlighted ? " is-highlighted" : "")}
     data-mistake={item.entry?.id}>
     <div className="hc-row-head">
@@ -215,15 +236,10 @@ function MistakeListRow(props: MistakeItemProps) {
       {date ? <time dateTime={item.date} title={item.entry ? "Logged date" : "Last missed"}>{date}</time> : null}
     </div>
     <div className="hc-row-pair">
-      <div>
-        <span className="hc-row-label">{item.entry ? "Mistake" : "Prompt"}</span>
-        <div className={textClass}>{attempt}</div>
-      </div>
+      <MistakeSide label={item.entry ? "Mistake" : "Prompt"} tone={item.entry ? "mistake" : undefined} idea={idea}>{attempt}</MistakeSide>
       <ArrowRight className="hc-row-arrow" size={15} aria-hidden="true"/>
-      <div>
-        <span className="hc-row-label">{item.entry ? "Correction" : "Answer"}</span>
-        <div className={textClass}>{correction}</div>
-      </div>
+      <MistakeSide label={item.entry ? "Correction" : "Answer"}
+        tone={hasCorrection ? "correction" : undefined} idea={idea}>{correction}</MistakeSide>
     </div>
     <div className="hc-row-foot">
       {status}
@@ -233,7 +249,7 @@ function MistakeListRow(props: MistakeItemProps) {
         <MistakeActions {...props}/>
       </div> : null}
     </div>
-    {detailsOpen && !selecting ? explanation : null}
+    {detailsOpen && !selecting ? <div className="hc-row-explanation">{explanation}</div> : null}
   </article>;
 }
 
@@ -278,16 +294,30 @@ function AddMistakeTile({ initialTopicId, prefill, onCancel, onSaved }: {
   return <div className="hc-addform" id="hc-add-mistake">
     <form onSubmit={(event) => { event.preventDefault(); void save(); }}
       onKeyDown={(event) => { if (event.key === "Escape" && !pickerOpen) { event.preventDefault(); onCancel(); } }}>
-      <textarea ref={input} rows={2} maxLength={5000} aria-label="What you wrote" placeholder="What you wrote"
-        value={attempt} onChange={(event) => { setAttempt(event.target.value); setDuplicate(null); }}/>
-      <textarea rows={2} maxLength={5000} aria-label="What's right" placeholder="What's right"
-        value={correction} onFocus={() => {
-          if (!correction.trim() && attempt.trim().split(/\s+/u).length < 30) setCorrection(attempt.split("\n")[0]);
-        }} onChange={(event) => { setCorrection(event.target.value); setDuplicate(null); }}/>
-      <textarea rows={2} maxLength={5000} aria-label="Why (optional)" placeholder="Why (optional)"
-        value={explanation} onChange={(event) => setExplanation(event.target.value)}
-        onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) {
-          event.preventDefault(); void save(); } }}/>
+      <label className="hc-capture-field">
+        <MistakeSideLabel tone="mistake">Mistake</MistakeSideLabel>
+        <textarea ref={input} rows={2} maxLength={5000} placeholder="What you wrote or said"
+          value={attempt} onChange={(event) => { setAttempt(event.target.value); setDuplicate(null); }}/>
+      </label>
+      <div>
+        <label className="hc-capture-field">
+          <MistakeSideLabel tone="correction">Correction</MistakeSideLabel>
+          <textarea rows={2} maxLength={5000} placeholder="The correct version"
+            value={correction} onChange={(event) => { setCorrection(event.target.value); setDuplicate(null); }}/>
+        </label>
+        {attempt.trim() && !correction.trim() ? <button type="button" className="nb-link-button hc-copy-attempt"
+          onClick={() => { setCorrection(attempt); setDuplicate(null); }}>Copy mistake to edit</button> : null}
+      </div>
+      <label className="hc-capture-field">
+        <MistakeSideLabel>Why <small>optional</small></MistakeSideLabel>
+        <textarea rows={2} maxLength={5000} placeholder="A short rule or reminder"
+          value={explanation} onChange={(event) => setExplanation(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229) {
+              event.preventDefault(); void save();
+            }
+          }}/>
+      </label>
       <button type="button" className="hc-destination" onClick={() => setPickerOpen(true)}>
         Saved to {topicId ? workspace.pathLabel(topicId) : "Choose a topic"} <ChevronDown size={12}/>
       </button>
@@ -298,7 +328,7 @@ function AddMistakeTile({ initialTopicId, prefill, onCancel, onSaved }: {
         <button type="button" disabled={busy} onClick={() => void save(true)}>Keep separately</button>
       </div> : null}
       <div className="hc-add-actions"><button type="button" onClick={onCancel}>Cancel</button>
-        <button type="submit" className="hc-primary" disabled={busy || !attempt.trim()}>{busy ? "Saving…" : "Add"}</button></div>
+        <button type="submit" className="hc-primary" disabled={busy || !attempt.trim()}>{busy ? "Saving…" : "Save mistake"}</button></div>
     </form>
     {topicId ? <MistakeBulkAdd topicId={topicId}/> : null}
     {pickerOpen ? <Portal><div className="ws-dialog-backdrop" role="presentation"
@@ -584,6 +614,7 @@ export function MistakeLog() {
   return <div className="ml-page hc-page" ref={listRef}>
     <header className="hc-head">
       <div><h1>Mistake Log</h1>
+        {!showStudy ? <p className="hc-routine">Log the mistake. Recall the correction. Try it again another day.</p> : null}
         {waitingInCaptures ? <button type="button" className="hc-captures-link" onClick={() => workspace.goTo("queue")}>
           {waitingInCaptures} waiting in Captures</button> : null}</div>
       <div className="hc-head-actions">
@@ -901,12 +932,14 @@ function RecallSession({ ids, onClose }: { ids: string[]; onClose: () => void })
   const [results, setResults] = useState<Array<{ id: string; correct: boolean }>>([]);
   const [busy, setBusy] = useState(false);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const comparisonRef = useRef<HTMLDivElement>(null);
   const queue = useMemo(() => ids.map((id) => workspace.entryById.get(id)).filter((entry): entry is KnowledgeEntry => Boolean(entry?.correction)), [ids, workspace.entryById]);
   const current = queue[index];
   const finished = index >= queue.length;
   const roundComplete = !finished && index >= roundLimit;
 
   useEffect(() => { if (!finished && !roundComplete) window.requestAnimationFrame(() => inputRef.current?.focus()); }, [finished, roundComplete, index]);
+  useEffect(() => { if (revealed) comparisonRef.current?.focus(); }, [revealed]);
 
   const next = useCallback(() => {
     setIndex((value) => value + 1);
@@ -927,53 +960,69 @@ function RecallSession({ ids, onClose }: { ids: string[]; onClose: () => void })
 
   const ideaRecall = Boolean(current && isIdeaStyle(current));
   const exact = Boolean(current && answer.trim() && comparableCorrection(answer) === comparableCorrection(current.correction));
+  const before = answer.trim() || current?.attempt || "";
+  const comparison = current && revealed && !ideaRecall ? mistakeDifference(before, current.correction) : null;
+  const chinese = Boolean(current && /[\u3400-\u9fff]/u.test(before + current.correction));
 
   return <Portal><div className="ws-dialog-backdrop" role="presentation">
-    <div className="ws-dialog is-recall" role="dialog" aria-modal="true" aria-labelledby="recall-title"
+    <div className="ws-dialog is-recall hc-recall" role="dialog" aria-modal="true" aria-labelledby="recall-title"
       onKeyDown={(event) => {
         if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
         if (event.key === "Escape") { event.preventDefault(); onClose(); }
         if (!finished && !roundComplete && (event.ctrlKey || event.metaKey) && event.key === "Enter") {
           event.preventDefault(); if (!revealed) setRevealed(true);
         }
-        if (!finished && !roundComplete && revealed && !missed && !busy && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        if (!finished && !roundComplete && revealed && !missed && !busy && !event.ctrlKey && !event.metaKey && !event.altKey
+          && !(event.target as HTMLElement).closest(".hc-apply-rule")) {
           if (event.key === "1") { event.preventDefault(); void grade(false); }
           if (event.key === "2") { event.preventDefault(); void grade(true); }
         }
       }}>
       <div className="ws-dialog-head">
-        <h2 id="recall-title"><GraduationCap size={17} /> Recall {queue.length > 1 && !finished ? <small>{index + 1} of {queue.length}</small> : null}</h2>
+        <h2 id="recall-title"><GraduationCap size={17} /> Practise {queue.length > 1 && !finished ? <small>{index + 1} of {queue.length}</small> : null}</h2>
         <button type="button" className="ws-icon-button" aria-label="Close" onClick={onClose}><X size={16} /></button>
       </div>
       {finished || roundComplete ? <div className="recall-summary">
         <strong>{results.filter((result) => result.correct).length} of {results.length} recalled</strong>
-        <p className="ws-muted">{finished ? "Practice history saved." : index + " of " + queue.length + " reviewed so far."}</p>
+        <p className="ws-muted">{finished ? "Try these again on another day." : index + " of " + queue.length + " practised so far."}</p>
         <div className="ws-dialog-actions">
-          <button type="button" className="ws-button" onClick={onClose}>Done</button>
+          <button type="button" className="ws-button" autoFocus={finished} onClick={onClose}>Done</button>
           {!finished ? <button type="button" className="ws-button is-primary" autoFocus
             onClick={() => setRoundLimit((count) => count + 10)}>10 more</button> : null}
         </div>
       </div> : current ? <>
-        <div className="recall-prompt">
-          <span className="ml-label">{workspace.pathLabel(current.topic_id)}</span>
-          {current.attempt ? <p className="recall-attempt"><span className="ml-label">Mistake</span>{current.attempt}</p> : <p className="ws-muted">Recall the correct form{current.title ? ` for “${current.title}”` : ""}.</p>}
-          {current.explanation ? (hint || revealed ? <div className="recall-hint"><span className="ml-label">Why</span><RichText text={current.explanation} className="is-compact" /></div>
-            : <button type="button" className="nb-link-button" onClick={() => setHint(true)}>Show the explanation as a hint</button>) : null}
-        </div>
-        <label className="ws-field"><span>{ideaRecall ? "In your own words (optional)" : "Write the corrected version from memory"}</span>
-          <textarea ref={inputRef} rows={ideaRecall ? 3 : 2} value={answer} readOnly={revealed} onChange={(event) => setAnswer(event.target.value)} placeholder={ideaRecall ? "Explain the correct idea…" : "Type it before revealing…"} /></label>
-        {revealed ? <div className={"recall-result " + (ideaRecall ? "" : answer.trim() ? (exact ? "is-exact" : "is-different") : "")}>
-          <span className="ml-label">Correct form</span>
-          {!ideaRecall && answer.trim() && !exact ? <p className="recall-user-answer"><DiffLine parts={mistakeDifference(answer, current.correction).before}/></p> : null}
-          <p className="recall-answer">{ideaRecall ? current.correction : <DiffLine parts={mistakeDifference(answer, current.correction).after}/>}</p>
-          <small>{ideaRecall ? "Compare your reasoning, then grade yourself."
-            : !answer.trim() ? "Read the answer before continuing."
-            : exact ? "Exact match." : "Differences are underlined above."}</small>
-        </div> : null}
+        <span className="hc-recall-context">{workspace.pathLabel(current.topic_id)}</span>
+        {revealed ? <>
+          <div className="hc-recall-comparison" tabIndex={-1} ref={comparisonRef} role="group" aria-label="Compare with correction">
+            {before.trim() ? <MistakeSide label={answer.trim() ? "Your answer" : "Mistake"}
+              tone={answer.trim() ? undefined : "mistake"} idea={ideaRecall}>
+              {comparison ? <MistakeDisplay parts={comparison.before} chinese={chinese}/> : before}
+            </MistakeSide> : null}
+            <MistakeSide label="Correction" tone="correction" idea={ideaRecall}>
+              {comparison ? <MistakeDisplay parts={comparison.after} chinese={chinese}/> : current.correction}
+            </MistakeSide>
+          </div>
+          {answer.trim() ? <p className="hc-recall-feedback">{exact && !ideaRecall ? "You matched the correction." : "Compare your answer with the correction."}</p> : null}
+        </> : <>
+          {current.attempt.trim() ? <MistakeSide label="Mistake" tone="mistake" idea={ideaRecall}>
+            <MistakeDisplay parts={[{ text: current.attempt, kind: "same" }]} chinese={chinese}/>
+          </MistakeSide> : current.title ? <p className="hc-recall-feedback">{current.title}</p> : null}
+          <label className="ws-field"><span>{ideaRecall ? "Explain the correction in your own words" : "Write the correction from memory"}</span>
+            <textarea ref={inputRef} rows={2} value={answer} maxLength={5000} onChange={(event) => setAnswer(event.target.value)}
+              placeholder={ideaRecall ? "Your explanation" : "Your correction"}/></label>
+        </>}
+        {current.explanation ? (hint || revealed ? <div className="hc-recall-why recall-hint"><span className="hc-side-label">Why</span>
+          <RichText text={current.explanation} className="is-compact"/>
+        </div> : <button type="button" className="nb-link-button hc-recall-hint" onClick={() => setHint(true)}>Show a hint</button>) : null}
+        {revealed && !ideaRecall && current.attempt.trim() && (current.title.trim() || current.explanation.trim()) ? <details key={current.id} className="hc-apply-rule">
+          <summary>Try it in a new sentence</summary>
+          <label className="ws-field"><span>Write a sentence using the same rule.</span>
+            <textarea rows={2} maxLength={5000} placeholder="Your new sentence"/></label>
+        </details> : null}
         <div className="ws-dialog-actions">
           {!revealed ? <>
             <button type="button" className="ws-button" onClick={() => void grade(false, true)} disabled={busy}>Missed</button>
-            <button type="button" className="ws-button is-primary" onClick={() => setRevealed(true)}>Reveal <Kbd>{MOD_KEY} ↵</Kbd></button>
+            <button type="button" className="ws-button is-primary" onClick={() => setRevealed(true)}>Check correction <Kbd>{MOD_KEY} ↵</Kbd></button>
           </> : missed ? <button type="button" className="ws-button is-primary" onClick={next}>Next</button> : <>
             <button type="button" className="ws-button" onClick={() => void grade(false)} disabled={busy}>Missed</button>
             <button type="button" className="ws-button is-primary" onClick={() => void grade(true)} disabled={busy}><Check size={15} /> Recalled</button>
