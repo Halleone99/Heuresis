@@ -983,8 +983,16 @@ function BlockToolbar({ block, pageIndex, pageCount, index, blocksOnPage, positi
       </>;
       break;
     case "heading":
-      specific = <Segmented label="Alignment" value={block.align} onChange={(align) => onPatch({ align })} options={[
-        { value: "left", label: <AlignLeft size={14} />, title: "Left" }, { value: "center", label: <AlignCenter size={14} />, title: "Centred" }]} />;
+      specific = <>
+        {block.level === "section" ? <span className="ct-tool-group">
+          <button type="button" aria-label="Bold" title="Bold (Ctrl+B)" onClick={format("bold")}><Bold size={15} /></button>
+          <button type="button" aria-label="Italic" title="Italic (Ctrl+I)" onClick={format("italic")}><Italic size={15} /></button>
+          <button type="button" aria-label="Bulleted list" title="Bulleted list" onClick={format("ul")}><List size={15} /></button>
+          <button type="button" aria-label="Numbered list" title="Numbered list" onClick={format("ol")}><ListOrdered size={15} /></button>
+        </span> : null}
+        <Segmented label="Alignment" value={block.align} onChange={(align) => onPatch({ align })} options={[
+          { value: "left", label: <AlignLeft size={14} />, title: "Left" }, { value: "center", label: <AlignCenter size={14} />, title: "Centred" }]} />
+      </>;
       break;
     case "image":
       specific = <>
