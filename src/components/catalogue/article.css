@@ -117,7 +117,7 @@
 .ap-section-title { margin: 0; font-family: var(--ap-display); font-weight: 400; font-size: 19pt; line-height: 1.16; color: var(--ap-ink); }
 .ap-type-literary .ap-section-title { font-weight: 600; font-size: 23pt; line-height: 1.1; }
 .ap-type-archive .ap-section-title { font-size: 15pt; line-height: 1.25; }
-.ap-heading.is-section .ap-standfirst { margin-top: 3mm; font-size: 1.05em; }
+.ap-heading.is-section .ap-standfirst { margin-top: 3mm; font-size: 1.05em; font-style: normal; }
 .ap-heading.is-section.align-center { text-align: center; }
 
 /* Running text */
