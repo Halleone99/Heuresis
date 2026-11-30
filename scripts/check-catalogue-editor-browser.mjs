@@ -239,6 +239,30 @@ try {
   assert.equal(await rule.locator(".ap-callout-label").textContent(), "First principle");
   if (await page.getByRole("button", { name: "Show pages", exact: true }).count()) await page.getByRole("button", { name: "Show pages", exact: true }).click();
   assert.equal(await rail.locator(".ct-rail-name").first().textContent(), "Guide notes");
+  {
+    const pageRail = page.getByRole("complementary", { name: "Pages" });
+    const pages = pageRail.locator(".ct-rail-page");
+    while (await pages.count() < 3) {
+      const expected = await pages.count() + 1;
+      await pageRail.getByRole("button", { name: "Add Page", exact: true }).click();
+      await page.getByRole("dialog", { name: "New page" }).getByRole("button", { name: /^Text Running text/ }).click();
+      await page.waitForFunction((count) => document.querySelectorAll(".ct-rail-page").length === count, expected);
+    }
+    await pages.nth(0).click();
+    await pages.nth(2).click({ modifiers: ["Control"] });
+    assert.equal(await pageRail.locator(".ct-rail-page[aria-pressed=true]").count(), 2);
+    assert.equal(await pages.nth(1).getAttribute("aria-pressed"), "false");
+    await pages.nth(2).click({ modifiers: ["Control"] });
+    assert.equal(await pageRail.locator(".ct-rail-page[aria-pressed=true]").count(), 1);
+    await pages.nth(1).click({ modifiers: ["Control"] });
+    await pageRail.getByRole("button", { name: "Clear page selection" }).click();
+    assert.equal(await pageRail.locator(".ct-rail-page[aria-pressed=true]").count(), 0);
+    await pages.nth(0).click();
+    await pages.nth(2).click({ modifiers: ["Control"] });
+    await pages.nth(1).click();
+    assert.equal(await pageRail.locator(".ct-rail-page[aria-pressed=true]").count(), 1);
+    assert.equal(await pages.nth(1).getAttribute("aria-pressed"), "true");
+  }
   console.log("Catalogue editor checks passed in Chromium.");
 } finally {
   await browser?.close();
