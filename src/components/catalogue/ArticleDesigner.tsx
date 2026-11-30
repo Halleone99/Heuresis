@@ -2,11 +2,11 @@ import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, use
 import {
   AlignCenter, AlignJustify, AlignLeft, ArrowDown, ArrowLeft, ArrowUp, Bold, BookOpenCheck, ChevronDown, ChevronsDown, ChevronsUp,
   Columns2, Copy, Crop, Eye, FileDown, Heading, ImagePlus, Info, Italic, List, ListOrdered, Minus, MoreHorizontal, PanelLeft,
-  Plus, Quote, Redo2, Rows3, Square, Trash2, Type, Undo2, X,
+  Lightbulb, MessageSquare, Scale, Pencil, BookOpen, CheckCircle, Plus, Quote, Redo2, Rows3, Square, Trash2, Type, Undo2, X,
 } from "lucide-react";
 import {
   BLOCK_LABELS, COLOUR_PRESETS, LIMITS, PAGE_HEIGHT_PX, PAGE_WIDTH_PX, TYPOGRAPHY_PRESETS, articleTitle, deletePage, duplicatePage, emptyPictureFrames, findBlock,
-  insertBlock, insertPage, isCoverPage, moveBlockToPage, pageHasContent, moveBlockWithinPage, movePage, newBlock, newPage, removeBlock, stableJson, uid, updateBlock,
+  insertBlock, insertPage, isCoverPage, moveBlockToPage, pageHasContent, moveBlockWithinPage, movePage, newBlock, newPage, pageNavigationName, removeBlock, stableJson, uid, updateBlock,
   type Block, type BlockType, type CatalogueArticle, type ImageRef, type Spacing,
 } from "../../lib/catalogue/model";
 import { COMPOSITIONS, compositionBlocks, type CompositionId } from "../../lib/catalogue/compositions";
@@ -21,7 +21,7 @@ import { useCatalogue } from "./CatalogueData";
 import { ExportDialog } from "./ExportDialog";
 import { ImageDialog } from "./ImageDialog";
 import { clearDesignerNotice, peekDesignerNotice } from "./notices";
-import { Field, Menu, PageThumb, Segmented, formatDate } from "./parts";
+import { Dialog, Field, Menu, PageThumb, Segmented, formatDate, type MenuItem } from "./parts";
 import { flowOverflow, pageOverflowPx } from "./stage";
 import { VolumeDialog } from "./VolumeView";
 
@@ -55,7 +55,9 @@ const BLOCK_ICONS: Record<BlockType, ReactNode> = {
   text: <Type size={15} />, heading: <Heading size={15} />, image: <ImagePlus size={15} />, "image-text": <Columns2 size={15} />,
   contents: <ListOrdered size={15} />, quote: <Quote size={15} />, divider: <Minus size={15} />, caption: <Rows3 size={15} />, cover: <BookOpenCheck size={15} />,
 };
-type AddableBlock = BlockType | "subheading";
+type AddableBlock = BlockType | "subheading" | `callout-${CalloutVariant}`;
+type PageAction = "before" | "after" | "duplicate" | "up" | "down" | "delete" | "rename";
+const CALLOUT_ICONS: Record<CalloutVariant, ReactNode> = { example: <BookOpen size={15} />, rule: <Scale size={15} />, comment: <MessageSquare size={15} />, correction: <CheckCircle size={15} />, tip: <Lightbulb size={15} /> };
 const ADDABLE: AddableBlock[] = ["text", "heading", "subheading", "contents", "image", "image-text", "quote", "divider", "caption", "cover"];
 
 type ImageTarget = { kind: "block"; blockId: string } | { kind: "cover" };
@@ -128,6 +130,8 @@ function DesignerStudio({ articleId }: { articleId: string }) {
   const [addMenu, setAddMenu] = useState<{ pageId: string; index: number } | null>(null);
   const [volumeDialog, setVolumeDialog] = useState(false);
   const [layoutMenu, setLayoutMenu] = useState<{ index: number } | null>(null);
+  const [pageContext, setPageContext] = useState<{ pageId: string; x: number; y: number } | null>(null);
+  const [pageRename, setPageRename] = useState<{ pageId: string; name: string } | null>(null);
   const [previewing, setPreviewing] = useState(false);
   const [currentPage, setCurrentPage] = useState<string | null>(null);
   const previewingRef = useRef(false);
@@ -495,12 +499,12 @@ function DesignerStudio({ articleId }: { articleId: string }) {
       setSelectedId(cover.id);
       return;
     }
-    const block: Block = type === "subheading" ? { ...newBlock("heading"), level: "subheading" } as Block : newBlock(type);
+    const block: Block = type === "subheading" ? { ...newBlock("heading"), level: "subheading" } as Block : type.startsWith("callout-") ? { ...newBlock("text"), callout: type.slice(8) as CalloutVariant, align: "left" } as Block : newBlock(type as BlockType);
     apply((article) => ({ ...article, pages: insertBlock(article.pages, pageId, index, block) }));
     setSelectedId(block.id);
     if (type === "image" || type === "image-text") setImageTarget({ kind: "block", blockId: block.id });
     else window.requestAnimationFrame(() => {
-      const target = canvasRef.current?.querySelector<HTMLElement>(`[data-block-id="${block.id}"] .ap-editable`);
+      const target = canvasRef.current?.querySelector<HTMLElement>(`[data-block-id="${block.id}"] ${type.startsWith("callout-") ? ".ap-text-body.ap-editable" : ".ap-editable"}`);
       target?.focus();
     });
   };
@@ -526,11 +530,12 @@ function DesignerStudio({ articleId }: { articleId: string }) {
     setSelectedId(copy.id);
   }
 
-  async function pageAction(action: "before" | "after" | "duplicate" | "up" | "down" | "delete", pageId: string) {
+  async function pageAction(action: PageAction, pageId: string) {
     const current = articleRef.current;
     if (!current) return;
     const index = current.pages.findIndex((page) => page.id === pageId);
     if (index < 0) return;
+    if (action === "rename") { setPageRename({ pageId, name: current.pages[index].name ?? pageNavigationName(current.pages[index]) }); return; }
     if (action === "delete") {
       const page = current.pages[index];
       const asked = pageHasContent(page);
@@ -787,14 +792,16 @@ function DesignerStudio({ articleId }: { articleId: string }) {
         {railOpen ? <aside className="ct-rail" aria-label="Pages">
           <ol>
             {(deferred ?? article).pages.map((page, index) => <li key={page.id} data-page={page.id} className={`${overflow[page.id] ? "has-overflow" : ""} ${page.id === currentPage ? "is-current" : ""}`}
+              onContextMenu={(event) => { event.preventDefault(); setCurrentPage(page.id); scrollToPage(page.id); setPageContext({ pageId: page.id, x: event.clientX, y: event.clientY }); }}
               draggable onDragStart={(event) => { event.dataTransfer.setData("text/x-heuresis-page", page.id); event.dataTransfer.effectAllowed = "move"; }}
               onDragOver={(event) => { if (event.dataTransfer.types.includes("text/x-heuresis-page")) { event.preventDefault(); event.currentTarget.classList.add("is-drop"); } }}
               onDragLeave={(event) => event.currentTarget.classList.remove("is-drop")}
               onDrop={(event) => { event.preventDefault(); event.currentTarget.classList.remove("is-drop"); const id = event.dataTransfer.getData("text/x-heuresis-page"); if (id && id !== page.id) apply((current) => ({ ...current, pages: movePage(current.pages, id, index) })); }}>
-              <button type="button" className="ct-rail-page" onClick={() => { setCurrentPage(page.id); scrollToPage(page.id); }} aria-label={`Page ${index + 1}`} aria-current={page.id === currentPage ? "page" : undefined}>
+              <button type="button" className="ct-rail-page" onClick={() => { setCurrentPage(page.id); scrollToPage(page.id); }} aria-label={`Page ${index + 1}`} title={pageNavigationName(page) || `Page ${index + 1}`} aria-current={page.id === currentPage ? "page" : undefined}>
                 <PageThumb article={deferred ?? article} page={page} pageIndex={index} width={104} kicker={labels.kicker} runningTitle={labels.runningTitle} />
               </button>
               <span className="ct-rail-number">{index + 1}{overflow[page.id] ? <i title="Content runs past the margin">!</i> : null}</span>
+              {pageNavigationName(page) ? <button type="button" className="ct-rail-name" title={pageNavigationName(page)} onClick={() => { setCurrentPage(page.id); scrollToPage(page.id); }}>{pageNavigationName(page)}</button> : null}
               <PageMenu index={index} count={article.pages.length} onAction={(action) => void pageAction(action, page.id)} />
             </li>)}
           </ol>
@@ -858,6 +865,16 @@ function DesignerStudio({ articleId }: { articleId: string }) {
       {overflowPages.length && !flowing ? <button type="button" className="ct-overflow-pill" onClick={() => scrollToPage(overflowPages[0].page.id)}>
         {overflowPages.length === 1 ? `Page ${overflowPages[0].index + 1} overflows` : `${overflowPages.length} pages overflow`}</button> : null}
       {blockToolbar}
+      {pageContext ? <div className="ct-page-context-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setPageContext(null); }} onContextMenu={(event) => { event.preventDefault(); setPageContext(null); }} onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); setPageContext(null); } }}>
+        <div className="ct-menu-list ct-page-context" role="menu" aria-label="Page actions" style={{ left: Math.max(4, Math.min(pageContext.x, window.innerWidth - 232)), top: Math.max(4, Math.min(pageContext.y, window.innerHeight - 278)) }}>
+          {pageMenuItems(article.pages.findIndex((page) => page.id === pageContext.pageId), article.pages.length, (action) => { const id = pageContext.pageId; setPageContext(null); void pageAction(action, id); }).map((item, index) => item === "divider" ? <hr key={index} /> : <button type="button" role="menuitem" key={item.label} autoFocus={index === 0} disabled={item.disabled} className={item.danger ? "is-danger" : ""} onClick={item.run}>{item.icon}{item.label}</button>)}
+        </div>
+      </div> : null}
+      {pageRename ? <Dialog title="Rename page" onClose={() => setPageRename(null)} actions={<><button type="button" className="ws-button" onClick={() => setPageRename(null)}>Cancel</button><button type="submit" form="ct-page-rename-form" className="ws-button is-primary">Save name</button></>}>
+        <form id="ct-page-rename-form" onSubmit={(event) => { event.preventDefault(); const { pageId, name } = pageRename; apply((current) => ({ ...current, pages: current.pages.map((page) => page.id === pageId ? { ...page, name: name.trim() || undefined } : page) })); setPageRename(null); }}>
+          <Field label="Page name" hint="Leave blank to use the first heading or contents title. This name is for navigation only."><input autoFocus value={pageRename.name} maxLength={LIMITS.name} onChange={(event) => setPageRename({ ...pageRename, name: event.target.value })} /></Field>
+        </form>
+      </Dialog> : null}
       {addMenu ? <AddBlockMenu onPick={(type) => addBlock(type, addMenu.pageId, addMenu.index)} onClose={() => setAddMenu(null)} /> : null}
       {layoutMenu ? <PageLayoutMenu onPick={(id) => addPageWithLayout(id, layoutMenu.index)} onClose={() => setLayoutMenu(null)} /> : null}
       {imageTarget ? <ImageDialog
@@ -911,8 +928,9 @@ function ConflictBar({ onLoadTheirs, onKeepCopy }: { article: CatalogueArticle; 
   </div>;
 }
 
-function PageMenu({ index, count, onAction }: { index: number; count: number; onAction: (action: "before" | "after" | "duplicate" | "up" | "down" | "delete") => void }) {
-  return <Menu label={`Page ${index + 1} actions`} items={[
+function pageMenuItems(index: number, count: number, onAction: (action: PageAction) => void): MenuItem[] {
+  return [
+    { label: "Rename page", icon: <Pencil size={14} />, run: () => onAction("rename") },
     { label: "Add page after", icon: <Plus size={14} />, run: () => onAction("after") },
     { label: "Insert page before", icon: <Plus size={14} />, run: () => onAction("before") },
     { label: "Duplicate page", icon: <Copy size={14} />, run: () => onAction("duplicate") },
@@ -921,7 +939,10 @@ function PageMenu({ index, count, onAction }: { index: number; count: number; on
     { label: "Move page down", icon: <ArrowDown size={14} />, disabled: index >= count - 1, run: () => onAction("down") },
     "divider",
     { label: "Delete page", icon: <Trash2 size={14} />, danger: true, run: () => onAction("delete") },
-  ]} />;
+  ];
+}
+function PageMenu({ index, count, onAction }: { index: number; count: number; onAction: (action: PageAction) => void }) {
+  return <Menu label={`Page ${index + 1} actions`} items={pageMenuItems(index, count, onAction)} />;
 }
 
 function AddBlockMenu({ onPick, onClose }: { onPick: (type: AddableBlock) => void; onClose: () => void }) {
@@ -929,7 +950,9 @@ function AddBlockMenu({ onPick, onClose }: { onPick: (type: AddableBlock) => voi
     <div className="ct-add-menu" role="dialog" aria-modal="true" aria-label="Add block" onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); onClose(); } }}>
       <h2>Add block</h2>
       <div>{ADDABLE.map((type, index) => <button key={type} type="button" autoFocus={index === 0} onClick={() => onPick(type)}>
-        {type === "subheading" ? <Heading size={14} /> : BLOCK_ICONS[type]}<span>{type === "subheading" ? "Subheading" : BLOCK_LABELS[type]}</span></button>)}</div>
+        {type === "subheading" ? <Heading size={14} /> : BLOCK_ICONS[type as BlockType]}<span>{type === "subheading" ? "Subheading" : BLOCK_LABELS[type as BlockType]}</span></button>)}</div>
+      <h3 className="ct-callout-menu-title">Callouts</h3>
+      <div>{CALLOUT_VARIANTS.map((variant) => <button key={variant} type="button" onClick={() => onPick(`callout-${variant}`)}>{CALLOUT_ICONS[variant]}<span>{CALLOUTS[variant]}</span></button>)}</div>
     </div>
   </div>;
 }
@@ -1038,7 +1061,7 @@ function BlockToolbar({ block, pageIndex, pageCount, index, blocksOnPage, positi
     {block.type === "text" ? <label className="ct-preset-select ct-block-style" title="Block style">
       <select aria-label="Block style" value={block.callout ?? ""} onChange={(event) => {
         const callout = event.target.value as CalloutVariant | "";
-        onPatch({ callout: callout || undefined });
+        onPatch({ callout: callout || undefined, calloutLabel: undefined });
       }}>
         <option value="">Text</option>
         {CALLOUT_VARIANTS.map((variant) => <option key={variant} value={variant}>{CALLOUTS[variant]}</option>)}

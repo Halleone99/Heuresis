@@ -210,3 +210,13 @@ for (const family of ["EB Garamond", "Cormorant Garamond", "Libre Caslon Display
   assert.match(manifest, new RegExp(`family: "${family}"`), `${family} can be embedded in PDFs`);
 
 console.log("Catalogue checks passed.");
+
+// Page names and custom callout labels must survive the page JSON round-trip.
+{
+  const page = model.newPage([{ ...model.newBlock("text"), callout: "rule", calloutLabel: "First principle" }]);
+  const restored = model.normalisePages([{ ...page, name: "My page" }])[0];
+  assert.equal(model.pageNavigationName(restored), "My page");
+  assert.equal(restored.blocks[0].calloutLabel, "First principle");
+  assert.equal(model.pageNavigationName(model.newPage([{ ...model.newBlock("contents"), title: "Table des matières" }])), "Table des matières");
+  assert.equal(model.clonePageWithNewIds(restored).name, "My page");
+}

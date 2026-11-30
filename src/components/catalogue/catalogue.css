@@ -476,3 +476,11 @@
 }
 
 .ct-layout-sketch.is-contents i { display: block; width: 75%; height: 2px; margin: 3px auto; background: currentColor; opacity: .6; }
+
+.ct-rail-name { max-width: 100%; padding: 1px 2px; border: 0; background: none; color: var(--ws-text); font: 500 11px/1.3 var(--ws-sans); text-align: center; overflow-wrap: anywhere; cursor: pointer; }
+.ct-rail li.is-current .ct-rail-name { color: var(--ws-ink); font-weight: 600; }
+.ct-rail li.is-current .ct-menu { opacity: 1; }
+.ct-page-context-backdrop { position: fixed; inset: 0; z-index: 110; }
+.ct-page-context.ct-menu-list { position: fixed; bottom: auto; right: auto; max-height: calc(100dvh - 8px); overflow: auto; }
+.ct-callout-menu-title { margin: 16px 0 7px; color: var(--ws-muted); font: 600 11px var(--ws-sans); letter-spacing: .08em; text-transform: uppercase; }
+.ct-add-menu { max-height: calc(100dvh - 24px); overflow: auto; }

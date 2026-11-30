@@ -294,7 +294,10 @@ function BlockBody({ block, article, kicker, titleOnCover, folioOffset }: { bloc
       </>;
     case "text":
       return <>
-        {block.callout ? <div className="ap-callout-label">{CALLOUTS[block.callout]}</div> : null}
+        {block.callout ? <div className="ap-callout-head">
+          <span className="ap-callout-symbol" aria-hidden="true">{{ example: "e.g.", rule: "§", comment: "i", correction: "×", tip: "!" }[block.callout]}</span>
+          <PlainField className="ap-callout-label" value={block.calloutLabel || CALLOUTS[block.callout]} label="Callout label" placeholder={CALLOUTS[block.callout]} onChange={(label) => patch({ calloutLabel: label.trim() || undefined })} />
+        </div> : null}
         <RichField className="ap-text-body" value={block.content} label="Text" placeholder="Write, or paste text…" onChange={(content) => patch({ content })} />
       </>;
     case "image":
@@ -387,7 +390,7 @@ export const ArticlePageView = memo(function ArticlePageView({ article, page, pa
   const nextFirst = article.pages[pageIndex + 1]?.blocks[0];
   const lastBlock = page.blocks[page.blocks.length - 1];
   const runsOnId = lastBlock?.type === "text" && nextFirst?.type === "text" && nextFirst.continued === true
-    && lastBlock.callout === nextFirst.callout ? lastBlock.id : null;
+    && lastBlock.callout === nextFirst.callout && lastBlock.calloutLabel === nextFirst.calloutLabel ? lastBlock.id : null;
   return <div className={`ap-page ap-type-${article.typography_preset} ap-colour-${article.colour_preset} ${cover ? "is-cover" : ""} ${mode === "edit" ? "is-editing" : "is-reading"} ${className}`}
     style={scale && scale !== 1 ? { ...pageStyle(article.typography_preset), transform: `scale(${scale})`, transformOrigin: "0 0" } : pageStyle(article.typography_preset)}
     data-page-id={page.id} data-page-index={pageIndex}>

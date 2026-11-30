@@ -324,7 +324,7 @@ function divide(page: ArticlePage, element: HTMLElement): { keep: Block[]; carry
 const ITEM_START = /^\s*(?:[-*+]|\d+[.)])\s+|^>\s?/;
 function joinable(previous: Block | undefined, next: Block | undefined): next is TextBlock {
   return previous?.type === "text" && next?.type === "text" && Boolean(next.continued)
-    && previous.columns === next.columns && previous.callout === next.callout;
+    && previous.columns === next.columns && previous.callout === next.callout && previous.calloutLabel === next.calloutLabel;
 }
 function joinText(previous: TextBlock, next: TextBlock): TextBlock {
   if (next.continued === true) {
