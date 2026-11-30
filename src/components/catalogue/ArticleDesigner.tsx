@@ -792,7 +792,7 @@ function DesignerStudio({ articleId }: { articleId: string }) {
         {railOpen ? <aside className="ct-rail" aria-label="Pages">
           <ol>
             {(deferred ?? article).pages.map((page, index) => <li key={page.id} data-page={page.id} className={`${overflow[page.id] ? "has-overflow" : ""} ${page.id === currentPage ? "is-current" : ""}`}
-              onContextMenu={(event) => { event.preventDefault(); setCurrentPage(page.id); scrollToPage(page.id); setPageContext({ pageId: page.id, x: event.clientX, y: event.clientY }); }}
+              onContextMenu={(event) => { event.preventDefault(); setCurrentPage(page.id); scrollToPage(page.id); setPageContext({ pageId: page.id, x: event.currentTarget.getBoundingClientRect().right + 8, y: event.clientY }); }}
               draggable onDragStart={(event) => { event.dataTransfer.setData("text/x-heuresis-page", page.id); event.dataTransfer.effectAllowed = "move"; }}
               onDragOver={(event) => { if (event.dataTransfer.types.includes("text/x-heuresis-page")) { event.preventDefault(); event.currentTarget.classList.add("is-drop"); } }}
               onDragLeave={(event) => event.currentTarget.classList.remove("is-drop")}
@@ -802,7 +802,7 @@ function DesignerStudio({ articleId }: { articleId: string }) {
               </button>
               <span className="ct-rail-number">{index + 1}{overflow[page.id] ? <i title="Content runs past the margin">!</i> : null}</span>
               {pageNavigationName(page) ? <button type="button" className="ct-rail-name" title={pageNavigationName(page)} onClick={() => { setCurrentPage(page.id); scrollToPage(page.id); }}>{pageNavigationName(page)}</button> : null}
-              <PageMenu index={index} count={article.pages.length} onAction={(action) => void pageAction(action, page.id)} />
+              <div className="ct-menu"><button type="button" className="ws-icon-button ct-menu-trigger" aria-label={`Page ${index + 1} actions`} aria-haspopup="menu" aria-expanded={pageContext?.pageId === page.id} onClick={(event) => { event.stopPropagation(); const row = event.currentTarget.closest("li")?.getBoundingClientRect() ?? event.currentTarget.getBoundingClientRect(); setPageContext({ pageId: page.id, x: row.right + 8, y: event.currentTarget.getBoundingClientRect().top }); }}><MoreHorizontal size={16} /></button></div>
             </li>)}
           </ol>
           <button type="button" className="ct-rail-add" onClick={() => setLayoutMenu({ index: article.pages.length })}><Plus size={14} /> Add Page</button>
