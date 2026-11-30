@@ -315,3 +315,11 @@
 .ap-type-literary .ap-heading.is-subheading .ap-section-title { font-size: 15pt; font-style: italic; }
 .ap-type-archive .ap-heading.is-subheading .ap-section-title { font-size: 11pt; font-weight: 700; }
 .ap-heading.is-subheading + .ap-block:not([data-space]) { margin-top: calc(var(--ap-gap) * .45); }
+
+.ap-callout-head { display: flex; align-items: center; gap: 2mm; margin-bottom: 1.8mm; color: var(--ap-accent); }
+.ap-callout-symbol { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 5mm; height: 5mm; border: .6pt solid currentColor; border-radius: 2mm; font: 600 8pt/1 var(--ap-meta); text-transform: none; }
+.ap-callout-head .ap-callout-label { margin: 0; color: inherit; letter-spacing: .09em; }
+.ap-text[data-callout="rule"] .ap-callout-head { color: var(--ap-ink); }
+.ap-text[data-callout="correction"] .ap-callout-head { color: var(--ap-red); }
+.ap-text[data-callout="tip"] .ap-callout-head { color: var(--ap-green); }
+.ap-text[data-callout="comment"] .ap-callout-head { color: var(--ap-muted); }

@@ -110,6 +110,7 @@ export type TextBlock = BlockBase & {
   align: "justify" | "left";
   dropCap: boolean;
   callout?: CalloutVariant;
+  calloutLabel?: string;
   /**
    * Set when the overflow flow divided a text block: true when the division fell inside
    * a paragraph, "paragraph" when it fell between paragraphs. Such a part is joined
@@ -160,7 +161,7 @@ export const BLOCK_LABELS: Record<BlockType, string> = {
   "image-text": "Image beside text", quote: "Quotation", divider: "Divider", caption: "Caption and source",
 };
 
-export type ArticlePage = { id: string; blocks: Block[] };
+export type ArticlePage = { id: string; blocks: Block[]; name?: string };
 
 export type CatalogueSubject = {
   id: string; user_id: string; name: string; sort_order: number; created_at: string; updated_at: string;
@@ -316,7 +317,7 @@ export function normaliseBlock(raw: unknown): Block | null {
       return {
         ...base, type: "text", content: str(row.content).slice(0, LIMITS.text),
         columns: row.columns === 2 ? 2 : 1, align: oneOf(row.align, ["justify", "left"] as const, "justify"),
-        dropCap: row.dropCap === true, ...(callout ? { callout } : {}), ...(continued ? { continued } : {}),
+        dropCap: row.dropCap === true, ...(callout ? { callout, ...(str(row.calloutLabel).trim() ? { calloutLabel: str(row.calloutLabel).trim().slice(0, LIMITS.name) } : {}) } : {}), ...(continued ? { continued } : {}),
       };
     }
     case "image": return { ...base, type: "image", image: normaliseImage(row.image), size: oneOf(row.size, ["full", "wide", "half", "third"] as const, "full"), placement: oneOf(row.placement, ["left", "center", "right"] as const, "center"), bleed: row.bleed === true, caption: str(row.caption).slice(0, LIMITS.caption), showCredit: row.showCredit !== false, ...frameHint(row.frame) };
@@ -335,7 +336,7 @@ export function normalisePages(raw: unknown): ArticlePage[] {
     const row = item as Record<string, unknown>;
     const blocks = (Array.isArray(row.blocks) ? row.blocks : []).slice(0, LIMITS.blocksPerPage)
       .map(normaliseBlock).filter((block): block is Block => Boolean(block));
-    return [{ id: str(row.id) || uid(), blocks }];
+    return [{ id: str(row.id) || uid(), blocks, ...(str(row.name).trim() ? { name: str(row.name).trim().slice(0, LIMITS.name) } : {}) }];
   });
   return pages.length ? pages : [newPage()];
 }
@@ -400,7 +401,7 @@ export function validateArticle(article: CatalogueArticle) {
 // Page operations (pure: return a new page list)
 // ---------------------------------------------------------------------------
 export function clonePageWithNewIds(page: ArticlePage): ArticlePage {
-  return { id: uid(), blocks: page.blocks.map((block) => ({ ...structuredClone(block), id: uid() })) };
+  return { ...page, id: uid(), blocks: page.blocks.map((block) => ({ ...structuredClone(block), id: uid() })) };
 }
 export function insertPage(pages: ArticlePage[], index: number, page: ArticlePage = newPage()): ArticlePage[] {
   const next = [...pages];
@@ -473,6 +474,16 @@ export function findBlock(pages: ArticlePage[], blockId: string): { page: Articl
   return null;
 }
 
+/** Page navigation labels are independent from printed headings and folios. */
+export function pageNavigationName(page: ArticlePage): string {
+  if (page.name?.trim()) return page.name.trim();
+  if (isCoverPage(page)) return "Cover";
+  for (const block of page.blocks) {
+    if (block.type === "contents") return block.title.trim() || "Contents";
+    if (block.type === "heading" && block.level !== "opening" && block.text.trim()) return block.text.trim();
+  }
+  return "";
+}
 export function isCoverPage(page: ArticlePage) {
   return page.blocks.some((block) => block.type === "cover");
 }
