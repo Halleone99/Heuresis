@@ -54,7 +54,13 @@ async function timedOfflineFetch(input: RequestInfo | URL, init?: RequestInit) {
   // Only idempotent reads get a client-side deadline. A write that is merely slow
   // may already have been applied server-side; aborting it and handing it to the
   // offline queue could replay the same mutation and create a duplicate row.
-  if (!isTimedRead(requestMethod(input, init), requestUrl(input))) return offlineFetch(input, init);
+  const urlValue = requestUrl(input);
+  // A media upload and its metadata are a single logical operation. Never
+  // synthesize a successful write or a missing row from the offline REST cache.
+  const backgroundRequest = /\/rest\/v1\/page_backgrounds(?:\?|$)/.test(urlValue)
+    || /\/storage\/v1\/object\/(?:[^/]+\/)?page-background-media(?:\/|\?|$)/.test(urlValue);
+  const performFetch = backgroundRequest ? fetch : offlineFetch;
+  if (!isTimedRead(requestMethod(input, init), urlValue)) return performFetch(input, init);
 
   const controller = new AbortController();
   const upstream = init?.signal;
@@ -63,7 +69,7 @@ async function timedOfflineFetch(input: RequestInfo | URL, init?: RequestInit) {
   else upstream?.addEventListener("abort", abortFromUpstream, { once: true });
   const timer = window.setTimeout(() => controller.abort(new DOMException("Heuresis network timeout", "TimeoutError")), NETWORK_TIMEOUT_MS);
   try {
-    return await offlineFetch(input, { ...init, signal: controller.signal });
+    return await performFetch(input, { ...init, signal: controller.signal });
   } finally {
     window.clearTimeout(timer);
     upstream?.removeEventListener("abort", abortFromUpstream);
