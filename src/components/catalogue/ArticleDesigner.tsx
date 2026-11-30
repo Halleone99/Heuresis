@@ -130,6 +130,7 @@ function DesignerStudio({ articleId }: { articleId: string }) {
   const [layoutMenu, setLayoutMenu] = useState<{ index: number } | null>(null);
   const [previewing, setPreviewing] = useState(false);
   const [currentPage, setCurrentPage] = useState<string | null>(null);
+  const [selectedPageIds, setSelectedPageIds] = useState<string[]>([]);
   const previewingRef = useRef(false);
   previewingRef.current = previewing;
   const [confirmElement, confirm] = useConfirm();
@@ -549,6 +550,29 @@ function DesignerStudio({ articleId }: { articleId: string }) {
     apply((article) => ({ ...article, pages: movePage(article.pages, pageId, index + (action === "up" ? -1 : 1)) }));
   }
 
+  function selectRailPage(pageId: string, additive: boolean) {
+    setSelectedId(null);
+    setBatchIds(null);
+    setSelectedPageIds((previous) => {
+      if (!additive) return [pageId];
+      const ids = previous.filter((id) => articleRef.current?.pages.some((page) => page.id === id));
+      return ids.includes(pageId) ? ids.filter((id) => id !== pageId) : [...ids, pageId];
+    });
+    if (!additive) { setCurrentPage(pageId); scrollToPage(pageId); }
+  }
+
+  async function deleteSelectedPages() {
+    const ids = new Set(selectedPageIds);
+    const count = articleRef.current?.pages.filter((page) => ids.has(page.id)).length ?? 0;
+    if (count < 2) return;
+    if (!await confirm({ title: `Delete ${count} selected pages?`, body: "Their content is removed with them. You can undo this.", confirmLabel: "Delete pages", danger: true })) return;
+    apply((current) => {
+      const remaining = current.pages.filter((page) => !ids.has(page.id));
+      return { ...current, pages: remaining.length ? remaining : [newPage()] };
+    });
+    setSelectedPageIds([]);
+  }
+
   function scrollToPage(pageId: string) {
     const element = canvasRef.current?.querySelector<HTMLElement>(`.ct-page-slot[data-slot="${pageId}"]`);
     element?.scrollIntoView({ block: "start", behavior: "smooth" });
@@ -678,6 +702,7 @@ function DesignerStudio({ articleId }: { articleId: string }) {
   const preview = () => { flushEditing(); setSelectedId(null); setBatchIds(null); setPreviewing(true); };
   const saveLabel = { saved: "Saved", unsaved: "Unsaved changes", saving: "Saving…", offline: "Saved on this device", error: "Not saved", conflict: "Changed elsewhere" }[saveState];
   const overflowPages = article.pages.map((page, index) => ({ page, index, px: overflow[page.id] ?? 0 })).filter((item) => item.px > 0);
+  const selectedPages = article.pages.filter((page) => selectedPageIds.includes(page.id));
   const blockForImage = imageTarget?.kind === "block" ? findBlock(article.pages, imageTarget.blockId)?.block ?? null : null;
 
   const batchSourceIndex = article.pages.findIndex((page) => page.blocks.some((block) => batchIds?.includes(block.id)));
@@ -784,14 +809,19 @@ function DesignerStudio({ articleId }: { articleId: string }) {
       {saveState === "error" ? <div className="ct-notice is-error" role="alert"><p>{saveError || "The article could not be saved."} Your changes are kept on this device.</p>
         <button type="button" className="ws-button is-small" onClick={() => void saveNow()}>Try again</button></div> : null}
       <div className="ct-studio-body">
-        {railOpen ? <aside className="ct-rail" aria-label="Pages">
+        {railOpen ? <aside className="ct-rail" aria-label="Pages" onKeyDown={(event) => { if (event.key === "Escape") setSelectedPageIds([]); }}>
+          {selectedPages.length > 1 ? <div className="ct-row" style={{ flexWrap: "wrap", justifyContent: "center", marginBottom: 10 }}>
+            <span className="ct-rail-number" aria-live="polite">{selectedPages.length} selected</span>
+            <button type="button" className="ws-icon-button" aria-label="Delete selected pages" title="Delete selected pages" onClick={() => void deleteSelectedPages()}><Trash2 size={15} /></button>
+            <button type="button" className="ws-icon-button" aria-label="Clear page selection" title="Clear selection" onClick={() => setSelectedPageIds([])}><X size={15} /></button>
+          </div> : null}
           <ol>
-            {(deferred ?? article).pages.map((page, index) => <li key={page.id} data-page={page.id} className={`${overflow[page.id] ? "has-overflow" : ""} ${page.id === currentPage ? "is-current" : ""}`}
+            {(deferred ?? article).pages.map((page, index) => <li key={page.id} data-page={page.id} className={`${overflow[page.id] ? "has-overflow" : ""} ${(selectedPages.length ? selectedPageIds.includes(page.id) : page.id === currentPage) ? "is-current" : ""}`}
               draggable onDragStart={(event) => { event.dataTransfer.setData("text/x-heuresis-page", page.id); event.dataTransfer.effectAllowed = "move"; }}
               onDragOver={(event) => { if (event.dataTransfer.types.includes("text/x-heuresis-page")) { event.preventDefault(); event.currentTarget.classList.add("is-drop"); } }}
               onDragLeave={(event) => event.currentTarget.classList.remove("is-drop")}
               onDrop={(event) => { event.preventDefault(); event.currentTarget.classList.remove("is-drop"); const id = event.dataTransfer.getData("text/x-heuresis-page"); if (id && id !== page.id) apply((current) => ({ ...current, pages: movePage(current.pages, id, index) })); }}>
-              <button type="button" className="ct-rail-page" onClick={() => { setCurrentPage(page.id); scrollToPage(page.id); }} aria-label={`Page ${index + 1}`} aria-current={page.id === currentPage ? "page" : undefined}>
+              <button type="button" className="ct-rail-page" onClick={(event) => selectRailPage(page.id, event.ctrlKey || event.metaKey)} aria-pressed={selectedPageIds.includes(page.id)} aria-label={`Page ${index + 1}`} aria-current={page.id === currentPage ? "page" : undefined}>
                 <PageThumb article={deferred ?? article} page={page} pageIndex={index} width={104} kicker={labels.kicker} runningTitle={labels.runningTitle} />
               </button>
               <span className="ct-rail-number">{index + 1}{overflow[page.id] ? <i title="Content runs past the margin">!</i> : null}</span>
