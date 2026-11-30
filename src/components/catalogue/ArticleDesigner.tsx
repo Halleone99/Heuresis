@@ -5,7 +5,7 @@ import {
   Lightbulb, MessageSquare, Scale, Pencil, BookOpen, CheckCircle, Plus, Quote, Redo2, Rows3, Square, Trash2, Type, Undo2, X,
 } from "lucide-react";
 import {
-  BLOCK_LABELS, COLOUR_PRESETS, LIMITS, PAGE_HEIGHT_PX, PAGE_WIDTH_PX, TYPOGRAPHY_PRESETS, articleTitle, deletePage, duplicatePage, emptyPictureFrames, findBlock,
+  BLOCK_LABELS, COLOUR_PRESETS, LIMITS, PAGE_HEIGHT_PX, PAGE_WIDTH_PX, TYPOGRAPHY_PRESETS, articleTitle, deletePage, deletePagesPreservingContents, duplicatePage, emptyPictureFrames, findBlock,
   insertBlock, insertPage, isCoverPage, moveBlockToPage, pageHasContent, moveBlockWithinPage, movePage, newBlock, newPage, pageNavigationName, removeBlock, stableJson, uid, updateBlock,
   type Block, type BlockType, type CatalogueArticle, type ImageRef, type Spacing,
 } from "../../lib/catalogue/model";
@@ -127,7 +127,7 @@ function DesignerStudio({ articleId }: { articleId: string }) {
   const [notice, setNotice] = useState<string[] | null>(() => peekDesignerNotice(articleId));
   const [flowing, setFlowing] = useState(false);
   const [toolbar, setToolbar] = useState<{ top: number; left: number; docked: boolean } | null>(null);
-  const [addMenu, setAddMenu] = useState<{ pageId: string; index: number } | null>(null);
+  const [addMenu, setAddMenu] = useState<{ pageId: string; index: number; quick?: { x: number; y: number; source: HTMLElement } } | null>(null);
   const [volumeDialog, setVolumeDialog] = useState(false);
   const [layoutMenu, setLayoutMenu] = useState<{ index: number } | null>(null);
   const [pageContext, setPageContext] = useState<{ pageId: string; x: number; y: number } | null>(null);
@@ -500,12 +500,13 @@ function DesignerStudio({ articleId }: { articleId: string }) {
       setSelectedId(cover.id);
       return;
     }
+    flushEditing();
     const block: Block = type === "subheading" ? { ...newBlock("heading"), level: "subheading" } as Block : type.startsWith("callout-") ? { ...newBlock("text"), callout: type.slice(8) as CalloutVariant, align: "left" } as Block : newBlock(type as BlockType);
     apply((article) => ({ ...article, pages: insertBlock(article.pages, pageId, index, block) }));
     setSelectedId(block.id);
     if (type === "image" || type === "image-text") setImageTarget({ kind: "block", blockId: block.id });
     else window.requestAnimationFrame(() => {
-      const target = canvasRef.current?.querySelector<HTMLElement>(`[data-block-id="${block.id}"] ${type.startsWith("callout-") ? ".ap-text-body.ap-editable" : ".ap-editable"}`);
+      const target = canvasRef.current?.querySelector<HTMLElement>(`[data-block-id="${block.id}"] ${type.startsWith("callout-") || type === "text" ? ".ap-text-body.ap-editable" : type === "heading" || type === "subheading" ? ".ap-section-title.ap-editable" : ".ap-editable"}`);
       target?.focus();
     });
   };
@@ -540,7 +541,8 @@ function DesignerStudio({ articleId }: { articleId: string }) {
     if (action === "delete") {
       const page = current.pages[index];
       const asked = pageHasContent(page);
-      if (asked && !await confirm({ title: `Delete page ${index + 1}?`, body: "Its content is removed with it. You can undo this.", confirmLabel: "Delete page", danger: true })) return;
+      if (asked && !await confirm({ title: `Delete page ${index + 1}?`, body: "Its body content is removed, but your table of contents and outline are kept. You can undo this.", confirmLabel: "Delete page", danger: true })) return;
+      flushEditing();
       apply((article) => ({ ...article, pages: deletePage(article.pages, pageId) }));
       if (!asked) workspace.toast(`Page ${index + 1} deleted.`, { action: { label: "Undo", run: undo } });
       return;
@@ -570,11 +572,9 @@ function DesignerStudio({ articleId }: { articleId: string }) {
     const ids = new Set(selectedPageIds);
     const count = articleRef.current?.pages.filter((page) => ids.has(page.id)).length ?? 0;
     if (count < 2) return;
-    if (!await confirm({ title: `Delete ${count} selected pages?`, body: "Their content is removed with them. You can undo this.", confirmLabel: "Delete pages", danger: true })) return;
-    apply((current) => {
-      const remaining = current.pages.filter((page) => !ids.has(page.id));
-      return { ...current, pages: remaining.length ? remaining : [newPage()] };
-    });
+    if (!await confirm({ title: `Delete ${count} selected pages?`, body: "Their body content is removed, but your table of contents and outline are kept. You can undo this.", confirmLabel: "Delete pages", danger: true })) return;
+    flushEditing();
+    apply((current) => ({ ...current, pages: deletePagesPreservingContents(current.pages, ids) }));
     setSelectedPageIds([]);
   }
 
@@ -668,6 +668,41 @@ function DesignerStudio({ articleId }: { articleId: string }) {
           moveBatch(event.key === "ArrowUp" ? -1 : 1, event.shiftKey);
         }
         return;
+      }
+      const editable = target?.closest<HTMLElement>(".ct-canvas .ct-live-page .ap-editable");
+      const blockId = editable?.closest<HTMLElement>("[data-block-id]")?.dataset.blockId ?? (!typing ? selectedId : null);
+      const location = blockId && articleRef.current ? findBlock(articleRef.current.pages, blockId) : null;
+      if (location && !isCoverPage(location.page) && !event.repeat && !event.altKey) {
+        if (mod && event.key === "Enter" && !event.shiftKey) {
+          event.preventDefault();
+          addBlock("text", location.page.id, location.index + 1);
+          return;
+        }
+        // Plain slash at the start of a line; Ctrl+/ works anywhere. Ordinary
+        // slashes in dates, fractions, URLs and text are never consumed.
+        if (editable && event.key === "/") {
+          const selection = window.getSelection();
+          const range = selection?.rangeCount ? selection.getRangeAt(0) : null;
+          if (range && editable.contains(range.startContainer) && selection?.isCollapsed) {
+            const prefix = range.cloneRange();
+            prefix.selectNodeContents(editable);
+            prefix.setEnd(range.startContainer, range.startOffset);
+            const line = range.startContainer.parentElement?.closest("p,div,li");
+            const atLineStart = !prefix.toString().trim() || Boolean(line && line !== editable && line.parentElement && (() => {
+              const before = range.cloneRange(); before.selectNodeContents(line); before.setEnd(range.startContainer, range.startOffset);
+              return !before.toString().trim();
+            })());
+            if (mod || atLineStart) {
+              event.preventDefault();
+              const rect = range.getBoundingClientRect();
+              const fallback = editable.getBoundingClientRect();
+              const x = rect.width || rect.height ? rect.left : fallback.left;
+              const y = rect.width || rect.height ? rect.bottom : fallback.bottom;
+              setAddMenu({ pageId: location.page.id, index: location.index + 1, quick: { x, y, source: editable } });
+              return;
+            }
+          }
+        }
       }
       if (typing || !selectedId) return;
       if (event.key === "Delete" || event.key === "Backspace") { event.preventDefault(); void removeSelected(); return; }
@@ -905,7 +940,11 @@ function DesignerStudio({ articleId }: { articleId: string }) {
           <Field label="Page name" hint="Leave blank to use the first heading or contents title. This name is for navigation only."><input autoFocus value={pageRename.name} maxLength={LIMITS.name} onChange={(event) => setPageRename({ ...pageRename, name: event.target.value })} /></Field>
         </form>
       </Dialog> : null}
-      {addMenu ? <AddBlockMenu onPick={(type) => addBlock(type, addMenu.pageId, addMenu.index)} onClose={() => setAddMenu(null)} /> : null}
+      {addMenu ? <AddBlockMenu quick={addMenu.quick} onPick={(type) => addBlock(type, addMenu.pageId, addMenu.index)} onClose={() => {
+        const source = addMenu.quick?.source;
+        setAddMenu(null);
+        if (source?.isConnected) window.requestAnimationFrame(() => source.focus());
+      }} /> : null}
       {layoutMenu ? <PageLayoutMenu onPick={(id) => addPageWithLayout(id, layoutMenu.index)} onClose={() => setLayoutMenu(null)} /> : null}
       {imageTarget ? <ImageDialog
         initial={imageTarget.kind === "cover" ? article.cover : blockForImage && "image" in blockForImage ? blockForImage.image : null}
@@ -975,7 +1014,30 @@ function PageMenu({ index, count, onAction }: { index: number; count: number; on
   return <Menu label={`Page ${index + 1} actions`} items={pageMenuItems(index, count, onAction)} />;
 }
 
-function AddBlockMenu({ onPick, onClose }: { onPick: (type: AddableBlock) => void; onClose: () => void }) {
+function AddBlockMenu({ onPick, onClose, quick }: { onPick: (type: AddableBlock) => void; onClose: () => void; quick?: { x: number; y: number } }) {
+  const [query, setQuery] = useState("");
+  const [active, setActive] = useState(0);
+  const quickList = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (quick) quickList.current?.querySelector(".is-active")?.scrollIntoView({ block: "nearest" }); }, [active, query, quick]);
+  const items = [
+    ...ADDABLE.map((type) => ({ type, label: type === "subheading" ? "Subheading" : BLOCK_LABELS[type as BlockType], icon: type === "subheading" ? <Heading size={14} /> : BLOCK_ICONS[type as BlockType] })),
+    ...CALLOUT_VARIANTS.map((variant) => ({ type: `callout-${variant}` as AddableBlock, label: CALLOUTS[variant], icon: CALLOUT_ICONS[variant] })),
+  ].filter((item) => item.label.toLowerCase().includes(query.trim().toLowerCase()));
+  if (quick) return <div className="ws-dialog-backdrop ct-quick-block-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+    <div className="ct-quick-block" role="dialog" aria-modal="true" aria-label="Quick add block" style={{ left: Math.max(8, Math.min(quick.x, window.innerWidth - 250)), top: Math.max(8, Math.min(quick.y + 6, window.innerHeight - 320)) }}
+      onKeyDown={(event) => {
+        if (event.nativeEvent.isComposing) return;
+        if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); onClose(); }
+        else if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); setActive((value) => items.length ? (value + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length : 0); }
+        else if (event.key === "Enter" && items[active]) { event.preventDefault(); onPick(items[active].type); }
+      }}>
+      <input autoFocus aria-label="Find a block" placeholder="Find a block…" value={query} onChange={(event) => { setQuery(event.target.value); setActive(0); }} />
+      <div ref={quickList} className="ct-quick-block-items">
+        {items.map((item, index) => <button key={item.type} type="button" className={index === active ? "is-active" : ""} onMouseEnter={() => setActive(index)} onClick={() => onPick(item.type)}>{item.icon}<span>{item.label}</span></button>)}
+        {!items.length ? <span className="ct-quiet">No matching blocks</span> : null}
+      </div>
+    </div>
+  </div>;
   return <div className="ws-dialog-backdrop ct-add-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
     <div className="ct-add-menu" role="dialog" aria-modal="true" aria-label="Add block" onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); onClose(); } }}>
       <h2>Add block</h2>
@@ -1069,7 +1131,7 @@ function BlockToolbar({ block, pageIndex, pageCount, index, blocksOnPage, positi
       </>;
       break;
     case "contents":
-      specific = <Segmented label="Contents style" value={block.style} onChange={(style) => onPatch({ style })} options={[{ value: "classical", label: "Classical" }, { value: "editorial", label: "Editorial" }, { value: "minimal", label: "Minimal" }]} />;
+      specific = <><Segmented label="Contents style" value={block.style} onChange={(style) => onPatch({ style })} options={[{ value: "classical", label: "Classical" }, { value: "editorial", label: "Editorial" }, { value: "minimal", label: "Minimal" }]} />{block.outline?.length ? <button type="button" className="ct-tool-text" title="Remove retained entries which have no matching heading" onClick={() => onPatch({ outline: undefined })}>Live headings only</button> : null}</>;
       break;
     case "quote":
       specific = <Segmented label="Quotation style" value={block.style} onChange={(style) => onPatch({ style })} options={[{ value: "centred", label: "Centred" }, { value: "pull", label: "Pull quote" }]} />;

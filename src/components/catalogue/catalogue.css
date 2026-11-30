@@ -484,3 +484,12 @@
 .ct-page-context.ct-menu-list { position: fixed; bottom: auto; right: auto; max-height: calc(100dvh - 8px); overflow: auto; }
 .ct-callout-menu-title { margin: 16px 0 7px; color: var(--ws-muted); font: 600 11px var(--ws-sans); letter-spacing: .08em; text-transform: uppercase; }
 .ct-add-menu { max-height: calc(100dvh - 24px); overflow: auto; }
+
+/* Keyboard-only block insertion; intentionally no permanent editor chrome. */
+.ct-quick-block-backdrop { background: transparent; }
+.ct-quick-block { position: fixed; width: min(242px, calc(100vw - 16px)); max-height: min(310px, calc(100dvh - 16px)); display: flex; flex-direction: column; padding: 6px; border: 1px solid var(--ws-line); border-radius: 12px; background: var(--ws-surface); box-shadow: var(--ws-shadow-2); overflow: hidden; }
+.ct-quick-block > input { flex: none; width: 100%; padding: 9px 10px; border: 0; border-bottom: 1px solid var(--ws-line); background: transparent; color: var(--ws-ink); outline: none; font: 500 13px var(--ws-sans); }
+.ct-quick-block-items { overflow: auto; padding: 4px 0; }
+.ct-quick-block-items button { display: flex; align-items: center; gap: 9px; width: 100%; padding: 8px 10px; border: 0; border-radius: 6px; background: transparent; color: var(--ws-text); font: 500 13px var(--ws-sans); text-align: left; cursor: pointer; }
+.ct-quick-block-items button.is-active, .ct-quick-block-items button:focus-visible { background: var(--ws-accent-soft); color: var(--ws-ink); }
+.ct-quick-block-items button svg { flex: none; color: var(--ws-accent); }

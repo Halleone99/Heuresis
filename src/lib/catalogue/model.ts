@@ -151,7 +151,8 @@ export type DividerBlock = BlockBase & { type: "divider"; style: "rule" | "ornam
 export type CaptionBlock = BlockBase & { type: "caption"; text: string; source: string };
 
 export type ContentsStyle = "classical" | "editorial" | "minimal";
-export type ContentsBlock = BlockBase & { type: "contents"; title: string; style: ContentsStyle };
+export type OutlineEntry = { key: string; title: string; level: number };
+export type ContentsBlock = BlockBase & { type: "contents"; title: string; style: ContentsStyle; outline?: OutlineEntry[] };
 
 export type Block = ContentsBlock | CoverBlock | HeadingBlock | TextBlock | ImageBlock | ImageTextBlock | QuoteBlock | DividerBlock | CaptionBlock;
 export type BlockType = Block["type"];
@@ -308,7 +309,15 @@ export function normaliseBlock(raw: unknown): Block | null {
   const spaceBefore = row.spaceBefore === undefined ? undefined : oneOf(row.spaceBefore, SPACINGS, "medium");
   const base = spaceBefore ? { id, spaceBefore } : { id };
   switch (row.type) {
-    case "contents": return { ...base, type: "contents", title: str(row.title, "Contents").slice(0, LIMITS.title), style: oneOf(row.style, ["classical", "editorial", "minimal"] as const, "classical") };
+    case "contents": {
+      const outline = Array.isArray(row.outline) ? row.outline.slice(0, 1000).flatMap((entry): OutlineEntry[] => {
+        if (!entry || typeof entry !== "object" || Array.isArray(entry)) return [];
+        const item = entry as Record<string, unknown>;
+        const title = str(item.title).trim().slice(0, LIMITS.title);
+        return title ? [{ key: str(item.key) || uid(), title, level: item.level === 1 ? 1 : 0 }] : [];
+      }) : [];
+      return { ...base, type: "contents", title: str(row.title, "Contents").slice(0, LIMITS.title), style: oneOf(row.style, ["classical", "editorial", "minimal"] as const, "classical"), ...(outline.length ? { outline } : {}) };
+    }
     case "cover": return { ...base, type: "cover", kicker: str(row.kicker).slice(0, LIMITS.subtitle), image: normaliseImage(row.image), style: oneOf(row.style, ["framed", "full-bleed", "plain"] as const, "framed") };
     case "heading": return { ...base, type: "heading", level: oneOf(row.level, ["opening", "section", "subheading"] as const, "section"), kicker: str(row.kicker).slice(0, LIMITS.subtitle), text: str(row.text).slice(0, LIMITS.title), intro: str(row.intro).slice(0, LIMITS.quote), align: oneOf(row.align, ["left", "center"] as const, "left") };
     case "text": {
@@ -414,7 +423,24 @@ export function duplicatePage(pages: ArticlePage[], pageId: string): ArticlePage
   return insertPage(pages, index + 1, clonePageWithNewIds(pages[index]));
 }
 export function deletePage(pages: ArticlePage[], pageId: string): ArticlePage[] {
-  const next = pages.filter((page) => page.id !== pageId);
+  return deletePagesPreservingContents(pages, new Set([pageId]));
+}
+/** Page deletion removes the body, but keeps the contents plan. To remove the
+ * contents itself, delete its block explicitly. Unplaced headings have no folio. */
+export function deletePagesPreservingContents(pages: ArticlePage[], ids: ReadonlySet<string>): ArticlePage[] {
+  const contents = pages.flatMap((page) => page.blocks.filter((block): block is ContentsBlock => block.type === "contents"));
+  const retained = new Map(contents.map((block) => [block.id, {
+    ...block, outline: contentsEntries(pages, block).map(({ key, title, level }) => ({ key, title, level })),
+  }]));
+  const next = pages.filter((page) => !ids.has(page.id)).map((page) => ({
+    ...page, blocks: page.blocks.map((block) => retained.get(block.id) ?? block),
+  }));
+  const present = new Set(next.flatMap((page) => page.blocks.map((block) => block.id)));
+  const missing = [...retained.values()].filter((block) => !present.has(block.id));
+  if (missing.length) {
+    const index = next[0] && isCoverPage(next[0]) ? 1 : 0;
+    next.splice(index, 0, newPage(missing));
+  }
   return next.length ? next : [newPage()];
 }
 export function movePage(pages: ArticlePage[], pageId: string, toIndex: number): ArticlePage[] {
@@ -534,6 +560,24 @@ export function articleContents(pages: ArticlePage[], folioOffset = 0) {
     }
   });
   return entries;
+}
+/** Reconcile a preserved plan against current headings. Never reuse stale folios.
+ * A re-created heading with the same title/level reattaches to the plan. */
+export function contentsEntries(pages: ArticlePage[], block: ContentsBlock, folioOffset = 0) {
+  const live = articleContents(pages, folioOffset);
+  if (!block.outline?.length) return live;
+  const used = new Set<number>();
+  const entries: (OutlineEntry & { page: number | null; number: number })[] = [];
+  for (const saved of block.outline) {
+    let index = live.findIndex((entry, i) => !used.has(i) && entry.key === saved.key);
+    if (index < 0) index = live.findIndex((entry, i) => !used.has(i) && entry.level === saved.level && entry.title === saved.title);
+    if (index >= 0) { used.add(index); entries.push(live[index]); }
+    else entries.push({ ...saved, page: null, number: 0 });
+  }
+  if (entries.every((entry) => entry.page !== null)) return live;
+  live.forEach((entry, i) => { if (!used.has(i)) entries.push(entry); });
+  let number = 0;
+  return entries.map((entry) => ({ ...entry, number: entry.level ? 0 : ++number }));
 }
 export function blockText(block: Block): string {
   switch (block.type) {
