@@ -121,6 +121,37 @@ try {
   assert.equal(article.pages[0].blocks.length, 2);
 
   const block = stage.locator(`[data-block-id="${textId}"]`);
+  // Arrows move whole blocks only after leaving the text field; the selected
+  // block stays selected and boundary presses do not pollute undo history.
+  const blockOrder = () => stage.locator(".ct-live-page [data-block-id]").evaluateAll((els) => els.map((el) => el.dataset.blockId));
+  await field.click();
+  await page.keyboard.press("ArrowDown");
+  assert.deepEqual(await blockOrder(), [textId, legacyId], "typing arrows must not reorder blocks");
+  await page.keyboard.press("Escape");
+  assert.equal(await block.getAttribute("data-selected"), "true");
+  await page.keyboard.press("ArrowDown");
+  await saved();
+  assert.deepEqual(article.pages[0].blocks.map((b) => b.id), [legacyId, textId]);
+  assert.equal(await block.getAttribute("data-selected"), "true");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Control+z");
+  await saved();
+  assert.deepEqual(await blockOrder(), [textId, legacyId], "undo skips boundary no-op");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowUp");
+  await saved();
+  assert.deepEqual(await blockOrder(), [textId, legacyId]);
+  await page.keyboard.press("Enter");
+  assert.equal(await field.evaluate((el) => document.activeElement === el), true, "Enter resumes editing");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Select blocks", exact: true }).click();
+  await page.keyboard.press("ArrowDown");
+  await saved();
+  assert.deepEqual(await blockOrder(), [legacyId, textId]);
+  await page.keyboard.press("ArrowUp");
+  await saved();
+  assert.deepEqual(await blockOrder(), [textId, legacyId]);
+  await page.getByRole("button", { name: "Done", exact: true }).click();
   await field.click();
   const style = page.getByRole("combobox", { name: "Block style" });
   assert.deepEqual(await style.locator("option").allTextContents(), ["Text", "Example", "Rule", "Comment", "Correction", "Tip"]);

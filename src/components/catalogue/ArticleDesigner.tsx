@@ -662,10 +662,21 @@ function DesignerStudio({ articleId }: { articleId: string }) {
         if (selectedId) { setSelectedId(null); event.preventDefault(); }
         return;
       }
+      // Plain arrows belong to block selection only, not text editing, the page
+      // rail, or menus. Keep the existing Alt shortcuts as an alternative.
+      const arrow = event.key === "ArrowUp" || event.key === "ArrowDown";
+      const menuOpen = Boolean(addMenu || layoutMenu || pageContext || target?.closest('[role="menu"], [role="dialog"]'));
+      const blockKeys = !typing && !menuOpen && Boolean(
+        target === document.body || target === document.documentElement ||
+        (target?.closest(".ct-live-page [data-block-id]") && !target.closest("button, a, [role=button]")) ||
+        (batchMode && target?.closest('[aria-label="Move selected blocks"], [aria-label="Select blocks"]'))
+      );
+      const plain = !mod && !event.altKey && !event.shiftKey;
+      const altArrow = !typing && !menuOpen && !mod && event.altKey && arrow;
       if (batchMode) {
-        if (!typing && event.altKey && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
+        if (batchIds?.length && ((blockKeys && plain && arrow) || altArrow)) {
           event.preventDefault();
-          moveBatch(event.key === "ArrowUp" ? -1 : 1, event.shiftKey);
+          moveBatch(event.key === "ArrowUp" ? -1 : 1, event.altKey && event.shiftKey);
         }
         return;
       }
@@ -706,9 +717,20 @@ function DesignerStudio({ articleId }: { articleId: string }) {
       }
       if (typing || !selectedId) return;
       if (event.key === "Delete" || event.key === "Backspace") { event.preventDefault(); void removeSelected(); return; }
-      if (event.altKey && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
+      if (blockKeys && plain && event.key === "Enter") {
+        const field = Array.from(canvasRef.current?.querySelectorAll<HTMLElement>(".ct-live-page [data-block-id]") ?? [])
+          .find((element) => element.dataset.blockId === selectedId)?.querySelector<HTMLElement>(".ap-editable");
+        if (field) { event.preventDefault(); field.focus(); }
+        return;
+      }
+      if ((blockKeys && plain && arrow) || (altArrow && !event.shiftKey)) {
+        const delta = event.key === "ArrowUp" ? -1 : 1;
         event.preventDefault();
-        apply((current) => ({ ...current, pages: moveBlockWithinPage(current.pages, selectedId, event.key === "ArrowUp" ? -1 : 1) }));
+        apply((current) => {
+          const hit = findBlock(current.pages, selectedId);
+          if (!hit || isCoverPage(hit.page) || hit.index + delta < 0 || hit.index + delta >= hit.page.blocks.length) return current;
+          return { ...current, pages: moveBlockWithinPage(current.pages, selectedId, delta) };
+        });
       }
     };
     window.addEventListener("keydown", onKey, true);
@@ -761,7 +783,7 @@ function DesignerStudio({ articleId }: { articleId: string }) {
       <button type="button" className="ws-icon-button" aria-label="Undo" title="Undo (Ctrl+Z)" disabled={!history.current.length} onClick={undo}><Undo2 size={16} /></button>
       <button type="button" className="ws-icon-button" aria-label="Redo" title="Redo (Ctrl+Shift+Z)" disabled={!future.current.length} onClick={redo}><Redo2 size={16} /></button>
     </span>
-    <button type="button" className={`ws-button is-small ct-bar-button ${batchMode ? "is-primary" : ""}`} aria-pressed={batchMode} title="Select multiple blocks to move together" onClick={toggleBatchMode}><List size={14} /><span>Select blocks</span></button>
+    <button type="button" className={`ws-button is-small ct-bar-button ${batchMode ? "is-primary" : ""}`} aria-pressed={batchMode} aria-label="Select blocks" title="Select multiple blocks to move together" onClick={toggleBatchMode}><List size={14} /><span>Select blocks</span></button>
     <span className="ct-bar-spacer" />
     <label className="ct-preset-select" title="Typography">
       <span className="ct-sr">Typography</span>
@@ -819,8 +841,8 @@ function DesignerStudio({ articleId }: { articleId: string }) {
         <div className="ct-notice" role="toolbar" aria-label="Move selected blocks" style={{ flexWrap: "wrap", gap: 6 }}>
           <span role="status" style={{ flex: "1 1 140px" }}>{batchCount ? `${batchCount} selected · Page ${batchSourceIndex + 1}` : "Click blocks on a page to select them"}</span>
           <button type="button" className="ws-button is-small" disabled={!batchAllPage || isCoverPage(batchAllPage) || !batchAllPage.blocks.length} onClick={() => { if (batchAllPage) setBatchIds(batchAllPage.blocks.map((block) => block.id)); }}>Select all on page</button>
-          <button type="button" className="ws-button is-small" disabled={!batchCount} aria-label="Move selected blocks up" title="Move up (Alt+↑)" onClick={() => moveBatch(-1, false)}><ArrowUp size={14} /></button>
-          <button type="button" className="ws-button is-small" disabled={!batchCount} aria-label="Move selected blocks down" title="Move down (Alt+↓)" onClick={() => moveBatch(1, false)}><ArrowDown size={14} /></button>
+          <button type="button" className="ws-button is-small" disabled={!batchCount} aria-label="Move selected blocks up" title="Move up (↑ when selected)" onClick={() => moveBatch(-1, false)}><ArrowUp size={14} /></button>
+          <button type="button" className="ws-button is-small" disabled={!batchCount} aria-label="Move selected blocks down" title="Move down (↓ when selected)" onClick={() => moveBatch(1, false)}><ArrowDown size={14} /></button>
           <button type="button" className="ws-button is-small" disabled={!batchCount || !previousPage || isCoverPage(previousPage)} title="Alt+Shift+↑" onClick={() => moveBatch(-1, true)}><ChevronsUp size={14} /> Previous page</button>
           <button type="button" className="ws-button is-small" disabled={!batchCount || (nextPage ? isCoverPage(nextPage) : article.pages.length >= LIMITS.pages)} title="Alt+Shift+↓" onClick={() => moveBatch(1, true)}><ChevronsDown size={14} /> {nextPage ? "Next page" : "New page"}</button>
           <button type="button" className="ws-button is-small" disabled={!batchCount} onClick={() => setBatchIds([])}>Clear</button>
@@ -1162,8 +1184,8 @@ function BlockToolbar({ block, pageIndex, pageCount, index, blocksOnPage, positi
     </label> : <span className="ct-tool-label">{BLOCK_LABELS[block.type]}</span>}
     {specific}
     <span className="ct-tool-group">
-      <button type="button" aria-label="Move up" title="Move up (Alt+↑)" disabled={index === 0} onClick={() => onMove(-1)}><ArrowUp size={15} /></button>
-      <button type="button" aria-label="Move down" title="Move down (Alt+↓)" disabled={index >= blocksOnPage - 1} onClick={() => onMove(1)}><ArrowDown size={15} /></button>
+      <button type="button" aria-label="Move up" title="Move up (↑ when selected)" disabled={index === 0} onClick={() => onMove(-1)}><ArrowUp size={15} /></button>
+      <button type="button" aria-label="Move down" title="Move down (↓ when selected)" disabled={index >= blocksOnPage - 1} onClick={() => onMove(1)}><ArrowDown size={15} /></button>
       <button type="button" aria-label="Move block to previous page" title="Move to previous page" disabled={pageIndex === 0} onClick={() => onMovePage(-1)}><ChevronsUp size={15} /></button>
       <button type="button" aria-label="Move block to next page" title={pageIndex >= pageCount - 1 ? "Move to a new page" : "Move to next page"} onClick={() => onMovePage(1)}><ChevronsDown size={15} /></button>
     </span>
