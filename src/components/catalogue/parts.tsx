@@ -34,10 +34,28 @@ export function Menu({ label, items, trigger, align = "right", className = "" }:
   const [open, setOpen] = useState(false);
   const close = useCallback(() => setOpen(false), []);
   const ref = usePopover(open, close);
-  return <div className={`ct-menu ${className}`} ref={ref}>
+  const menuRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const trigger = ref.current;
+    const menu = menuRef.current;
+    const rail = trigger?.closest(".ct-rail");
+    if (!open || !trigger || !menu || !rail) return;
+    const place = () => {
+      const row = trigger.closest("li")?.getBoundingClientRect() ?? trigger.getBoundingClientRect();
+      Object.assign(menu.style, { position: "fixed", right: "auto", bottom: "auto", left: "0px", top: "0px", maxHeight: "calc(100dvh - 16px)", overflowY: "auto", maxWidth: "calc(100vw - 16px)" });
+      const { width, height } = menu.getBoundingClientRect();
+      menu.style.left = `${Math.max(8, Math.min(row.right + 8, window.innerWidth - width - 8))}px`;
+      menu.style.top = `${Math.max(8, Math.min(trigger.getBoundingClientRect().top, window.innerHeight - height - 8))}px`;
+    };
+    place();
+    window.addEventListener("resize", place);
+    rail.addEventListener("scroll", place);
+    return () => { window.removeEventListener("resize", place); rail.removeEventListener("scroll", place); };
+  }, [open, ref]);
+  return <div className={`ct-menu ${className}`} ref={ref} style={open ? { opacity: 1 } : undefined}>
     <button type="button" className={trigger ? "ct-menu-trigger has-label" : "ws-icon-button ct-menu-trigger"} aria-label={label} aria-haspopup="menu" aria-expanded={open}
       onClick={(event) => { event.stopPropagation(); setOpen((value) => !value); }}>{trigger ?? <MoreHorizontal size={16} />}</button>
-    {open ? <div className={`ct-menu-list is-${align}`} role="menu">
+    {open ? <div ref={menuRef} className={`ct-menu-list is-${align}`} role="menu">
       {items.map((item, index) => item === "divider" ? <hr key={`d${index}`} /> :
         <button type="button" role="menuitem" key={item.label} disabled={item.disabled} className={item.danger ? "is-danger" : ""}
           onClick={(event) => { event.stopPropagation(); setOpen(false); item.run(); }}>{item.icon}{item.label}</button>)}
