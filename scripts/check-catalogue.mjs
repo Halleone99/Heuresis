@@ -220,3 +220,22 @@ console.log("Catalogue checks passed.");
   assert.equal(model.pageNavigationName(model.newPage([{ ...model.newBlock("contents"), title: "Table des matières" }])), "Table des matières");
   assert.equal(model.clonePageWithNewIds(restored).name, "My page");
 }
+
+// Page removal keeps the contents plan, without phantom page numbers.
+{
+  const toc = model.newBlock("contents");
+  const a = { ...model.newBlock("heading"), text: "First chapter" };
+  const b = { ...model.newBlock("heading"), text: "Second chapter" };
+  const pages = [model.newPage([toc]), model.newPage([a]), model.newPage([b])];
+  const remaining = model.deletePage(pages, pages[1].id);
+  const restored = model.normalisePages(remaining);
+  const contents = restored[0].blocks[0];
+  assert.deepEqual(model.contentsEntries(restored, contents).map(e => [e.title,e.page]), [["First chapter",null],["Second chapter",2]]);
+  const newChapter = { ...model.newBlock("heading"), text: "First chapter" };
+  const reattached = model.insertPage(restored, 1, model.newPage([newChapter]));
+  assert.deepEqual(model.contentsEntries(reattached, contents).map(e => [e.title,e.page]), [["First chapter",2],["Second chapter",3]]);
+  const emptied = model.deletePagesPreservingContents(pages, new Set(pages.map(p => p.id)));
+  assert.equal(emptied.length,1);
+  assert.equal(emptied[0].blocks[0].type,"contents");
+  assert.deepEqual(model.contentsEntries(emptied, emptied[0].blocks[0]).map(e => e.page),[null,null]);
+}

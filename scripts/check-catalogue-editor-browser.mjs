@@ -263,6 +263,26 @@ try {
     assert.equal(await pageRail.locator(".ct-rail-page[aria-pressed=true]").count(), 1);
     assert.equal(await pages.nth(1).getAttribute("aria-pressed"), "true");
   }
+  // Quick insertion preserves existing text and opens the new block for typing.
+  {
+    const lastPage = stage.locator(".ap-page").last();
+    const text = lastPage.locator(".ap-text-body.ap-editable").last();
+    await text.fill("Keep this paragraph.");
+    await text.press("Control+Enter");
+    const fresh = lastPage.locator(".ap-text-body.ap-editable").last();
+    await fresh.waitFor();
+    await fresh.fill("Second paragraph.");
+    await fresh.press("Control+/");
+    const quick = page.getByRole("dialog", { name: "Quick add block" });
+    await quick.getByRole("textbox", { name: "Find a block" }).fill("example");
+    await quick.getByRole("textbox", { name: "Find a block" }).press("Enter");
+    const example = lastPage.locator('.ap-text[data-callout="example"] .ap-text-body').last();
+    await example.fill("A new example.");
+    await page.keyboard.press("Control+s");
+    await saved();
+    assert.ok(article.pages.flatMap(p => p.blocks).some(b => b.content === "Keep this paragraph."));
+    assert.ok(article.pages.flatMap(p => p.blocks).some(b => b.callout === "example" && b.content === "A new example."));
+  }
   console.log("Catalogue editor checks passed in Chromium.");
 } finally {
   await browser?.close();

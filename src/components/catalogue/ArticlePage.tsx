@@ -4,7 +4,7 @@ import { CALLOUTS, editorToMarkdown, markdownToEditorHtml } from "../../lib/note
 import { frameGeometry } from "../../lib/catalogue/crop";
 import { useCatalogueImage } from "../../lib/catalogue/media";
 import {
-  articleContents, roman, articleTitle, emptyFrameAspect, isCoverPage, type ArticlePage as Page, type Block, type CatalogueArticle, type CoverBlock, type HeadingBlock, type ImageRef,
+  contentsEntries, roman, articleTitle, emptyFrameAspect, isCoverPage, type ArticlePage as Page, type Block, type CatalogueArticle, type CoverBlock, type HeadingBlock, type ImageRef,
 } from "../../lib/catalogue/model";
 import { coverFrameAspect, pageStyle } from "../../lib/catalogue/presets";
 import { attributionLine } from "../../lib/catalogue/wikimedia";
@@ -269,7 +269,7 @@ function BlockBody({ block, article, kicker, titleOnCover, folioOffset }: { bloc
   const patch = (value: Partial<Block>) => designer?.patchBlock(block.id, value, "typing");
   switch (block.type) {
     case "contents": {
-      const entries = articleContents(article.pages, folioOffset);
+      const entries = contentsEntries(article.pages, block, folioOffset);
       return <div className={`ap-toc ap-toc-${block.style}`}>
         <PlainField as="h2" className="ap-toc-title" value={block.title} label="Contents title" placeholder="Contents" onChange={(title) => patch({ title })} />
         {entries.length ? <ol className="ap-toc-list">
@@ -277,7 +277,7 @@ function BlockBody({ block, article, kicker, titleOnCover, folioOffset }: { bloc
             {block.style !== "minimal" ? <span className="ap-toc-number">{entry.level ? "" : block.style === "classical" ? roman(entry.number) : String(entry.number).padStart(2, "0")}</span> : null}
             <span className="ap-toc-name">{entry.title}</span>
             {block.style === "classical" ? <span className="ap-toc-leader" aria-hidden="true" /> : null}
-            <span className="ap-toc-page">{entry.page}</span>
+            <span className="ap-toc-page" title={entry.page === null ? "Section not yet placed" : undefined}>{entry.page ?? "—"}</span>
           </li>)}
         </ol> : <p className="ap-toc-empty">{designer ? "Add section headings to populate your contents." : "No sections yet."}</p>}
       </div>;
