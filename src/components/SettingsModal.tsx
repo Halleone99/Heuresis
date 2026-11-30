@@ -9,7 +9,7 @@ import { BACKGROUND_PRESETS, createBackgroundPresetImage, presetSwatch, type Bac
 import type { Collection, PackWithType } from "../lib/heuresis";
 import { DESIGNS, PALETTES, useAppearance } from "../lib/theme";
 import { useOverviewStyle } from "../lib/overviewStyle";
-import { readNewCardQuota, saveNewCardQuota } from "../lib/newCardQuota";
+import { DAILY_STAGES, dailyStudyTargets, readDailyStudy, saveDailyStudy, updateStudyShare } from "../lib/dailyStudy";
 import {
   availableSpeechVoices, readAutoPronunciation, readPreferredVoice, russianNeuralSpeechAvailable, speakReviewText,
   stopReviewAudio, writeAutoPronunciation, writePreferredVoice,
@@ -400,7 +400,8 @@ function VoiceSettings() {
 }
 
 function StudySettings() {
-  const [dailyTarget, setDailyTarget] = useState<number | "">(readNewCardQuota);
+  const [limits, setLimits] = useState(readDailyStudy);
+  const targets = dailyStudyTargets(limits);
   const { options: browserOptions, choose: chooseBrowserOption } = useTopicBrowserOptions();
   const studyMode = useStudyMode();
 
@@ -410,16 +411,22 @@ function StudySettings() {
       <SegmentedChoice label="Study mode" className="appearance-mode" value={studyMode} onChange={writeStudyMode}
         options={[{ value: "classic", label: "Classic" }, { value: "2.1", label: "2.1" }]} />
     </div>
-    <label className="settings-row">
-      <span className="settings-row-label"><strong>Daily new cards</strong><span>New cards to introduce each day, from 1 to 50.</span></span>
-      <input className="settings-number" type="number" min={1} max={50} step={1} value={dailyTarget}
-        aria-label="Daily new cards target"
-        onChange={(event) => {
-          const value = event.currentTarget.valueAsNumber;
-          setDailyTarget(Number.isFinite(value) ? saveNewCardQuota(value) : "");
-        }}
-        onBlur={() => setDailyTarget(readNewCardQuota())} />
-    </label>
+    <div className="settings-group">
+      <h3>Daily study limits</h3>
+      <label className="settings-row">
+        <span className="settings-row-label"><strong>Daily card limit</strong><span>Shared across subjects. Counts reset each local day.</span></span>
+        <input className="settings-number" type="number" min={1} max={1000} step={1} value={limits.total}
+          aria-label="Daily card limit" onChange={event => {
+            if (Number.isFinite(event.currentTarget.valueAsNumber)) setLimits(saveDailyStudy({ ...limits, total: event.currentTarget.valueAsNumber }));
+          }} />
+      </label>
+      {DAILY_STAGES.map(stage => <label className="settings-row" key={stage}>
+        <span className="settings-row-label"><strong>{stage === "new" ? "New" : stage === "learn" ? "Learn" : "Review"} · {limits.shares[stage]}%</strong><span>{targets[stage]} cards per day</span></span>
+        <input type="range" min={0} max={100} step={1} value={limits.shares[stage]} aria-label={stage + " daily percentage"}
+          onChange={event => setLimits(saveDailyStudy(updateStudyShare(limits, stage, event.currentTarget.valueAsNumber)))} />
+      </label>)}
+      <p className="settings-row-label">Shares always total 100%. Changing one proportion adjusts the other two. Study extra is optional after the daily queue.</p>
+    </div>
     <div className="settings-group">
       <h3>Topic browser</h3>
       <label className="settings-row">

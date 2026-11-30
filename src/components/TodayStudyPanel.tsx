@@ -6,6 +6,7 @@ import { loadStudyActivity, type StudyActivity } from "../lib/studyActivity";
 import { LEARN_SETUP_MESSAGE } from "../lib/learnRounds";
 import { readNewCardOrder, saveNewCardOrder, type NewCardOrder } from "../lib/sort";
 import { SegmentedChoice } from "./SegmentedChoice";
+import { dailyStudyRemaining, dailyStudyTargets, type DailyStudyLimits } from "../lib/dailyStudy";
 
 type StudyMode = "new" | "learn" | "review";
 type StatsView = "activity" | "today" | "quality";
@@ -23,13 +24,13 @@ type Props = {
   selection: string;
   onSelectionChange: (value: string) => void;
   launchRequest?: { topicId: string; nonce: number } | null;
-  quota: number;
+  dailyLimits: DailyStudyLimits;
   opening: boolean;
   error: string;
   onReview: (collectionIds: string[], topicId?: string) => void;
   onStartNew: (packs: PackWithType[], count: number, order: NewCardOrder) => void;
   onResumeNew?: (packs: PackWithType[]) => void;
-  onStartLearning: (packs: PackWithType[], scopeLabel: string) => void;
+  onStartLearning: (packs: PackWithType[], scopeLabel: string, cardIds: string[]) => void;
   onStartReview: (count: number, scopedPacks: PackWithType[]) => void;
 };
 const MODE_KEY = "heuresis.study.mode.v1";
@@ -69,13 +70,14 @@ function rangeLabel(from: Date, to: Date) {
 function weekName(date: Date) { return dayFormat.format(date).slice(0, 2); }
 
 export default function TodayStudyPanel({
-  collections, packs, overview, selection, onSelectionChange, launchRequest, quota, opening, error, onReview, onStartNew, onResumeNew, onStartLearning, onStartReview,
+  collections, packs, overview, selection, onSelectionChange, launchRequest, dailyLimits, opening, error, onReview, onStartNew, onResumeNew, onStartLearning, onStartReview,
 }: Props) {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [menuCollectionId, setMenuCollectionId] = useState<string | null>(null);
   const [mode, setModeState] = useState<StudyMode>(storedMode);
   const [view, setViewState] = useState<StatsView>(storedView);
   const [allStages, setAllStages] = useState(false);
+  const [extra, setExtra] = useState(false);
   const [offset, setOffset] = useState(0);
   const [sessionOpen, setSessionOpen] = useState(false);
   const [sessionSizeDraft, setSessionSizeDraft] = useState("10");
@@ -116,11 +118,17 @@ export default function TodayStudyPanel({
     .sort((a, b) => Date.parse(b.last_opened_at ?? "1970-01-01") - Date.parse(a.last_opened_at ?? "1970-01-01"));
   const learningPacks = scopePacks.filter((p) => overview?.learnAvailable &&
     ((overview.topics[p.id]?.learnDue ?? 0) + (overview.topics[p.id]?.learnReady ?? 0)) > 0);
-  const stageCounts: Record<StudyMode, number> = { new: newReady, learn: learnActionable, review: ready };
-  // Widths represent today’s actual workload, not the full historical stage inventory.
+  const targets = dailyStudyTargets(dailyLimits);
+  const quota = targets.new;
+  const backlog = { new: newReady, learn: learnActionable, review: ready };
+  const done = { new: overview?.newToday ?? 0, learn: overview?.learnDoneToday ?? 0, review: overview?.reviewedToday ?? 0 };
+  const dailyCounts = dailyStudyRemaining(targets, done, backlog);
+  const stageCounts = extra ? backlog : dailyCounts;
+  const complete = Boolean(overview && !overview.incomplete && overview.learnAvailable && STAGES.every(stage => dailyCounts[stage] === 0));
+  const hasBacklog = STAGES.some(stage => backlog[stage] > 0);
   const volumeCounts = stageCounts;
-  const volumeTotal = newReady + learnActionable + ready;
-  const maximum = mode === "new" ? newReady : ready;
+  const volumeTotal = STAGES.reduce((n, stage) => n + stageCounts[stage], 0);
+  const maximum = stageCounts[mode];
   const sessionSize = Number(sessionSizeDraft);
   const validSize = Number.isSafeInteger(sessionSize) && sessionSize >= 1 && sessionSize <= maximum;
   const setSessionSize = (size: number) => setSessionSizeDraft(String(size));
@@ -140,13 +148,13 @@ export default function TodayStudyPanel({
   useEffect(() => {
     if (!overview) return;
     if (stageCounts[mode] > 0) return;
-    const next: StudyMode = ready > 0 ? "review" : learnActionable > 0 ? "learn" : newReady > 0 ? "new" : mode;
+    const next: StudyMode = stageCounts.review > 0 ? "review" : stageCounts.learn > 0 ? "learn" : stageCounts.new > 0 ? "new" : mode;
     if (next === mode) return; // Keep the completed stage visible when nothing is left today.
     setModeState(next);
     setAllStages(false);
     setSessionOpen(false);
     try { sessionStorage.setItem(MODE_KEY, next); } catch { /* only a preference */ }
-  }, [selection, mode, overview, ready, learnActionable, newReady]);
+  }, [selection, mode, overview, stageCounts.review, stageCounts.learn, stageCounts.new]);
 
   useEffect(() => {
     if (view !== "activity" || !overview) return;
@@ -180,10 +188,14 @@ export default function TodayStudyPanel({
 
   function launchForStage(stage: StudyMode) {
     if (!overview || opening || !stageCounts[stage]) return;
-    if (stage === "learn") { onStartLearning(learningPacks, scopeLabel); return; }
-    const limit = stage === "new" ? newReady : ready;
+    if (stage === "learn") {
+      const ids = learningPacks.flatMap(pack => overview.topics[pack.id]?.learnActionableCardIds ?? []).slice(0, stageCounts.learn);
+      if (ids.length) onStartLearning(learningPacks, scopeLabel, ids);
+      return;
+    }
+    const limit = stageCounts[stage];
     if (!limit) return;
-    setSessionSize(Math.min(limit, stage === "new" ? Math.max(1, quota - newToday || quota) : 10));
+    setSessionSize(Math.min(limit, stage === "new" ? limit : 10));
     if (stage === "new") setNewOrder(readNewCardOrder());
     setSessionOpen(true);
     panelRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
@@ -193,7 +205,7 @@ export default function TodayStudyPanel({
     if (!launchRequest || !overview || selection !== "topic:" + launchRequest.topicId
         || handledLaunch.current === launchRequest.nonce) return;
     handledLaunch.current = launchRequest.nonce;
-    const target: StudyMode = stageCounts[mode] ? mode : ready ? "review" : learnActionable ? "learn" : newReady ? "new" : mode;
+    const target: StudyMode = stageCounts[mode] ? mode : stageCounts.review ? "review" : stageCounts.learn ? "learn" : stageCounts.new ? "new" : mode;
     if (target !== mode) {
       setModeState(target);
       try { sessionStorage.setItem(MODE_KEY, target); } catch { /* preference only */ }
@@ -403,14 +415,15 @@ export default function TodayStudyPanel({
           style={{ flexGrow: Math.max(volumeCounts[stage], volumeTotal * .24, 1) }}
           onClick={() => chooseMode(stage)}>
           <span className="sh-stage-label"><i className="sh-dot" /><span className="sh-stage-name">{MODES[stage]}</span>
-            <strong>{overview ? countText(stageCounts[stage]) : "—"}</strong><small>{stage === "new" ? "not started" : stage === "learn" ? "to practise or move" : "due now"}</small>
+            <strong>{overview ? countText(stageCounts[stage]) : "—"}</strong><small title={countText(backlog[stage]) + " available in this selection"}>{extra ? "available" : "left today"}</small>
           </span><i className="sh-stage-track" />
         </button>)}
       </div>
       <div className="sh-start-area" ref={startRef}>
+        {extra || (complete && hasBacklog) ? <button className="sh-all" type="button" onClick={() => { setExtra(value => !value); setSessionOpen(false); }}>{extra ? "Daily queue" : "Study extra"}</button> : null}
         <button className="sh-start" type="button" title={startTitle + " · " + scopeLabel} onClick={launch} aria-expanded={mode !== "learn" ? sessionOpen : undefined}
           disabled={!overview || opening || stageCounts[mode] === 0}>
-          <Play size={12} fill="currentColor" aria-hidden="true" />{opening ? "Opening…" : "Start"}
+          <Play size={12} fill="currentColor" aria-hidden="true" />{opening ? "Opening…" : complete && !extra ? "Done today" : "Start"}
         </button>
         {sessionOpen && maximum > 0 ? <form className="sh-session-pop" role="dialog" aria-label="Choose number of cards"
           onSubmit={(event) => { event.preventDefault(); confirmSession(); }}>
@@ -429,7 +442,7 @@ export default function TodayStudyPanel({
           <button className="sh-session-confirm" type="submit" disabled={!validSize || opening}>
             {validSize ? "Start " + countText(sessionSize) : "Start"} <span aria-hidden="true">→</span>
           </button>
-          {mode === "new" && onResumeNew ? <button className="sh-session-resume" type="button" disabled={opening}
+          {mode === "new" && onResumeNew && (extra || backlog.new <= dailyCounts.new) ? <button className="sh-session-resume" type="button" disabled={opening}
             onClick={() => { setSessionOpen(false); onResumeNew(scopePacks); }}>Resume previous session</button> : null}
         </form> : null}
       </div>
@@ -531,6 +544,7 @@ export default function TodayStudyPanel({
     {error && (mode === "new" || mode === "learn") ? <p className="sh-notice" role="alert">{error}</p> : null}
     {mode === "learn" && overview?.learnAvailable === false && !error
       ? <p className="sh-notice" role="status">{LEARN_SETUP_MESSAGE}</p> : null}
+    {overview ? <p className="sh-notice" role="status">{complete && !extra ? "Daily queue complete for this selection. " : ""}Collection backlog · {countText(newReady)} new · {countText(learnCards)} learning · {countText(ready)} due for review</p> : null}
     {overview?.incomplete ? <p className="sh-notice" role="status">Some topic counts are unavailable.</p> : null}
   </section>;
 }

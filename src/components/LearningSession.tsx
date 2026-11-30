@@ -25,6 +25,8 @@ import "./learning-session.css";
 type Props = {
   /** The topics in scope, each with all its cards (cards outside Learn only supply distractors). */
   topics: LearnTopic[];
+  /** Optional Study home queue; other topic cards remain available as distractors. */
+  allowedCardIds?: string[];
   /** Subject / topic shown in the header. */
   title: string;
   onClose: () => void;
@@ -73,7 +75,7 @@ const message = (failure: unknown, fallback: string) =>
  * leaving or refreshing resumes at the same exercise. Review grades, statistics and
  * scheduling are never written from here.
  */
-export default function LearningSession({ topics, title, onClose, onChanged }: Props) {
+export default function LearningSession({ topics, title, onClose, onChanged, allowedCardIds }: Props) {
   useAndroidStudyWakeLock(true);
   const releaseBackEntry = useAndroidOverlayBack("learn", () => leave());
   const [screen, setScreen] = useState<Screen>("loading");
@@ -305,7 +307,8 @@ export default function LearningSession({ topics, title, onClose, onChanged }: P
     let cancelled = false;
     void (async () => {
       try {
-        const all = topics.flatMap((topic) => topic.cards.filter(isLearnCard).map((card) => ({ card, topic, view: toLearnCard(card, topic.pack, topic.language) })));
+        const allowed = allowedCardIds ? new Set(allowedCardIds) : null;
+        const all = topics.flatMap((topic) => topic.cards.filter(card => isLearnCard(card) && (!allowed || allowed.has(card.id))).map((card) => ({ card, topic, view: toLearnCard(card, topic.pack, topic.language) })));
         const usable = all.filter((item) => learnable(item.view));
         const loaded = await loadLearnOverview(usable.map((item) => item.card.id));
         if (cancelled) return;

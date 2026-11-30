@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { loadReviewOverview, type ReviewOverview } from "../lib/reviewOverview";
 import { countCaptureInbox } from "../lib/captureInbox";
 import { listCards, listTags, type CardWithStats, type Collection, type HeuresisTag, type PackWithType } from "../lib/heuresis";
-import { NEW_CARD_QUOTA_EVENT, readNewCardQuota } from "../lib/newCardQuota";
+import { DAILY_STUDY_EVENT, readDailyStudy } from "../lib/dailyStudy";
 import { listRelatedCounts } from "../lib/related";
 import { cardHasCompletedSort, type NewCardOrder } from "../lib/sort";
 import { shuffle } from "../lib/learnRandom";
@@ -68,9 +68,9 @@ export default function LibraryView({ collections, packs, newCardsWallpaper, onO
   const [reviewsOpen, setReviewsOpen] = useState(false);
   const [reviewOverview, setReviewOverview] = useState<ReviewOverview | null>(null);
   const [reviewRevision, setReviewRevision] = useState(0);
-  const [newCardQuota, setNewCardQuota] = useState(readNewCardQuota);
+  const [dailyLimits, setDailyLimits] = useState(readDailyStudy);
   const [quickSort, setQuickSort] = useState<QuickSortSession | null>(null);
-  const [learningSession, setLearningSession] = useState<{ topics: LearnTopic[]; title: string } | null>(null);
+  const [learningSession, setLearningSession] = useState<{ topics: LearnTopic[]; title: string; cardIds?: string[] } | null>(null);
   const [learningOpening, setLearningOpening] = useState(false);
   const [newOpening, setNewOpening] = useState(false);
   const [reviewOpening, setReviewOpening] = useState(false);
@@ -158,7 +158,7 @@ export default function LibraryView({ collections, packs, newCardsWallpaper, onO
     } finally { setReviewOpening(false); }
   }
 
-  async function startLearning(requested: PackWithType | PackWithType[], scopeTitle?: string) {
+  async function startLearning(requested: PackWithType | PackWithType[], scopeTitle?: string, cardIds?: string[]) {
     if (learningOpening) return;
     setLearningOpening(true);
     setNewError("");
@@ -168,8 +168,8 @@ export default function LibraryView({ collections, packs, newCardsWallpaper, onO
       if (!topics.length) { rememberOpenLearn(null); refreshReviews(); setNewError("No cards are currently in Learn for this selection."); return; }
       const title = scopeTitle || (topics.length === 1 ? topics[0].pack.title : "Learn");
       // Remembered for this tab only: a refresh mid-session reopens Learn at the same exercise.
-      rememberOpenLearn({ origin: "library", packIds: topics.map((topic) => topic.pack.id), title });
-      setLearningSession({ topics, title });
+      rememberOpenLearn({ origin: "library", packIds: topics.map((topic) => topic.pack.id), title, cardIds });
+      setLearningSession({ topics, title, cardIds });
     } catch (failure) {
       setNewError(failure instanceof Error ? failure.message : "Could not open Learn.");
     } finally { setLearningOpening(false); }
@@ -247,12 +247,12 @@ export default function LibraryView({ collections, packs, newCardsWallpaper, onO
   }, [packs]);
 
   useEffect(() => {
-    const syncTarget = () => setNewCardQuota(readNewCardQuota());
-    window.addEventListener(NEW_CARD_QUOTA_EVENT, syncTarget);
+    const syncTarget = () => setDailyLimits(readDailyStudy());
+    window.addEventListener(DAILY_STUDY_EVENT, syncTarget);
     window.addEventListener("storage", syncTarget);
     window.addEventListener("focus", syncTarget);
     return () => {
-      window.removeEventListener(NEW_CARD_QUOTA_EVENT, syncTarget);
+      window.removeEventListener(DAILY_STUDY_EVENT, syncTarget);
       window.removeEventListener("storage", syncTarget);
       window.removeEventListener("focus", syncTarget);
     };
@@ -266,7 +266,7 @@ export default function LibraryView({ collections, packs, newCardsWallpaper, onO
     const open = readOpenLearn("library");
     if (!open) return;
     const wanted = modePacks.filter((pack) => open.packIds.includes(pack.id));
-    if (wanted.length) void startLearning(wanted, open.title);
+    if (wanted.length) void startLearning(wanted, open.title, open.cardIds);
     else rememberOpenLearn(null);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [modePacks]);
@@ -285,8 +285,11 @@ export default function LibraryView({ collections, packs, newCardsWallpaper, onO
     const onReturn = () => refreshReviews();
     const onVisibility = () => { if (!document.hidden) refreshReviews(); };
     window.addEventListener("focus", onReturn);
+    window.addEventListener("heuresis:study-changed", onReturn);
     document.addEventListener("visibilitychange", onVisibility);
-    return () => { window.removeEventListener("focus", onReturn); document.removeEventListener("visibilitychange", onVisibility); };
+    let day = new Date().toDateString();
+    const timer = window.setInterval(() => { const next = new Date().toDateString(); if (next !== day) { day = next; refreshReviews(); } }, 30_000);
+    return () => { window.removeEventListener("focus", onReturn); window.removeEventListener("heuresis:study-changed", onReturn); document.removeEventListener("visibilitychange", onVisibility); window.clearInterval(timer); };
   }, []);
 
   function selectCollection(id: string) {
@@ -409,13 +412,13 @@ export default function LibraryView({ collections, packs, newCardsWallpaper, onO
   const previousNew = readOpenStudy(newSessionKey);
   const activityPanel = modeCollections.length ? <TodayStudyPanel collections={modeCollections} packs={modePacks} key="activity" overview={reviewOverview}
         selection={selection} onSelectionChange={chooseStudyScope} launchRequest={launchRequest}
-        quota={newCardQuota} opening={newOpening || learningOpening || reviewOpening} error={newError}
+        dailyLimits={dailyLimits} opening={newOpening || learningOpening || reviewOpening} error={newError}
         onReview={(ids, topicId) => { setReviewLaunchIds(ids); setReviewLaunchTopicId(topicId ?? null); setReviewsOpen(true); }}
         onStartReview={(count, scopedPacks) => void startReview(count, scopedPacks)}
         onStartNew={(eligible, count, order) => void startNewCards(eligible, count, newSessionKey, { order })}
         onResumeNew={previousNew?.kind === "new" ? (scopedPacks) =>
           void startNewCards(scopedPacks, previousNew.remainingIds.length, newSessionKey, { resume: previousNew }) : undefined}
-        onStartLearning={(eligible, scopeTitle) => void startLearning(eligible, scopeTitle)} /> : null;
+        onStartLearning={(eligible, scopeTitle, cardIds) => void startLearning(eligible, scopeTitle, cardIds)} /> : null;
   const collectionDesk = selectedCollection ? <div className="library-desk study-desk" key="collections">
         <section className="study-desk-feature" data-accent={selectedCollection.accent} aria-label={selectedCollection.title}>
           <span className="study-desk-ghost" aria-hidden="true">{collectionGlyph(selectedCollection)}</span>
@@ -516,7 +519,7 @@ export default function LibraryView({ collections, packs, newCardsWallpaper, onO
         cards={quickSort.cards} tags={quickSort.tags} wallpaper={newCardsWallpaper} quickStartCount={quickSort.total}
         studySession={{ ...quickSort.resume, storageKey: quickSort.storageKey, total: quickSort.total, remainingIds: quickSort.remainingIds }}
         onClose={closeQuickSort} onChanged={() => undefined} onLearning={() => void startLearning(quickSort.packs)} /> : null}
-      {learningSession ? <LearningSession topics={learningSession.topics} title={learningSession.title}
+      {learningSession ? <LearningSession topics={learningSession.topics} title={learningSession.title} allowedCardIds={learningSession.cardIds}
         onClose={closeLearning} onChanged={refreshReviews} /> : null}
     </section>
   );

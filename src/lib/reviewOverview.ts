@@ -38,6 +38,8 @@ type Counts = {
   learnDue: number;
   /** Learn: cards that met the Review criteria and wait to be moved. */
   learnReady: number;
+  /** Distinct Learn cards finished for the local day (daily cap or moved to Review). */
+  learnDoneToday: number;
   /** Learning exercises answered today / in the last seven local days. */
   learnExercisesToday: number;
   learnExercisesLast7: number;
@@ -68,6 +70,7 @@ export type TopicReviewSummary = Counts & {
   packId: string;
   /** Cards to include in an explicitly requested full-topic review. */
   readyCardIds: string[];
+  learnActionableCardIds: string[];
   /** Verified Mastered cards available for an explicitly requested session. */
   masteredCardIds: string[];
 };
@@ -81,7 +84,7 @@ export type ReviewOverview = Counts & {
 
 const COUNT_KEYS: Array<keyof Counts> = [
   "ready", "reviewCards", "strongCards", "reviewFirstTryLast7", "reviewGradedLast7",
-  "movedToReviewLast7", "returnedToLearnLast7", "learnEnteredCohort", "learnSucceededCohort", "learnCards", "learnDue", "learnReady", "learnExercisesToday", "learnExercisesLast7", "learnScoredLast7", "learnCorrectLast7",
+  "movedToReviewLast7", "returnedToLearnLast7", "learnEnteredCohort", "learnSucceededCohort", "learnCards", "learnDue", "learnReady", "learnExercisesToday", "learnExercisesLast7", "learnScoredLast7", "learnCorrectLast7", "learnDoneToday",
   "reviewedToday", "reverseTomorrow", "newReady", "newToday", "newLast7", "reviewsLast7",
   "curveRecognise", "curveRecall", "curveExplain", "curveApply", "curveLongTerm", "curveDueWeek", "curveRecallPercent", "curveMeasured",
 ];
@@ -133,10 +136,10 @@ export async function loadReviewOverview(packs: PackWithType[], now = Date.now()
       packId: pack.id, ready: 0, reviewCards: 0, strongCards: 0,
       reviewFirstTryLast7: 0, reviewGradedLast7: 0, movedToReviewLast7: 0,
       returnedToLearnLast7: 0, learnEnteredCohort: 0, learnSucceededCohort: 0,
-      learnCards: 0, learnDue: 0, learnReady: 0,
+      learnCards: 0, learnDue: 0, learnReady: 0, learnDoneToday: 0,
       learnExercisesToday: activity?.attemptsToday ?? 0, learnExercisesLast7: activity?.attemptsWeek ?? 0,
       learnScoredLast7: activity?.attemptsWeek ?? 0, learnCorrectLast7: activity?.correctWeek ?? 0,
-      reviewedToday: 0, reverseTomorrow: 0, newReady: 0, newToday: 0, newLast7: 0, reviewsLast7: 0, readyCardIds: [], masteredCardIds: [],
+      reviewedToday: 0, reverseTomorrow: 0, newReady: 0, newToday: 0, newLast7: 0, reviewsLast7: 0, readyCardIds: [], masteredCardIds: [], learnActionableCardIds: [],
       curveRecognise: 0, curveRecall: 0, curveExplain: 0, curveApply: 0, curveLongTerm: 0, curveDueWeek: 0, curveRecallPercent: 0, curveMeasured: 0,
     };
 
@@ -198,11 +201,19 @@ export async function loadReviewOverview(packs: PackWithType[], now = Date.now()
         }
         if (reviewedSuccessfullyToday(grades, now)) summary.reviewedToday += 1;
       }
+      const movedToday = transitions.some(event => event.kind === "enter_review" && event.reason === "ready" && new Date(event.at).toDateString() === today && Date.parse(event.at) <= now);
+      if (movedToday) summary.learnDoneToday += 1;
       if (isLearnCard(card)) {
         summary.learnCards += 1;
         const learningState = stateForCycle(learn.cards.get(card.id), acquisition.cycle);
-        if (learnStatus(card, learningState) === "ready") summary.learnReady += 1;
+        const status = learnStatus(card, learningState);
+        if (status === "ready") summary.learnReady += 1;
         else if (learn.available && !learningState?.blockedToday) summary.learnDue += 1;
+        else if (learningState?.blockedToday && !movedToday) summary.learnDoneToday += 1;
+        if (learn.available && (status === "ready" || !learningState?.blockedToday)) {
+          if (status === "started") summary.learnActionableCardIds.unshift(card.id);
+          else summary.learnActionableCardIds.push(card.id);
+        }
         continue;
       }
       if (!inReview(card)) continue;

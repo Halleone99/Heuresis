@@ -55,7 +55,7 @@ export async function loadLearnTopics(packs: PackWithType[], collections: Collec
 
 /* A Learn session that was open when the page was refreshed is reopened where it was. */
 const OPEN_KEY = "heuresis.learn.open.v1";
-export type OpenLearnSession = { origin: "library" | "topic"; packIds: string[]; title: string };
+export type OpenLearnSession = { origin: "library" | "topic"; packIds: string[]; title: string; cardIds?: string[] };
 
 export function rememberOpenLearn(session: OpenLearnSession | null) {
   try {
@@ -68,6 +68,6 @@ export function readOpenLearn(origin: OpenLearnSession["origin"]): OpenLearnSess
   try {
     const parsed = JSON.parse(sessionStorage.getItem(OPEN_KEY) ?? "null") as OpenLearnSession | null;
     if (!parsed || parsed.origin !== origin || !Array.isArray(parsed.packIds) || !parsed.packIds.length) return null;
-    return { origin, packIds: parsed.packIds.filter((id) => typeof id === "string"), title: typeof parsed.title === "string" ? parsed.title : "" };
+    return { origin, packIds: parsed.packIds.filter((id) => typeof id === "string"), title: typeof parsed.title === "string" ? parsed.title : "", cardIds: Array.isArray(parsed.cardIds) ? parsed.cardIds.filter(id => typeof id === "string") : undefined };
   } catch { return null; }
 }
