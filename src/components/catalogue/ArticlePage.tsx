@@ -115,7 +115,7 @@ function RichField({ value, className, onChange, placeholder, label }: {
 }
 
 function PlainField({ value, className, onChange, placeholder, label, multiline = false, as = "div" }: {
-  value: string; className: string; onChange: (value: string) => void; placeholder: string; label: string; multiline?: boolean; as?: "div" | "h1" | "h2" | "p";
+  value: string; className: string; onChange: (value: string) => void; placeholder: string; label: string; multiline?: boolean; as?: "div" | "h1" | "h2" | "h3" | "p";
 }) {
   const designer = useDesigner();
   const ref = useRef<HTMLElement>(null);

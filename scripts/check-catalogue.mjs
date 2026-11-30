@@ -162,7 +162,7 @@ assert.ok(arranged.body.find((block) => block.type === "text").dropCap, "the fir
 assert.equal(model.emptyPictureFrames({ pages: [{ blocks: [arranged.cover, ...arranged.body] }] }), arranged.frames, "empty frames are counted before publishing");
 const short = compositions.illustratedLayout(convert.noteToBlocks("Short", "", "Only a few words here.").blocks);
 assert.equal(short.frames, 1, "a short note gets only the cover frame");
-assert.equal(compositions.COMPOSITIONS.length, 7, "seven page layouts");
+assert.equal(compositions.COMPOSITIONS.length, 8, "eight page layouts");
 for (const item of compositions.COMPOSITIONS) {
   const blocks = compositions.compositionBlocks(item.id);
   assert.ok(blocks.length && blocks.every((block) => !("image" in block) || block.image === null), `${item.label} starts without a picture`);

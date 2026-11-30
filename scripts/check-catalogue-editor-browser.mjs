@@ -192,6 +192,7 @@ try {
   await page.getByRole("dialog", { name: "Add block" }).getByRole("button", { name: "Subheading", exact: true }).click();
   const sub = stage.locator(".ap-heading.is-subheading");
   await sub.locator("h3").fill("Practical application");
+  await page.keyboard.press("Control+s");
   await saved();
   assert.ok(article.pages[0].blocks.some((block) => block.type === "heading" && block.level === "subheading" && block.text === "Practical application"));
   await page.getByRole("button", { name: "Add block", exact: true }).first().click();
