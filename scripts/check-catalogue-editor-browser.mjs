@@ -187,6 +187,22 @@ try {
   assert.equal(flowed.unresolved.length, 0);
   assert.ok(flowed.pages.length > 1);
   assert.deepEqual(flowed.pages.flatMap((page) => page.blocks.flatMap((block) => block.content.split("\n"))), entries);
+  // Exercise the new menu items themselves, not just the page renderer.
+  await page.getByRole("button", { name: "Add block", exact: true }).first().click();
+  await page.getByRole("dialog", { name: "Add block" }).getByRole("button", { name: "Subheading", exact: true }).click();
+  const sub = stage.locator(".ap-heading.is-subheading");
+  await sub.locator("h3").fill("Practical application");
+  await saved();
+  assert.ok(article.pages[0].blocks.some((block) => block.type === "heading" && block.level === "subheading" && block.text === "Practical application"));
+  await page.getByRole("button", { name: "Add block", exact: true }).first().click();
+  await page.getByRole("dialog", { name: "Add block" }).getByRole("button", { name: "Table of contents", exact: true }).click();
+  const toc = stage.locator(".ap-toc");
+  await toc.waitFor();
+  assert.equal(await toc.locator(".ap-toc-sub .ap-toc-name").textContent(), "Practical application");
+  await saved();
+  await page.reload();
+  await toc.waitFor();
+  assert.equal(await toc.locator(".ap-toc-sub .ap-toc-name").textContent(), "Practical application");
   console.log("Catalogue editor checks passed in Chromium.");
 } finally {
   await browser?.close();

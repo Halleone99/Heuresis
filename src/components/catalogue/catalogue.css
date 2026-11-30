@@ -474,3 +474,5 @@
   .ct-zoom { right: 10px; bottom: 74px; }
   .ct-overflow-pill { bottom: 74px; }
 }
+
+.ct-layout-sketch.is-contents i { display: block; width: 75%; height: 2px; margin: 3px auto; background: currentColor; opacity: .6; }

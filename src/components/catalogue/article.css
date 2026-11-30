@@ -309,3 +309,9 @@
 .ap-toc .ap-toc-sub .ap-toc-name { font-family: var(--ap-text); color: var(--ap-muted); font-size: 10.5pt; }
 .ap-toc-minimal .ap-toc-sub { padding-left: 6mm; }
 .ap-toc-empty { font: italic 11pt var(--ap-text); color: var(--ap-muted); margin: 0; }
+
+/* A standalone subheading is quieter than the section heading. */
+.ap-heading.is-subheading .ap-section-title { font-family: var(--ap-text); font-size: 13.5pt; font-weight: 600; line-height: 1.3; }
+.ap-type-literary .ap-heading.is-subheading .ap-section-title { font-size: 15pt; font-style: italic; }
+.ap-type-archive .ap-heading.is-subheading .ap-section-title { font-size: 11pt; font-weight: 700; }
+.ap-heading.is-subheading + .ap-block:not([data-space]) { margin-top: calc(var(--ap-gap) * .45); }
