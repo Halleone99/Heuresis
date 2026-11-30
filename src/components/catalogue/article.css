@@ -285,3 +285,27 @@
 .ap-add-image:hover { color: var(--ap-ink); }
 .ap-frame-wait { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font: 8pt/1.2 Inter, system-ui, sans-serif; color: var(--ap-muted); }
 .ap-page .ap-chrome { position: absolute; z-index: 3; }
+
+/* Article contents — shared by the designer, reader and PDF painter. */
+.ap-toc { padding: 3mm 0; }
+.ap-toc-title { font-family: var(--ap-display); font-weight: 400; font-size: 30pt; line-height: 1.12; margin: 0 0 9mm; color: var(--ap-ink); }
+.ap-toc-list { list-style: none; padding: 0; margin: 0; }
+.ap-toc-list li { display: flex; align-items: baseline; gap: 3mm; min-width: 0; margin: 0; padding: 2mm 0; }
+.ap-toc-number { flex: 0 0 10mm; color: var(--ap-accent); font-family: var(--ap-meta); font-size: 10pt; font-variant-numeric: tabular-nums; }
+.ap-toc-name { min-width: 0; overflow-wrap: anywhere; font-family: var(--ap-text); font-size: 13pt; line-height: 1.3; }
+.ap-toc-page { flex: 0 0 10mm; text-align: right; color: var(--ap-muted); font: 10pt var(--ap-meta); font-variant-numeric: tabular-nums; }
+.ap-toc-leader { flex: 1 1 8mm; min-width: 3mm; border-bottom: .6pt dashed var(--ap-rule); }
+.ap-toc-classical .ap-toc-title { text-align: center; padding-bottom: 5mm; border-bottom: .6pt solid var(--ap-rule); }
+.ap-toc-classical .ap-toc-name { flex: 0 1 auto; }
+.ap-toc-editorial .ap-toc-title { font-size: 34pt; margin-bottom: 7mm; }
+.ap-toc-editorial .ap-toc-list { border-top: 1pt solid var(--ap-rule); }
+.ap-toc-editorial .ap-toc-list li { border-bottom: .5pt solid var(--ap-hair); padding: 3mm 0; }
+.ap-toc-editorial .ap-toc-name { font-family: var(--ap-display); flex: 1; font-size: 15pt; }
+.ap-toc-editorial .ap-toc-number { font-weight: 600; }
+.ap-toc-minimal .ap-toc-title { font-family: var(--ap-meta); font-size: 20pt; margin-bottom: 5mm; }
+.ap-toc-minimal .ap-toc-list li { gap: 4mm; padding: 1.5mm 0; }
+.ap-toc-minimal .ap-toc-name { flex: 1; font-size: 11pt; }
+.ap-toc .ap-toc-sub { padding-top: 1mm; padding-bottom: 1mm; }
+.ap-toc .ap-toc-sub .ap-toc-name { font-family: var(--ap-text); color: var(--ap-muted); font-size: 10.5pt; }
+.ap-toc-minimal .ap-toc-sub { padding-left: 6mm; }
+.ap-toc-empty { font: italic 11pt var(--ap-text); color: var(--ap-muted); margin: 0; }

@@ -67,6 +67,25 @@ assert.match(read("src-tauri/src/local_backup.rs"), /"heuresis-catalogue-media"/
 
 // ---------------------------------------------------------------- model
 const model = loadTs("src/lib/catalogue/model.ts");
+{
+  const toc = model.newBlock("contents");
+  const heading = { ...model.newBlock("heading"), text: "Building an engine" };
+  const blank = model.newBlock("heading");
+  const body = { ...model.newBlock("text"), content: "Ordinary paragraph\n## Externalisation\nMore text" };
+  const opening = { ...model.newBlock("heading"), level: "opening", text: "Opening title" };
+  const pages = [model.newPage([toc, opening]), model.newPage([heading, blank, body])];
+  assert.deepEqual(model.articleContents(pages).map(({ title, page, level }) => [title, page, level]), [
+    ["Building an engine", 2, 0], ["Externalisation", 2, 1],
+  ]);
+  assert.equal(model.articleContents([pages[1], pages[0]], 4)[0].page, 5, "contents use current order and export folio offset");
+  for (const style of ["classical", "editorial", "minimal"]) {
+    const restored = model.normalisePages([{ id: "p", blocks: [{ ...toc, title: "Table des matières", style }] }])[0].blocks[0];
+    assert.equal(restored.style, style);
+    assert.equal(restored.title, "Table des matières");
+  }
+  assert.equal(model.normalisePages([{ id: "p", blocks: [{ ...toc, style: "invalid" }] }])[0].blocks[0].style, "classical");
+}
+
 const article = model.blankArticle("user-1", { title: "Essay" });
 assert.equal(article.status, "draft", "new articles are drafts");
 assert.equal(article.typography_preset, "classical");

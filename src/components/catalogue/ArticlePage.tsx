@@ -4,7 +4,7 @@ import { CALLOUTS, editorToMarkdown, markdownToEditorHtml } from "../../lib/note
 import { frameGeometry } from "../../lib/catalogue/crop";
 import { useCatalogueImage } from "../../lib/catalogue/media";
 import {
-  articleTitle, emptyFrameAspect, isCoverPage, type ArticlePage as Page, type Block, type CatalogueArticle, type CoverBlock, type HeadingBlock, type ImageRef,
+  articleContents, roman, articleTitle, emptyFrameAspect, isCoverPage, type ArticlePage as Page, type Block, type CatalogueArticle, type CoverBlock, type HeadingBlock, type ImageRef,
 } from "../../lib/catalogue/model";
 import { coverFrameAspect, pageStyle } from "../../lib/catalogue/presets";
 import { attributionLine } from "../../lib/catalogue/wikimedia";
@@ -262,12 +262,26 @@ function Cover({ block, article, kicker }: { block: CoverBlock; article: Catalog
   </>;
 }
 
-function BlockBody({ block, article, kicker, titleOnCover }: { block: Block; article: CatalogueArticle; kicker: string; titleOnCover: boolean }) {
+function BlockBody({ block, article, kicker, titleOnCover, folioOffset }: { block: Block; article: CatalogueArticle; kicker: string; titleOnCover: boolean; folioOffset: number }) {
   const designer = useDesigner();
   const placeholders = useContext(LayoutPlaceholders);
   const selected = designer?.selectedId === block.id;
   const patch = (value: Partial<Block>) => designer?.patchBlock(block.id, value, "typing");
   switch (block.type) {
+    case "contents": {
+      const entries = articleContents(article.pages, folioOffset);
+      return <div className={`ap-toc ap-toc-${block.style}`}>
+        <PlainField as="h2" className="ap-toc-title" value={block.title} label="Contents title" placeholder="Contents" onChange={(title) => patch({ title })} />
+        {entries.length ? <ol className="ap-toc-list">
+          {entries.map((entry) => <li key={entry.key} className={entry.level ? "ap-toc-sub" : "ap-toc-main"}>
+            {block.style !== "minimal" ? <span className="ap-toc-number">{entry.level ? "" : block.style === "classical" ? roman(entry.number) : String(entry.number).padStart(2, "0")}</span> : null}
+            <span className="ap-toc-name">{entry.title}</span>
+            {block.style === "classical" ? <span className="ap-toc-leader" aria-hidden="true" /> : null}
+            <span className="ap-toc-page">{entry.page}</span>
+          </li>)}
+        </ol> : <p className="ap-toc-empty">{designer ? "Add section headings to populate your contents." : "No sections yet."}</p>}
+      </div>;
+    }
     case "cover": return <Cover block={block} article={article} kicker={kicker} />;
     case "heading":
       if (block.level === "opening") return <Opening block={block} article={article} kicker={kicker} titleOnCover={titleOnCover} />;
@@ -323,8 +337,8 @@ function BlockBody({ block, article, kicker, titleOnCover }: { block: Block; art
   }
 }
 
-const BlockView = memo(function BlockView({ block, article, kicker, selected, titleOnCover, runsOn = false }: {
-  block: Block; article: CatalogueArticle; kicker: string; selected: boolean; titleOnCover: boolean;
+const BlockView = memo(function BlockView({ block, article, kicker, selected, titleOnCover, folioOffset, runsOn = false }: {
+  block: Block; article: CatalogueArticle; kicker: string; selected: boolean; titleOnCover: boolean; folioOffset: number;
   /** The paragraph continues on the next page: its last line here is set full width. */
   runsOn?: boolean;
 }) {
@@ -340,7 +354,7 @@ const BlockView = memo(function BlockView({ block, article, kicker, selected, ti
     data-callout={block.type === "text" ? block.callout : undefined}
     onMouseDown={designer ? (event) => { if (!(event.target as HTMLElement).closest(".ap-no-print")) designer.select(block.id); } : undefined}
     onFocusCapture={designer ? () => designer.select(block.id) : undefined}>
-    <BlockBody block={block} article={article} kicker={kicker} titleOnCover={titleOnCover} />
+    <BlockBody block={block} article={article} kicker={kicker} titleOnCover={titleOnCover} folioOffset={folioOffset} />
   </section>;
 });
 
@@ -380,7 +394,7 @@ export const ArticlePageView = memo(function ArticlePageView({ article, page, pa
     {showRunning ? <div className="ap-running">{runningTitle || articleTitle(article)}</div> : null}
     <div className="ap-content">
       {page.blocks.map((block) => <BlockView key={block.id} block={block} article={article} kicker={kicker}
-        selected={designer?.selectedId === block.id} titleOnCover={titleOnCover} runsOn={block.id === runsOnId} />)}
+        selected={designer?.selectedId === block.id} titleOnCover={titleOnCover} folioOffset={folioOffset} runsOn={block.id === runsOnId} />)}
     </div>
     {showFolio ? <div className="ap-folio">{folioOffset + pageIndex + 1}</div> : null}
   </div>;

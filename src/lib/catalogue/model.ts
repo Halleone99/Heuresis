@@ -149,11 +149,14 @@ export type QuoteBlock = BlockBase & {
 export type DividerBlock = BlockBase & { type: "divider"; style: "rule" | "ornament" | "space" };
 export type CaptionBlock = BlockBase & { type: "caption"; text: string; source: string };
 
-export type Block = CoverBlock | HeadingBlock | TextBlock | ImageBlock | ImageTextBlock | QuoteBlock | DividerBlock | CaptionBlock;
+export type ContentsStyle = "classical" | "editorial" | "minimal";
+export type ContentsBlock = BlockBase & { type: "contents"; title: string; style: ContentsStyle };
+
+export type Block = ContentsBlock | CoverBlock | HeadingBlock | TextBlock | ImageBlock | ImageTextBlock | QuoteBlock | DividerBlock | CaptionBlock;
 export type BlockType = Block["type"];
 
 export const BLOCK_LABELS: Record<BlockType, string> = {
-  cover: "Cover page", heading: "Heading", text: "Text", image: "Image",
+  contents: "Table of contents", cover: "Cover page", heading: "Heading", text: "Text", image: "Image",
   "image-text": "Image beside text", quote: "Quotation", divider: "Divider", caption: "Caption and source",
 };
 
@@ -193,6 +196,7 @@ export function uid() {
 export function newBlock(type: BlockType): Block {
   const id = uid();
   switch (type) {
+    case "contents": return { id, type, title: "Contents", style: "classical" };
     case "cover": return { id, type, kicker: "", image: null, style: "framed" };
     case "heading": return { id, type, level: "section", kicker: "", text: "", intro: "", align: "left" };
     case "text": return { id, type, content: "", columns: 1, align: "justify", dropCap: false };
@@ -303,6 +307,7 @@ export function normaliseBlock(raw: unknown): Block | null {
   const spaceBefore = row.spaceBefore === undefined ? undefined : oneOf(row.spaceBefore, SPACINGS, "medium");
   const base = spaceBefore ? { id, spaceBefore } : { id };
   switch (row.type) {
+    case "contents": return { ...base, type: "contents", title: str(row.title, "Contents").slice(0, LIMITS.title), style: oneOf(row.style, ["classical", "editorial", "minimal"] as const, "classical") };
     case "cover": return { ...base, type: "cover", kicker: str(row.kicker).slice(0, LIMITS.subtitle), image: normaliseImage(row.image), style: oneOf(row.style, ["framed", "full-bleed", "plain"] as const, "framed") };
     case "heading": return { ...base, type: "heading", level: oneOf(row.level, ["opening", "section"] as const, "section"), kicker: str(row.kicker).slice(0, LIMITS.subtitle), text: str(row.text).slice(0, LIMITS.title), intro: str(row.intro).slice(0, LIMITS.quote), align: oneOf(row.align, ["left", "center"] as const, "left") };
     case "text": {
@@ -497,6 +502,27 @@ export function plainText(markdown: string) {
     .replace(/^([ \t]*(?:\d+|[-*•]))\\([.) \t])/gm, "$1$2")
     .replace(/(^|\s)\*(\S)/g, "$1$2").replace(/\s+/g, " ").trim();
 }
+/** Derive the contents from the current page order, never from cached page numbers. */
+export function articleContents(pages: ArticlePage[], folioOffset = 0) {
+  const entries: { key: string; title: string; page: number; level: number; number: number }[] = [];
+  let number = 0;
+  pages.forEach((page, index) => {
+    for (const block of page.blocks) {
+      if (block.type === "heading" && block.level === "section" && block.text.trim()) {
+        entries.push({ key: block.id, title: block.text.trim(), page: index + 1 + folioOffset, level: 0, number: ++number });
+      }
+      if (block.type === "text" || block.type === "image-text") {
+        block.content.split("\n").forEach((line, lineIndex) => {
+          const match = /^ {0,3}(#{2,6})[ \t]+(.+?)\s*$/.exec(line);
+          if (!match) return;
+          const title = plainText(match[2]).trim();
+          if (title) entries.push({ key: block.id + "-" + lineIndex, title, page: index + 1 + folioOffset, level: 1, number: 0 });
+        });
+      }
+    }
+  });
+  return entries;
+}
 export function blockText(block: Block): string {
   switch (block.type) {
     case "text": case "image-text": return plainText(block.content) + (block.type === "image-text" && block.caption ? ` ${block.caption}` : "");
@@ -505,6 +531,7 @@ export function blockText(block: Block): string {
     case "caption": return [block.text, block.source].filter(Boolean).join(" ");
     case "image": return block.caption;
     case "cover": return block.kicker;
+    case "contents": return block.title || "Contents";
     default: return "";
   }
 }
