@@ -5,6 +5,7 @@ import RelatedEditor from "./RelatedEditor";
 import { APPLIED_KIND_KEY, isRuleTextField, packShape } from "../lib/teachingShape";
 import { kindFieldLabel, knowledgeKind, type KnowledgeKind as AppliedKnowledgeKind } from "../lib/knowledgeKinds";
 import { KnowledgeKindSegments } from "./KnowledgeKindPicker";
+import { readExampleBlock } from "../lib/cardExamples";
 
 type Props = {
   pack: PackWithType;
@@ -76,7 +77,7 @@ function kindFor(row: Record<string, unknown>): KnowledgeKind | null {
   }
   return null;
 }
-function editableBlocks(card: CardWithStats): EditableBlock[] {
+function editableBlocks(card: CardWithStats, pack: PackWithType): EditableBlock[] {
   return originalRows(card).flatMap((raw, index) => {
     const row = asObject(raw);
     if (!row || typeof row.id !== "string") return [];
@@ -84,14 +85,15 @@ function editableBlocks(card: CardWithStats): EditableBlock[] {
     if (!kind || (typeof row.text !== "string" && typeof row.source !== "string")) return [];
     const source = typeof row.source === "string" ? row.source : String(row.text ?? "").split("\n")[0];
     // A free text block (an Applied case: "situation\n→ what follows") is edited whole, never cut to its first line.
-    const structured = kind === "example" && row.type === "example";
+    const structured = kind === "example" && (row.type === "example" || packShape(pack) !== "rule");
+    const example = structured ? readExampleBlock(row) : null;
     return [{
       id: row.id,
       originalIndex: index,
       kind,
-      value: structured ? source : String(row.text ?? ""),
-      reading: typeof row.reading === "string" ? row.reading : "",
-      meaning: typeof row.translation === "string" ? row.translation : "",
+      value: structured ? example?.source ?? source : String(row.text ?? ""),
+      reading: example?.reading ?? (typeof row.reading === "string" ? row.reading : ""),
+      meaning: example?.translation ?? (typeof row.translation === "string" ? row.translation : ""),
       original: row,
     }];
   });
@@ -105,7 +107,8 @@ function exampleLanguageMeta(pack: PackWithType) {
 function serializeBlock(block: EditableBlock, pack: PackWithType): string {
   const option = optionsFor(pack).find((entry) => entry.kind === block.kind) ?? KNOWLEDGE.find((entry) => entry.kind === block.kind)!;
   // Applied details are plain text blocks (what New's Details read and write); so is an existing text block.
-  const plain = block.original ? block.original.type === "text" : packShape(pack) === "rule" || block.kind === "contrast";
+  const plain = block.kind === "example" && packShape(pack) !== "rule" ? false
+    : block.original ? block.original.type === "text" : packShape(pack) === "rule" || block.kind === "contrast";
   const base = {
     ...(block.original ?? {}),
     id: block.id,
@@ -125,7 +128,7 @@ function serializeBlock(block: EditableBlock, pack: PackWithType): string {
   return JSON.stringify({ ...base, text: block.value.trim() });
 }
 function knowledgeRows(card: CardWithStats, edits: EditableBlock[], pack: PackWithType): string[] {
-  const originals = editableBlocks(card);
+  const originals = editableBlocks(card, pack);
   const editableIndexes = new Set(originals.map((block) => block.originalIndex));
   const editedByIndex = new Map(edits.filter((block) => block.originalIndex !== null)
     .map((block) => [block.originalIndex, block] as const));
@@ -162,7 +165,7 @@ export default function ReviewCardEditor({ pack, card, onClose, onSaved, onRelat
     Array.isArray(card.data["_accepted_answers"]) ? card.data["_accepted_answers"].join("\n") : "");
   const [appliedKind, setAppliedKind] = useState<AppliedKnowledgeKind>(() => knowledgeKind(card.data, pack.cardType));
   const blockOptions = optionsFor(pack);
-  const [blocks, setBlocks] = useState<EditableBlock[]>(() => editableBlocks(card));
+  const [blocks, setBlocks] = useState<EditableBlock[]>(() => editableBlocks(card, pack));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const dialogRef = useRef<HTMLElement>(null);
@@ -286,7 +289,7 @@ export default function ReviewCardEditor({ pack, card, onClose, onSaved, onRelat
             </div>
             <textarea rows={2} value={block.value} placeholder={def.hint}
               onChange={(event) => changeBlock(block.id, { value: event.target.value })} />
-            {block.kind === "example" && (block.original ? block.original.type === "example" : packShape(pack) !== "rule") ? <div className="cosmos-edit-example-row">
+            {block.kind === "example" && (packShape(pack) !== "rule" || block.original?.type === "example") ? <div className="cosmos-edit-example-row">
               <input type="text" placeholder="Reading / pinyin (optional)" value={block.reading}
                 onChange={(event) => changeBlock(block.id, { reading: event.target.value })} />
               <input type="text" placeholder="Translation (optional)" value={block.meaning}
