@@ -215,7 +215,20 @@ try {
   assert.ok(article.pages[0].blocks.some((block) => block.callout === "rule" && block.calloutLabel === "First principle"));
   if (await page.getByRole("button", { name: "Show pages", exact: true }).count()) await page.getByRole("button", { name: "Show pages", exact: true }).click();
   const rail = page.locator(".ct-rail");
+  const railRow = rail.locator("li").first();
+  const assertMenuOnRight = async () => {
+    const menu = page.getByRole("menu", { name: "Page actions" });
+    await menu.waitFor();
+    const [rowBounds, menuBounds] = await Promise.all([railRow.boundingBox(), menu.boundingBox()]);
+    assert.ok(rowBounds && menuBounds && menuBounds.x >= rowBounds.x + rowBounds.width, "page actions open to the right of the page row");
+    assert.ok(menuBounds.x + menuBounds.width <= 1440 && menuBounds.y + menuBounds.height <= 900, "page actions remain within the viewport");
+  };
+  await railRow.hover();
+  await rail.getByRole("button", { name: "Page 1 actions", exact: true }).click();
+  await assertMenuOnRight();
+  await page.keyboard.press("Escape");
   await rail.getByRole("button", { name: "Page 1", exact: true }).click({ button: "right" });
+  await assertMenuOnRight();
   await page.getByRole("menu", { name: "Page actions" }).getByRole("menuitem", { name: "Rename page" }).click();
   await page.getByRole("dialog", { name: "Rename page" }).getByRole("textbox", { name: /Page name/ }).fill("Guide notes");
   await page.getByRole("button", { name: "Save name", exact: true }).click();
