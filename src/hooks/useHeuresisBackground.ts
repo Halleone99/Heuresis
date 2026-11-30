@@ -128,6 +128,7 @@ export function useHeuresisBackground(page: BackgroundPageKey = "heuresis") {
   const saveTimer = useRef<number | null>(null);
   const pendingSave = useRef<Promise<void>>(Promise.resolve());
   const latestSettings = useRef(settings);
+  const hydrationGeneration = useRef(0);
 
   const saveLocalSettings = useCallback((next: BackgroundSettings) => {
     latestSettings.current = next;
@@ -143,38 +144,40 @@ export function useHeuresisBackground(page: BackgroundPageKey = "heuresis") {
 
   useEffect(() => {
     let active = true;
+    const generation = hydrationGeneration.current;
+    const current = () => active && generation === hydrationGeneration.current;
     const client = supabase;
 
     void (async () => {
       const cached = await readCachedBlob(page);
-      if (!active) return;
+      if (!current()) return;
       if (cached) showBlob(cached);
       try {
         if (!client) return;
         const { data: { session }, error: authError } = await client.auth.getSession();
         if (authError) throw authError;
-        if (!active || !session) return;
+        if (!current() || !session) return;
         const { data: row, error } = await client.from("page_backgrounds").select("storage_path,settings")
           .eq("user_id", session.user.id).eq("page_key", page).maybeSingle();
         if (error) throw error;
-        if (!active) return;
+        if (!current()) return;
         if (!row?.storage_path) {
-          if (cached && navigator.onLine) {
-            showBlob(null);
-            await writeCachedBlob(page, null);
-          }
+          // A legacy device-only image is not proof of an account deletion.
+          // Keep the bytes available for recovery instead of silently erasing them.
+          if (cached) setSyncError("This image is only on this device. Choose it again to save it to your account.");
+          setCloudPath(null);
           return;
         }
         const path = String(row.storage_path);
         setCloudPath(path);
         const download = await client.storage.from(BUCKET).download(path);
         if (download.error) throw download.error;
-        if (!active) return;
+        if (!current()) return;
         showBlob(download.data);
         saveLocalSettings(cloudSettings(row.settings));
         await writeCachedBlob(page, download.data);
       } catch {
-        if (active && navigator.onLine) setSyncError(cached
+        if (current() && navigator.onLine) setSyncError(cached
           ? "The account background could not load. Showing the saved copy on this device."
           : "The account background could not load.");
       } finally {
@@ -232,8 +235,10 @@ export function useHeuresisBackground(page: BackgroundPageKey = "heuresis") {
       const upload = await client.storage.from(BUCKET).upload(path, file, { cacheControl: "3600", contentType: file.type, upsert: false });
       if (upload.error) throw upload.error;
       const next = { ...latestSettings.current, enabled: true };
-      const metadata = await db.from("page_backgrounds").upsert({ user_id: userId, page_key: page, storage_path: path, settings: next, updated_at: new Date().toISOString() }, { onConflict: "user_id,page_key" });
-      if (metadata.error) { await client.storage.from(BUCKET).remove([path]); throw metadata.error; }
+      const metadata = await db.from("page_backgrounds").upsert({ user_id: userId, page_key: page, storage_path: path, settings: next, updated_at: new Date().toISOString() }, { onConflict: "user_id,page_key" }).select("storage_path").single();
+      if (metadata.error) throw metadata.error;
+      if (metadata.data?.storage_path !== path) throw new Error("The account image was not confirmed.");
+      hydrationGeneration.current += 1;
       if (current.data?.storage_path && current.data.storage_path !== path) void client.storage.from(BUCKET).remove([String(current.data.storage_path)]);
       setCloudPath(path); saveLocalSettings(next); showBlob(file); await writeCachedBlob(page, file);
     } finally { setSyncing(false); }
@@ -253,6 +258,7 @@ export function useHeuresisBackground(page: BackgroundPageKey = "heuresis") {
         if (deletion.error) throw deletion.error;
         if (current.data?.storage_path) void client.storage.from(BUCKET).remove([String(current.data.storage_path)]);
       }
+      hydrationGeneration.current += 1;
       setCloudPath(null); showBlob(null); await writeCachedBlob(page, null);
     } finally { setSyncing(false); }
   }, [page, showBlob]);
