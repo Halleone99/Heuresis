@@ -62,7 +62,7 @@ try {
   const page = await context.newPage();
   await page.goto(url);
   const stage = page.locator(".ct-canvas");
-  const field = stage.locator(`[data-block-id="${textId}"] .ap-editable`);
+  const field = stage.locator(`[data-block-id="${textId}"] .ap-text-body.ap-editable`);
   const legacy = stage.locator(`[data-block-id="${legacyId}"] ol`);
   const saved = () => page.waitForFunction(() => document.querySelector(".ct-save")?.textContent === "Saved");
   await field.click();
@@ -159,7 +159,7 @@ try {
   await saved();
   assert.equal(article.pages[0].blocks[0].spaceBefore, "large");
 
-  const legacyField = stage.locator(`[data-block-id="${legacyId}"] .ap-editable`);
+  const legacyField = stage.locator(`[data-block-id="${legacyId}"] .ap-text-body.ap-editable`);
   await legacyField.locator("li").last().click();
   await page.keyboard.press("End");
   await page.keyboard.press("Enter");
@@ -278,10 +278,15 @@ try {
     await quick.getByRole("textbox", { name: "Find a block" }).press("Enter");
     const example = lastPage.locator('.ap-text[data-callout="example"] .ap-text-body').last();
     await example.fill("A new example.");
+    await example.press("Control+/");
+    await quick.getByRole("textbox", { name: "Find a block" }).fill("space");
+    await quick.getByRole("textbox", { name: "Find a block" }).press("Enter");
+    await lastPage.locator(".ap-divider.style-space").last().waitFor();
     await page.keyboard.press("Control+s");
     await saved();
     assert.ok(article.pages.flatMap(p => p.blocks).some(b => b.content === "Keep this paragraph."));
     assert.ok(article.pages.flatMap(p => p.blocks).some(b => b.callout === "example" && b.content === "A new example."));
+    assert.ok(article.pages.flatMap(p => p.blocks).some(b => b.type === "divider" && b.style === "space"));
   }
   console.log("Catalogue editor checks passed in Chromium.");
 } finally {
