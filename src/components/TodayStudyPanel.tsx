@@ -126,8 +126,6 @@ export default function TodayStudyPanel({
   const stageCounts = extra ? backlog : dailyCounts;
   const complete = Boolean(overview && !overview.incomplete && overview.learnAvailable && STAGES.every(stage => dailyCounts[stage] === 0));
   const hasBacklog = STAGES.some(stage => backlog[stage] > 0);
-  const volumeCounts = stageCounts;
-  const volumeTotal = STAGES.reduce((n, stage) => n + stageCounts[stage], 0);
   const maximum = stageCounts[mode];
   const sessionSize = Number(sessionSizeDraft);
   const validSize = Number.isSafeInteger(sessionSize) && sessionSize >= 1 && sessionSize <= maximum;
@@ -286,7 +284,7 @@ export default function TodayStudyPanel({
   const showChart = activityStatus === "ready" && chartTotal > 0;
   const trendRecent = sum(shownValues.slice(7));
   const trendPrevious = sum(shownValues.slice(0, 7));
-  const weekUnit = allStages ? "cards" : mode === "new" ? "new cards" : mode === "learn" ? "exercises" : "reviews";
+  const weekUnit = chartUnit;
   const weekCaption = (n: number, start: Date, end: Date, name: string) =>
     (offset === 0 ? name : rangeLabel(start, end)) + " · " + countText(n) + " " + weekUnit;
   const label = (n: number) => overview ? countText(n) : "—";
@@ -332,7 +330,8 @@ export default function TodayStudyPanel({
   type TodayInfo = { done: number; of: number; title: string; note: string; facts: Array<{ icon: "clock" | "trend" | "back" | "layers"; count: number; label: string }> };
   const today: Record<StudyMode, TodayInfo> = {
     new: {
-      done: newToday, of: quota, title: "new cards started today", note: "Daily target " + countText(quota),
+      done: done.new, of: targets.new, title: "new cards started today · all subjects",
+      note: countText(dailyCounts.new) + " left in this selection · " + countText(newToday) + " started here today",
       facts: [
         { icon: "layers", count: newReady, label: "not started yet" },
         { icon: "trend", count: newLast7, label: "started this week · " + (newLast7 / 7).toFixed(1) + " a day" },
@@ -340,8 +339,8 @@ export default function TodayStudyPanel({
       ],
     },
     learn: {
-      done: learnReady, of: learnCards, title: "ready for Review",
-      note: countText(learnDue) + " to practise today · " + countText(learnReady) + " ready to move",
+      done: done.learn, of: targets.learn, title: "learning cards completed today · all subjects",
+      note: overview?.learnAvailable ? countText(dailyCounts.learn) + " left in this selection · " + countText(learnReady) + " ready for Review · " + countText(Math.max(0, learnCards - learnDue - learnReady)) + " waiting until another day" : "Learning availability unknown",
       facts: [
         { icon: "layers", count: count("learnExercisesToday"), label: "exercises today" },
         { icon: "trend", count: learnExercisesLast7, label: "exercises this week" },
@@ -349,8 +348,8 @@ export default function TodayStudyPanel({
       ],
     },
     review: {
-      done: reviewedToday, of: ready + reviewedToday, title: "reviewed today",
-      note: countText(reviewCards) + " cards in Review in total",
+      done: done.review, of: targets.review, title: "cards reviewed today · all subjects",
+      note: countText(dailyCounts.review) + " left in this selection · " + countText(reviewedToday) + " reviewed here today · " + countText(reviewCards) + " in Review",
       facts: [
         { icon: "clock", count: count("reverseTomorrow"), label: "reverse sides open tomorrow" },
         { icon: "back", count: count("returnedToLearnLast7"), label: "returned to Learn this week" },
@@ -412,11 +411,11 @@ export default function TodayStudyPanel({
         {STAGES.map((stage) => <button type="button" key={stage} role="radio"
           aria-checked={mode === stage} disabled={!overview || stageCounts[stage] === 0}
           className={"sh-stage tone-" + stage + (mode === stage ? " on" : "")}
-          style={{ flexGrow: Math.max(volumeCounts[stage], volumeTotal * .24, 1) }}
+          style={{ flexGrow: 1 }}
           onClick={() => chooseMode(stage)}>
           <span className="sh-stage-label"><i className="sh-dot" /><span className="sh-stage-name">{MODES[stage]}</span>
             <strong>{overview ? countText(stageCounts[stage]) : "—"}</strong><small title={countText(backlog[stage]) + " available in this selection"}>{extra ? "available" : "left today"}</small>
-          </span><i className="sh-stage-track" />
+          </span><i className="sh-stage-track" title={countText(done[stage]) + " of " + countText(targets[stage]) + " daily target completed across all subjects"} style={{ background: `linear-gradient(to right, var(--tone) ${percent(done[stage], targets[stage]) ?? 0}%, color-mix(in srgb, var(--tone) 15%, transparent) ${percent(done[stage], targets[stage]) ?? 0}%)` }} />
         </button>)}
       </div>
       <div className="sh-start-area" ref={startRef}>
@@ -454,7 +453,7 @@ export default function TodayStudyPanel({
         <span className="sh-stats-summary" title={view === "activity" ? "Each card counts once per stage each day. A card can appear in more than one stage." : undefined}>{view === "activity"
           ? showChart ? <><strong>{countText(chartTotal)}</strong> {chartUnit} · <strong>{(chartTotal / 14).toFixed(1)}</strong> a day</>
             : activityStatus === "loading" ? "Loading activity…" : "—"
-          : view === "today" ? "Today so far" : "How well it is sticking"}</span>
+          : view === "today" ? "Daily progress · all subjects" : "How well it is sticking"}</span>
         <span className="sh-head-grow" />
         {view === "activity" ? <div className="sh-date-nav">
           <button aria-label="Earlier 14 days" type="button" onClick={() => setOffset((n) => n + 1)}><ChevronLeft size={14} /></button>
@@ -519,9 +518,9 @@ export default function TodayStudyPanel({
         {STAGES.map((stage) => { const t = today[stage]; return <div className={"sh-today-row tone-" + stage} key={stage}>
           <span><i className="sh-dot" />{MODES[stage]}</span>
           <div className="sh-today-all-meter"><i style={{ width: (percent(t.done, t.of) ?? 0) + "%" }} /></div>
-          <strong>{overview ? countText(t.done) + " of " + countText(t.of) : "—"} <small>{stage === "new" ? "daily target" : stage === "learn" ? "ready to move on" : "done today"}</small></strong>
+          <strong>{overview ? countText(t.done) + " of " + countText(t.of) : "—"} <small>{"daily target · all subjects"}</small></strong>
         </div>; })}
-        <p>{label(count("reverseTomorrow"))} reverse sides open tomorrow</p>
+        <p>{label(count("reverseTomorrow"))} reverse sides open tomorrow in this selection</p>
       </div> : <div className={"sh-today tone-" + mode}>
         <div className="sh-today-main">
           <div className="sh-today-n"><strong>{label(selectedToday.done)}</strong><span>/ {label(selectedToday.of)}</span></div>

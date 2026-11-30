@@ -17,3 +17,12 @@ for (const stage of ["new", "learn", "review"]) for (let share = 0; share <= 100
 }
 assert.deepEqual(allocateStudy(1, { new: 33, learn: 33, review: 34 }), { new: 0, learn: 0, review: 1 });
 console.log("Daily study limits: OK");
+
+const panel = readFileSync(new URL("../src/components/TodayStudyPanel.tsx", import.meta.url), "utf8");
+for (const stage of ["new", "learn", "review"]) {
+  assert.ok(panel.includes("done: done." + stage + ", of: targets." + stage), "Today must use the same global daily budget as its queue");
+}
+assert.ok(panel.includes("learnCards - learnDue - learnReady"), "Explain cards not currently actionable");
+assert.ok(panel.includes("percent(done[stage], targets[stage])"), "Stage bars show daily progress, not selection alone");
+assert.ok(panel.includes("const weekUnit = chartUnit"), "Activity captions use the same counting unit as the chart");
+assert.deepEqual(dailyStudyRemaining(target, { new: 6, learn: 12, review: 42 }, { new: 1, learn: 1, review: 1 }), { new: 0, learn: 0, review: 0 }, "Changing subject cannot reset the shared budget");
