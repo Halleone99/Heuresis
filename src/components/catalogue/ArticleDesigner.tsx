@@ -680,7 +680,7 @@ function DesignerStudio({ articleId }: { articleId: string }) {
         }
         // Plain slash at the start of a line; Ctrl+/ works anywhere. Ordinary
         // slashes in dates, fractions, URLs and text are never consumed.
-        if (editable && event.key === "/" && !event.shiftKey) {
+        if (editable && event.key === "/") {
           const selection = window.getSelection();
           const range = selection?.rangeCount ? selection.getRangeAt(0) : null;
           if (range && editable.contains(range.startContainer) && selection?.isCollapsed) {
@@ -1017,6 +1017,8 @@ function PageMenu({ index, count, onAction }: { index: number; count: number; on
 function AddBlockMenu({ onPick, onClose, quick }: { onPick: (type: AddableBlock) => void; onClose: () => void; quick?: { x: number; y: number } }) {
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
+  const quickList = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (quick) quickList.current?.querySelector(".is-active")?.scrollIntoView({ block: "nearest" }); }, [active, query, quick]);
   const items = [
     ...ADDABLE.map((type) => ({ type, label: type === "subheading" ? "Subheading" : BLOCK_LABELS[type as BlockType], icon: type === "subheading" ? <Heading size={14} /> : BLOCK_ICONS[type as BlockType] })),
     ...CALLOUT_VARIANTS.map((variant) => ({ type: `callout-${variant}` as AddableBlock, label: CALLOUTS[variant], icon: CALLOUT_ICONS[variant] })),
@@ -1030,7 +1032,7 @@ function AddBlockMenu({ onPick, onClose, quick }: { onPick: (type: AddableBlock)
         else if (event.key === "Enter" && items[active]) { event.preventDefault(); onPick(items[active].type); }
       }}>
       <input autoFocus aria-label="Find a block" placeholder="Find a block…" value={query} onChange={(event) => { setQuery(event.target.value); setActive(0); }} />
-      <div className="ct-quick-block-items">
+      <div ref={quickList} className="ct-quick-block-items">
         {items.map((item, index) => <button key={item.type} type="button" className={index === active ? "is-active" : ""} onMouseEnter={() => setActive(index)} onClick={() => onPick(item.type)}>{item.icon}<span>{item.label}</span></button>)}
         {!items.length ? <span className="ct-quiet">No matching blocks</span> : null}
       </div>
