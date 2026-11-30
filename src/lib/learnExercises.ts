@@ -6,6 +6,7 @@ import { packShape } from "./teachingShape";
 import type { KnowledgeKind } from "./knowledgeKinds";
 import { appliedSkill, buildAppliedQuestionRound, buildAppliedRound, SKILL_LABEL, toRuleCard, type RoundHistory } from "./appliedExercises";
 import { hash, rng, shuffle, tiles, uniqueBy } from "./learnRandom";
+import { workspaceExampleBlocks } from "./cardExamples";
 
 /**
  * The five exercises of a Learning round.
@@ -72,6 +73,8 @@ type Base = {
   explain: string;
   /** Cases this exercise shows (normalised situations), so later rounds can prefer unseen ones. */
   uses?: string[];
+  /** Saved language example used by this exercise, for within-round variety. */
+  contextSource?: string;
 };
 
 export type Choice = { id: string; label: string; lang?: string; /** What this option really is, for feedback. */ note?: string };
@@ -176,20 +179,6 @@ export function writtenForm(term: string) {
   return clean(text) || clean(term);
 }
 
-function workspaceExamples(card: CardWithStats): LearnExample[] {
-  const raw = card.data["_workspace_blocks"];
-  if (!Array.isArray(raw)) return [];
-  return raw.flatMap((entry) => {
-    try {
-      const value = JSON.parse(entry) as Record<string, unknown>;
-      if (value.type !== "example") return [];
-      const source = clean(typeof value.source === "string" ? value.source : String(value.text ?? "").split("\n")[0]);
-      if (!source) return [];
-      return [{ source, reading: clean(typeof value.reading === "string" ? value.reading : ""), translation: clean(typeof value.translation === "string" ? value.translation : "") }];
-    } catch { return []; }
-  });
-}
-
 /** The language of a topic: its subject first, then its own title, then its card type. */
 export function packLanguage(pack: PackWithType, collectionTitle?: string | null): LanguageKey | null {
   // An Applied topic is not a language topic, whatever its title ("German export control").
@@ -213,7 +202,13 @@ export function toLearnCard(card: CardWithStats, pack: PackWithType, language: L
       translation: clean(fieldText(card.data, exampleTranslationField?.key)),
     });
   }
-  for (const extra of workspaceExamples(card)) if (!examples.some((item) => item.source === extra.source)) examples.push(extra);
+  for (const { source, reading, translation } of workspaceExampleBlocks(card.data)) {
+    const existing = examples.find((item) => item.source === source && (!item.translation || !translation || item.translation === translation));
+    if (existing) {
+      existing.reading ||= reading;
+      existing.translation ||= translation;
+    } else examples.push({ source, reading, translation });
+  }
   if (packShape(pack) === "rule") return toRuleCard(card, pack, { term, meaning, examples });
   const form = writtenForm(term);
   return {
@@ -282,7 +277,7 @@ function pickRivals(card: LearnCard, pool: LearnCard[], random: () => number, fi
 /* Builders                                                                    */
 /* ------------------------------------------------------------------------- */
 
-type Context = { card: LearnCard; pool: LearnCard[]; round: number; hard?: boolean };
+type Context = { card: LearnCard; pool: LearnCard[]; round: number; hard?: boolean; usedExamples?: ReadonlySet<string> };
 type Draft = Omit<ChoiceExercise, "position" | "stage" | "v"> | Omit<BuildExercise, "position" | "stage" | "v">
   | Omit<GapsExercise, "position" | "stage" | "v"> | Omit<TypeExercise, "position" | "stage" | "v">
   | Omit<JudgeExercise, "position" | "stage" | "v">;
@@ -444,21 +439,25 @@ function sentencePieces(example: LearnExample, han: boolean): { pieces: string[]
   return { pieces: tokens, joiner: " " };
 }
 
-function exampleFor(card: LearnCard, round: number, need: (example: LearnExample) => boolean): LearnExample | null {
+function exampleFor(card: LearnCard, round: number, need: (example: LearnExample) => boolean, used?: ReadonlySet<string>): LearnExample | null {
   const usable = card.examples.filter(need);
-  return usable.length ? usable[(round - 1) % usable.length] : null;
+  if (!usable.length) return null;
+  const index = (round - 1) % usable.length;
+  const ordered = [...usable.slice(index), ...usable.slice(0, index)];
+  return ordered.find((item) => !used?.has(item.source)) ?? ordered[0];
 }
 
-const buildSentence: Builder = ({ card, round }, random) => {
+const buildSentence: Builder = ({ card, round, usedExamples }, random) => {
   const example = exampleFor(card, round, (item) => {
     const { pieces } = sentencePieces(item, HAN.test(item.source));
     return Boolean(item.translation) && pieces.length >= 4 && pieces.length <= 11;
-  });
+  }, usedExamples);
   if (!example) return null;
   const han = HAN.test(example.source);
   const { pieces, joiner } = sentencePieces(example, han);
   if (new Set(pieces).size < 3) return null;
   return {
+    contextSource: example.source,
     format: "build", kind: "build-sentence", tiles: tiles(pieces, random), answer: pieces, joiner, lang: tag(card),
     prompt: {
       ask: example.translation ? "Build the sentence that says this." : `Build the example sentence for “${card.form}”.`,
@@ -689,8 +688,8 @@ function containsClozeAnswer(candidate: string, answer: string): boolean {
   return false;
 }
 
-const clozeChoice: Builder = ({ card, pool, round }, random) => {
-  const example = exampleFor(card, round, (item) => Boolean(locateInSentence(card, item.source)));
+const clozeChoice: Builder = ({ card, pool, round, usedExamples }, random) => {
+  const example = exampleFor(card, round, (item) => Boolean(locateInSentence(card, item.source)), usedExamples);
   if (!example) return null;
   const range = locateInSentence(card, example.source)!;
   // A term can contain glosses or alternative forms. Only the word actually present in
@@ -706,6 +705,7 @@ const clozeChoice: Builder = ({ card, pool, round }, random) => {
     ...rivals.map((other) => ({ id: other.id, label: other.form, lang: tag(other), note: `${other.form} means “${other.meaning}”.` })),
   ], random);
   return {
+    contextSource: example.source,
     format: "choice", kind: "cloze-choice", layout: card.wordSized ? "grid" : "list", choices, answerId: card.id,
     prompt: { ask: "Which word belongs in this sentence?", text: gapped, sub: example.translation || undefined, lang: tag(card) },
     solution: answer,
@@ -714,13 +714,14 @@ const clozeChoice: Builder = ({ card, pool, round }, random) => {
 };
 
 /** Recall the exact form used in a saved example, including inflections. */
-const clozeType: Builder = ({ card, round }) => {
+const clozeType: Builder = ({ card, round, usedExamples }) => {
   if (!card.language && !card.han) return null;
-  const example = exampleFor(card, round, (item) => Boolean(locateInSentence(card, item.source)));
+  const example = exampleFor(card, round, (item) => Boolean(locateInSentence(card, item.source)), usedExamples);
   if (!example) return null;
   const range = locateInSentence(card, example.source)!;
   const expected = example.source.slice(range.start, range.end);
   return {
+    contextSource: example.source,
     format: "type", kind: "cloze-type", accepted: [{ value: expected, kind: "exact" }],
     lang: tag(card), language: card.language, placeholder: "Type the missing word or phrase",
     prompt: { ask: "Complete this saved example from memory.", text: example.source.slice(0, range.start) + "＿＿＿" + example.source.slice(range.end), sub: example.translation || undefined, lang: tag(card) },
@@ -729,11 +730,12 @@ const clozeType: Builder = ({ card, round }) => {
 };
 
 /** Reproduce a saved example using its translation; do not invent sentences. */
-const exampleWrite: Builder = ({ card, round }) => {
+const exampleWrite: Builder = ({ card, round, usedExamples }) => {
   if (!card.language && !card.han) return null;
-  const example = exampleFor(card, round, (item) => Boolean(item.translation) && Array.from(item.source).length <= 100 && item.source !== item.translation);
+  const example = exampleFor(card, round, (item) => Boolean(item.translation) && Array.from(item.source).length <= 100 && item.source !== item.translation, usedExamples);
   if (!example) return null;
   return {
+    contextSource: example.source,
     format: "type", kind: "example-write", accepted: [{ value: example.source, kind: "exact" }],
     lang: tag(card), language: card.language, placeholder: "Write the original example sentence",
     prompt: { ask: "Reproduce the saved example sentence.", text: example.translation },
@@ -741,8 +743,8 @@ const exampleWrite: Builder = ({ card, round }) => {
   };
 };
 
-const exampleMeaning: Builder = ({ card, pool, round }, random) => {
-  const example = exampleFor(card, round, (item) => Boolean(item.translation));
+const exampleMeaning: Builder = ({ card, pool, round, usedExamples }, random) => {
+  const example = exampleFor(card, round, (item) => Boolean(item.translation), usedExamples);
   if (!example) return null;
   const others = uniqueBy(pool.filter((other) => other.id !== card.id).flatMap((other) => other.examples.filter((item) => item.translation)),
     (item) => normaliseAnswer(item.translation)).filter((item) => normaliseAnswer(item.translation) !== normaliseAnswer(example.translation));
@@ -753,6 +755,7 @@ const exampleMeaning: Builder = ({ card, pool, round }, random) => {
     ...wrong.map((item, index) => ({ id: `w${index}`, label: item.translation, note: `That is “${item.source}”.` })),
   ], random);
   return {
+    contextSource: example.source,
     format: "choice", kind: "example-meaning", layout: "list", choices, answerId: "answer",
     prompt: { ask: "What does this sentence mean?", text: example.source, sub: example.reading || undefined, lang: tag(card) },
     solution: example.translation, explain: `${example.source} — ${example.translation}`,
@@ -760,9 +763,9 @@ const exampleMeaning: Builder = ({ card, pool, round }, random) => {
 };
 
 /** For knowledge cards: which concept does this explanation belong to? */
-const matchExample: Builder = ({ card, pool, round }, random) => {
+const matchExample: Builder = ({ card, pool, round, usedExamples }, random) => {
   if (card.han || card.language) return null;
-  const example = exampleFor(card, round, (item) => words(item.source) >= 5);
+  const example = exampleFor(card, round, (item) => words(item.source) >= 5, usedExamples);
   if (!example) return null;
   const rivals = pickRivals(card, pool, random, "form");
   if (rivals.length < 2) return null;
@@ -773,6 +776,7 @@ const matchExample: Builder = ({ card, pool, round }, random) => {
     ...rivals.map((other) => ({ id: other.id, label: other.form, note: `${other.form}: ${other.meaning}` })),
   ], random);
   return {
+    contextSource: example.source,
     format: "choice", kind: "match-example", layout: "list", choices, answerId: card.id,
     prompt: { ask: "Which concept does this describe?", text: shown },
     solution: card.form, explain: `${card.form}: ${card.meaning}`,
@@ -897,11 +901,12 @@ export function buildRound(input: { card: LearnCard; pool: LearnCard[]; round: n
   const round = Math.max(1, Math.floor(input.round));
   const isHard = (position: number) => (input.mastery ?? 0) + (position - 1) * 10 >= 50;
   const used = new Set<StandardKind>();
+  const usedExamples = new Set<string>();
   const plan: Exercise[] = [];
 
   const attempt = (kind: StandardKind, position: number, stage: LearnStage): Exercise | null => {
     const hard = isHard(position);
-    const draft = BUILDERS[kind]({ card, pool: input.pool, round: round + (hard && position >= 3 ? position - 2 : 0), hard }, rng(`${input.seed}:${position}:${kind}`));
+    const draft = BUILDERS[kind]({ card, pool: input.pool, round: round + (hard && position >= 3 ? position - 2 : 0), hard, usedExamples }, rng(`${input.seed}:${position}:${kind}`));
     return draft ? { ...draft, v: 1, position, stage } as Exercise : null;
   };
 
@@ -921,9 +926,12 @@ export function buildRound(input: { card: LearnCard; pool: LearnCard[]; round: n
       };
       preferred = [...harder[stage], ...preferred.filter((kind) => !harder[stage].includes(kind))];
     }
+    if ((card.language || card.han) && card.examples.length > 1 && stage === "reconstruction") {
+      preferred = ["build-sentence", ...preferred.filter((kind) => kind !== "build-sentence")];
+    }
     const fitting = preferred.filter((kind) => !used.has(kind)).map((kind) => attempt(kind, position, stage)).filter((item): item is Exercise => Boolean(item));
     let chosen: Exercise | null = fitting.length
-      ? fitting[hard || stage === "recall" ? 0 : (round - 1) % fitting.length] : null;
+      ? fitting[hard || stage === "recall" || (stage === "reconstruction" && fitting[0].kind === "build-sentence" && card.examples.length > 1) ? 0 : (round - 1) % fitting.length] : null;
     if (!chosen) {
       for (const kind of SUBSTITUTES) {
         if (used.has(kind)) continue;
@@ -934,6 +942,7 @@ export function buildRound(input: { card: LearnCard; pool: LearnCard[]; round: n
     // A card with a term and a meaning can always be asked for from its outline or from memory.
     chosen ??= attempt(stage === "recall" ? "recall-type" : "recall-guided", position, stage)!;
     used.add(chosen.kind as StandardKind);
+    if (chosen.contextSource) usedExamples.add(chosen.contextSource);
     plan.push(chosen);
   });
   return plan;

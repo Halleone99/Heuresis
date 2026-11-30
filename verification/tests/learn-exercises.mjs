@@ -224,5 +224,35 @@ const manualRecall = buildRound({ card: manual, pool: [manual], round: 1, seed: 
 check(checkExercise(manualRecall, { format: "type", text: "заявка" }).correct,
   "A saved explicitly accepted alternative is recognised in recall");
 
+
+console.log("— additional examples from Sort and Review share the same Learn pool");
+{
+  const type = { name: "German", field_schema: [
+    { key: "term", role: "term" }, { key: "meaning", role: "meaning" },
+    { key: "example", role: "example" }, { key: "translation", role: "example_translation" },
+  ] };
+  const pack = { title: "German", cardType: type };
+  const first = "Ich lerne jeden Tag Deutsch.";
+  const second = "Wir lernen heute zusammen Deutsch.";
+  const third = "Sie lernt jeden Morgen Deutsch.";
+  const data = { term: "Deutsch", meaning: "German", example: first, translation: "I learn German every day.",
+    _workspace_blocks: [
+      JSON.stringify({ id: "2", type: "text", dim: "examples", text: "**" + second + "**\n\nWe learn German together today." }),
+      JSON.stringify({ id: "3", type: "example", dim: "examples", source: third, reading: "", translation: "She learns German every morning." }),
+      JSON.stringify({ id: "duplicate", type: "example", source: first }),
+      JSON.stringify({ id: "note", type: "text", dim: "notes", text: "Not an example" }),
+    ] };
+  const item = toLearnCard({ id: "multi", data }, pack, "de");
+  check(item.examples.length === 3 && item.examples[1].source === second && item.examples[1].translation === "We learn German together today." && item.examples[2].source === third,
+    "primary, legacy Sort and structured Review examples are parsed, deduplicated and paired");
+  const pool = [item, ...topics["German (B1)"]];
+  const plan = buildRound({ card: item, pool, round: 1, seed: "contexts", mastery: 60 });
+  const contexts = plan.map(exercise => exercise.contextSource).filter(Boolean);
+  check(plan.length === 5 && new Set(contexts).size === 3, "a mature round uses three different contexts when all are eligible");
+  check(plan.some(exercise => exercise.kind === "example-write") && plan.some(exercise => exercise.kind === "cloze-type"), "written example recall and contextual typing are retained");
+  const all = new Set(Array.from({ length: 6 }, (_, index) => buildRound({ card: item, pool, round: index + 1, seed: "rotation", mastery: 60 })).flatMap(plan => plan.map(exercise => exercise.contextSource).filter(Boolean)));
+  check([first, second, third].every(source => all.has(source)), "all saved examples enter exercise rotation");
+}
+
 console.log(failed ? `FAILED (${failed})` : "All Learn exercise checks passed.");
 process.exit(failed ? 1 : 0);

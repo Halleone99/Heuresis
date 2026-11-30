@@ -9,13 +9,14 @@ import { removeHeuresisCardImage, signHeuresisCardImages, uploadHeuresisCardImag
 import { languageFromName, languageFromScript } from "../lib/languages";
 import { AUTO_LAYERS, deleteHighlightRule, listHighlightRules, readAutoLayers, writeAutoLayers, type AutoLayer, type HighlightRule } from "../lib/highlights";
 import { packShape } from "../lib/teachingShape";
+import { readExampleBlock, workspaceExampleBlocks } from "../lib/cardExamples";
 import { FIELD_SECTIONS, KNOWLEDGE_SECTIONS, SECTION_ROLE, STRUCTURE_SECTIONS, knowledgeKind, sectionHelp, sectionLabel, sectionPlaceholder, structureSections, type AppliedSection, type KnowledgeKind } from "../lib/knowledgeKinds";
 
 const BLOCKS_KEY = "_workspace_blocks";
 export type Dimension = "examples" | "neighbours" | "components" | "structure" | "origin" | "facts" | "hook" | "picture" | "notes"
   /** Applied cards only: the Rule card type's list fields. Never stored as free blocks. */
   | "conditions" | "exceptions" | "steps";
-type TextBlock = { id: string; type: "text"; text: string; dim: Dimension };
+type TextBlock = { id: string; type: "text"; text: string; dim: Dimension; original?: Record<string, unknown> };
 type ImageBlock = { id: string; type: "image"; path: string; caption: string; dim: Dimension };
 type Block = TextBlock | ImageBlock;
 export type DirectionInfo21 = { state: string; lastSeen: string; results: string; otherWay: string };
@@ -78,6 +79,10 @@ function parseBlocks(data: CardWithStats["data"]): Block[] {
       const value = JSON.parse(entry) as Record<string, unknown>;
       const dim = value.dim === "contrast" ? "neighbours"
         : typeof value.dim === "string" && ids.has(value.dim as Dimension) ? value.dim as Dimension : "notes";
+      if (value.type === "example" && typeof value.id === "string") {
+        const example = readExampleBlock(value);
+        if (example) return [{ id: value.id, type: "text", dim: "examples", text: [example.source, example.reading, example.translation].filter(Boolean).join("\n"), original: value }];
+      }
       if (value.type === "text" && typeof value.id === "string" && typeof value.text === "string")
         return [{ id: value.id, type: "text", text: value.text, dim }];
       if (value.type === "image" && typeof value.id === "string" && typeof value.path === "string")
@@ -89,16 +94,8 @@ function parseBlocks(data: CardWithStats["data"]): Block[] {
 
 /** Reads a stored example block as sentence / translation lines, for the card face. */
 export function firstExampleBlock(data: CardWithStats["data"]): { id: string; sentence: string; reading: string; translation: string } | null {
-  const block = parseBlocks(data).find((item): item is TextBlock => item.type === "text" && item.dim === "examples");
-  if (!block) return null;
-  // RichEditor separates paragraphs with blank lines; Shift+Enter gives a single newline. Accept both.
-  const lines = block.text.split(/\n+/).map((line) => line
-    .replace(/^\s*(?:>|[-*+]|\d+\.|#{1,6})\s+/, "")
-    .replace(/(\*\*|__|==|`)/g, "").replace(/(^|\s)[*_](\S[^*_]*\S|\S)[*_](?=\s|$|[.,;:!?])/g, "$1$2")
-    .trim()).filter(Boolean);
-  if (!lines.length) return null;
-  // Three lines are sentence, reading, translation; two lines are sentence and translation.
-  return { id: block.id, sentence: lines[0], reading: lines.length >= 3 ? lines.slice(1, -1).join(" ") : "", translation: lines.length > 1 ? lines[lines.length - 1] : "" };
+  const block = workspaceExampleBlocks(data)[0];
+  return block ? { id: block.id, sentence: block.source, reading: block.reading, translation: block.translation } : null;
 }
 
 /** Sort's left rail is editable knowledge, not a second card editor or a review grade. */
@@ -249,17 +246,27 @@ export default function SortEnrichmentPanel({ pack, card, request, side = "all",
     if (fieldOnly(dim)) { stopAdding(); setRevealed(dim); return; }
     setRevealed(null);
     setAdding(dim); setMode(kind); setEditingId(existing?.id ?? null);
-    setDraft(existing?.text ?? "");
+    if (dim === "examples" && !applied && !conceptual) {
+      const example = existing ? readExampleBlock(existing.original ?? existing) : null;
+      setDraft(example?.source ?? ""); setReading(example?.reading ?? ""); setMeaning(example?.translation ?? "");
+    } else setDraft(existing?.text ?? "");
   }
   async function writeBlocks(next: Block[]) {
-    const saved = await patchCardData(card.id, { [BLOCKS_KEY]: next.map((block) => JSON.stringify(block)) });
+    // Do not discard other editors' block types or metadata when saving one detail.
+    const recognised = new Set(blocks.map((block) => block.id));
+    const raw = data[BLOCKS_KEY];
+    const untouched = Array.isArray(raw) ? raw.filter((entry) => {
+      try { return !recognised.has(JSON.parse(entry)?.id); } catch { return true; }
+    }) : [];
+    const saved = await patchCardData(card.id, { [BLOCKS_KEY]: [...next.map((block) => JSON.stringify(block.type === "text" && block.original ? block.original : block)), ...untouched] });
     setData(saved);
     onDataChanged?.(saved);
     onChanged();
     flashSaved();
   }
   async function saveText() {
-    const text = study21 ? (detailEditor.current?.getMarkdown() ?? draft) : (detailEditor.current?.getMarkdown() || draft);
+    const structuredExample = adding === "examples" && !applied && !conceptual;
+    const text = structuredExample ? draft : study21 ? (detailEditor.current?.getMarkdown() ?? draft) : (detailEditor.current?.getMarkdown() || draft);
     if (!adding || busy) return;
     if (!text.trim()) {
       // Clearing an existing block removes it; an empty new block is simply dropped.
@@ -267,11 +274,21 @@ export default function SortEnrichmentPanel({ pack, card, request, side = "all",
       else stopAdding();
       return;
     }
-    const unchanged = editingId && blocks.some((block) => block.id === editingId && block.type === "text" && block.text.trim() === text.trim());
+    const unchanged = !structuredExample && editingId && blocks.some((block) => block.id === editingId && block.type === "text" && block.text.trim() === text.trim());
     if (unchanged) { stopAdding(); return; }
     setBusy(true); setError("");
     try {
-      const next: TextBlock = { id: editingId ?? crypto.randomUUID(), type: "text", text: text.trim(), dim: adding };
+      const id = editingId ?? crypto.randomUUID();
+      const next: TextBlock = { id, type: "text", text: text.trim(), dim: adding };
+      if (structuredExample) {
+        const original = blocks.find((block): block is TextBlock => block.id === id && block.type === "text")?.original;
+        const source = text.trim();
+        const translation = meaning.trim();
+        const exampleReading = reading.trim();
+        next.text = [source, exampleReading, translation].filter(Boolean).join("\n");
+        next.original = { ...original, id, type: "example", dim: "examples", schema_version: 2,
+          source, reading: exampleReading, translation, text: next.text };
+      }
       await writeBlocks(editingId ? blocks.map((block) => block.id === editingId ? next : block) : [...blocks, next]);
       stopAdding();
     } catch (err) { setError(err instanceof Error ? err.message : "Could not save this detail."); throw err; }
@@ -366,6 +383,12 @@ export default function SortEnrichmentPanel({ pack, card, request, side = "all",
   }
 
   function textEditor(dim: Dimension) {
+    if (dim === "examples" && !applied && !conceptual) return <div className="sort-enrich-editor sort-enrich-word-editor" onBlurCapture={commitEditor}>
+      <textarea autoFocus aria-label="Example sentence" placeholder="Sentence" rows={2} value={draft} onChange={(event) => setDraft(event.target.value)} />
+      {(selectedLang === "zh" || reading) ? <input aria-label="Example reading" placeholder="Reading / pinyin" value={reading} onChange={(event) => setReading(event.target.value)} /> : null}
+      <textarea aria-label="Example translation" placeholder="Translation (optional)" rows={2} value={meaning} onChange={(event) => setMeaning(event.target.value)} />
+      <button type="button" disabled={busy || !draft.trim()} onClick={() => void track(saveText()).catch(() => undefined)}>Save example</button>
+    </div>;
     return <div className="sort-enrich-editor" onBlurCapture={commitEditor}>
       <RichEditor ref={detailEditor} resetKey={(editingId ?? "new") + ":" + card.id + ":" + dim}
         value={draft} compactToolbar={!study21} compactStudy21={study21} ariaLabel={"Write " + labels[dim].toLowerCase()}
