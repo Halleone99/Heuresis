@@ -55,7 +55,8 @@ const BLOCK_ICONS: Record<BlockType, ReactNode> = {
   text: <Type size={15} />, heading: <Heading size={15} />, image: <ImagePlus size={15} />, "image-text": <Columns2 size={15} />,
   contents: <ListOrdered size={15} />, quote: <Quote size={15} />, divider: <Minus size={15} />, caption: <Rows3 size={15} />, cover: <BookOpenCheck size={15} />,
 };
-const ADDABLE: BlockType[] = ["text", "heading", "contents", "image", "image-text", "quote", "divider", "caption", "cover"];
+type AddableBlock = BlockType | "subheading";
+const ADDABLE: AddableBlock[] = ["text", "heading", "subheading", "contents", "image", "image-text", "quote", "divider", "caption", "cover"];
 
 type ImageTarget = { kind: "block"; blockId: string } | { kind: "cover" };
 
@@ -480,7 +481,7 @@ function DesignerStudio({ articleId }: { articleId: string }) {
     }
   }
 
-  const addBlock = (type: BlockType, pageId: string, index: number) => {
+  const addBlock = (type: AddableBlock, pageId: string, index: number) => {
     setAddMenu(null);
     const current = articleRef.current;
     if (!current) return;
@@ -494,7 +495,7 @@ function DesignerStudio({ articleId }: { articleId: string }) {
       setSelectedId(cover.id);
       return;
     }
-    const block = newBlock(type);
+    const block: Block = type === "subheading" ? { ...newBlock("heading"), level: "subheading" } as Block : newBlock(type);
     apply((article) => ({ ...article, pages: insertBlock(article.pages, pageId, index, block) }));
     setSelectedId(block.id);
     if (type === "image" || type === "image-text") setImageTarget({ kind: "block", blockId: block.id });
@@ -923,12 +924,12 @@ function PageMenu({ index, count, onAction }: { index: number; count: number; on
   ]} />;
 }
 
-function AddBlockMenu({ onPick, onClose }: { onPick: (type: BlockType) => void; onClose: () => void }) {
+function AddBlockMenu({ onPick, onClose }: { onPick: (type: AddableBlock) => void; onClose: () => void }) {
   return <div className="ws-dialog-backdrop ct-add-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
     <div className="ct-add-menu" role="dialog" aria-modal="true" aria-label="Add block" onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); onClose(); } }}>
       <h2>Add block</h2>
       <div>{ADDABLE.map((type, index) => <button key={type} type="button" autoFocus={index === 0} onClick={() => onPick(type)}>
-        {BLOCK_ICONS[type]}<span>{BLOCK_LABELS[type]}</span></button>)}</div>
+        {type === "subheading" ? <Heading size={14} /> : BLOCK_ICONS[type]}<span>{type === "subheading" ? "Subheading" : BLOCK_LABELS[type]}</span></button>)}</div>
     </div>
   </div>;
 }
@@ -984,7 +985,8 @@ function BlockToolbar({ block, pageIndex, pageCount, index, blocksOnPage, positi
       break;
     case "heading":
       specific = <>
-        {block.level === "section" ? <span className="ct-tool-group">
+        {block.level !== "opening" ? <Segmented label="Heading level" value={block.level} onChange={(level) => onPatch({ level })} options={[{ value: "section", label: "Heading" }, { value: "subheading", label: "Subheading" }]} /> : null}
+        {block.level !== "opening" ? <span className="ct-tool-group">
           <button type="button" aria-label="Bold" title="Bold (Ctrl+B)" onClick={format("bold")}><Bold size={15} /></button>
           <button type="button" aria-label="Italic" title="Italic (Ctrl+I)" onClick={format("italic")}><Italic size={15} /></button>
           <button type="button" aria-label="Bulleted list" title="Bulleted list" onClick={format("ul")}><List size={15} /></button>

@@ -115,7 +115,7 @@ function RichField({ value, className, onChange, placeholder, label }: {
 }
 
 function PlainField({ value, className, onChange, placeholder, label, multiline = false, as = "div" }: {
-  value: string; className: string; onChange: (value: string) => void; placeholder: string; label: string; multiline?: boolean; as?: "div" | "h1" | "h2" | "p";
+  value: string; className: string; onChange: (value: string) => void; placeholder: string; label: string; multiline?: boolean; as?: "div" | "h1" | "h2" | "h3" | "p";
 }) {
   const designer = useDesigner();
   const ref = useRef<HTMLElement>(null);
@@ -288,7 +288,7 @@ function BlockBody({ block, article, kicker, titleOnCover, folioOffset }: { bloc
       return <>
         {block.kicker.trim() || selected ? <PlainField className="ap-kicker" value={block.kicker} label="Section label" placeholder="Label (optional), e.g. I or Part One"
           onChange={(kickerText) => patch({ kicker: kickerText })} /> : null}
-        <PlainField as="h2" className="ap-section-title" value={block.text} label="Heading" placeholder="Section heading" onChange={(text) => patch({ text })} />
+        <PlainField as={block.level === "subheading" ? "h3" : "h2"} className="ap-section-title" value={block.text} label={block.level === "subheading" ? "Subheading" : "Heading"} placeholder={block.level === "subheading" ? "Subheading" : "Section heading"} onChange={(text) => patch({ text })} />
         {block.intro.trim() || selected ? <RichField className="ap-standfirst" value={block.intro} label="Section introduction" placeholder="Introduction (optional)"
           onChange={(intro) => patch({ intro })} /> : null}
       </>;

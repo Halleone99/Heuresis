@@ -11,10 +11,11 @@ import {
  * person fills it from their files or from Wikimedia Commons, and an empty frame
  * is left out when reading and in the PDF.
  */
-export type CompositionId = "text" | "section" | "picture-text" | "picture-beside" | "full-picture" | "quotation" | "cover";
+export type CompositionId = "text" | "section" | "picture-text" | "picture-beside" | "full-picture" | "quotation" | "cover" | "contents";
 
 export const COMPOSITIONS: Array<{ id: CompositionId; label: string; description: string }> = [
   { id: "text", label: "Text", description: "Running text, ready to write in." },
+  { id: "contents", label: "Table of contents", description: "An automatically generated contents page; choose from three styles." },
   { id: "section", label: "New section", description: "A section heading and introduction, then text with a drop initial." },
   { id: "picture-text", label: "Picture above text", description: "A wide picture with its caption, then two columns of text." },
   { id: "picture-beside", label: "Picture beside text", description: "A tall picture with the text running beside it." },
@@ -30,6 +31,7 @@ const beside = (extra: Partial<ImageTextBlock> = {}): ImageTextBlock => ({ ...(n
 export function compositionBlocks(id: CompositionId): Block[] {
   switch (id) {
     case "text": return [text()];
+    case "contents": return [newBlock("contents")];
     case "section": return [newBlock("heading") as HeadingBlock, text({ dropCap: true })];
     case "picture-text": return [picture({ frame: "3:2" }), text({ columns: 2 })];
     case "picture-beside": return [beside({ frame: "4:5" }), text()];

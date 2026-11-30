@@ -283,7 +283,7 @@ function splitText(block: TextBlock, blockElement: HTMLElement, available: numbe
 }
 
 function isSectionHeading(block: Block | undefined) {
-  return block?.type === "heading" && block.level === "section";
+  return block?.type === "heading" && block.level !== "opening";
 }
 
 /** Which blocks stay on a page and which continue on the next one; null when nothing can be moved. */

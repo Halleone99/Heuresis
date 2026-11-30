@@ -71,11 +71,12 @@ const model = loadTs("src/lib/catalogue/model.ts");
   const toc = model.newBlock("contents");
   const heading = { ...model.newBlock("heading"), text: "Building an engine" };
   const blank = model.newBlock("heading");
+  const sub = { ...model.newBlock("heading"), level: "subheading", text: "Case study" };
   const body = { ...model.newBlock("text"), content: "Ordinary paragraph\n## Externalisation\nMore text" };
   const opening = { ...model.newBlock("heading"), level: "opening", text: "Opening title" };
-  const pages = [model.newPage([toc, opening]), model.newPage([heading, blank, body])];
+  const pages = [model.newPage([toc, opening]), model.newPage([heading, blank, body, sub])];
   assert.deepEqual(model.articleContents(pages).map(({ title, page, level }) => [title, page, level]), [
-    ["Building an engine", 2, 0], ["Externalisation", 2, 1],
+    ["Building an engine", 2, 0], ["Externalisation", 2, 1], ["Case study", 2, 1],
   ]);
   assert.equal(model.articleContents([pages[1], pages[0]], 4)[0].page, 5, "contents use current order and export folio offset");
   for (const style of ["classical", "editorial", "minimal"]) {
@@ -161,7 +162,7 @@ assert.ok(arranged.body.find((block) => block.type === "text").dropCap, "the fir
 assert.equal(model.emptyPictureFrames({ pages: [{ blocks: [arranged.cover, ...arranged.body] }] }), arranged.frames, "empty frames are counted before publishing");
 const short = compositions.illustratedLayout(convert.noteToBlocks("Short", "", "Only a few words here.").blocks);
 assert.equal(short.frames, 1, "a short note gets only the cover frame");
-assert.equal(compositions.COMPOSITIONS.length, 7, "seven page layouts");
+assert.equal(compositions.COMPOSITIONS.length, 8, "eight page layouts");
 for (const item of compositions.COMPOSITIONS) {
   const blocks = compositions.compositionBlocks(item.id);
   assert.ok(blocks.length && blocks.every((block) => !("image" in block) || block.image === null), `${item.label} starts without a picture`);

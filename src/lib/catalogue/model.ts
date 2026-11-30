@@ -95,7 +95,7 @@ export type CoverBlock = BlockBase & {
 export type HeadingBlock = BlockBase & {
   type: "heading";
   /** "opening" shows the article title, subtitle and author; "section" has its own text. */
-  level: "opening" | "section";
+  level: "opening" | "section" | "subheading";
   kicker: string;
   text: string;
   /** Standfirst / section introduction, in the Heuresis note format. */
@@ -309,7 +309,7 @@ export function normaliseBlock(raw: unknown): Block | null {
   switch (row.type) {
     case "contents": return { ...base, type: "contents", title: str(row.title, "Contents").slice(0, LIMITS.title), style: oneOf(row.style, ["classical", "editorial", "minimal"] as const, "classical") };
     case "cover": return { ...base, type: "cover", kicker: str(row.kicker).slice(0, LIMITS.subtitle), image: normaliseImage(row.image), style: oneOf(row.style, ["framed", "full-bleed", "plain"] as const, "framed") };
-    case "heading": return { ...base, type: "heading", level: oneOf(row.level, ["opening", "section"] as const, "section"), kicker: str(row.kicker).slice(0, LIMITS.subtitle), text: str(row.text).slice(0, LIMITS.title), intro: str(row.intro).slice(0, LIMITS.quote), align: oneOf(row.align, ["left", "center"] as const, "left") };
+    case "heading": return { ...base, type: "heading", level: oneOf(row.level, ["opening", "section", "subheading"] as const, "section"), kicker: str(row.kicker).slice(0, LIMITS.subtitle), text: str(row.text).slice(0, LIMITS.title), intro: str(row.intro).slice(0, LIMITS.quote), align: oneOf(row.align, ["left", "center"] as const, "left") };
     case "text": {
       const callout = CALLOUT_VARIANTS.find((variant) => variant === row.callout);
       const continued = row.continued === true || row.continued === "paragraph" ? row.continued : undefined;
@@ -508,8 +508,9 @@ export function articleContents(pages: ArticlePage[], folioOffset = 0) {
   let number = 0;
   pages.forEach((page, index) => {
     for (const block of page.blocks) {
-      if (block.type === "heading" && block.level === "section" && block.text.trim()) {
-        entries.push({ key: block.id, title: block.text.trim(), page: index + 1 + folioOffset, level: 0, number: ++number });
+      if (block.type === "heading" && block.level !== "opening" && block.text.trim()) {
+        const sub = block.level === "subheading";
+        entries.push({ key: block.id, title: block.text.trim(), page: index + 1 + folioOffset, level: sub ? 1 : 0, number: sub ? 0 : ++number });
       }
       if (block.type === "text" || block.type === "image-text") {
         block.content.split("\n").forEach((line, lineIndex) => {
