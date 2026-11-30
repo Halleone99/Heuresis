@@ -55,10 +55,10 @@ const BLOCK_ICONS: Record<BlockType, ReactNode> = {
   text: <Type size={15} />, heading: <Heading size={15} />, image: <ImagePlus size={15} />, "image-text": <Columns2 size={15} />,
   contents: <ListOrdered size={15} />, quote: <Quote size={15} />, divider: <Minus size={15} />, caption: <Rows3 size={15} />, cover: <BookOpenCheck size={15} />,
 };
-type AddableBlock = BlockType | "subheading" | `callout-${CalloutVariant}`;
+type AddableBlock = BlockType | "subheading" | "space" | `callout-${CalloutVariant}`;
 type PageAction = "before" | "after" | "duplicate" | "up" | "down" | "delete" | "rename";
 const CALLOUT_ICONS: Record<CalloutVariant, ReactNode> = { example: <BookOpen size={15} />, rule: <Scale size={15} />, comment: <MessageSquare size={15} />, correction: <CheckCircle size={15} />, tip: <Lightbulb size={15} /> };
-const ADDABLE: AddableBlock[] = ["text", "heading", "subheading", "contents", "image", "image-text", "quote", "divider", "caption", "cover"];
+const ADDABLE: AddableBlock[] = ["text", "heading", "subheading", "contents", "image", "image-text", "quote", "divider", "space", "caption", "cover"];
 
 type ImageTarget = { kind: "block"; blockId: string } | { kind: "cover" };
 
@@ -501,7 +501,7 @@ function DesignerStudio({ articleId }: { articleId: string }) {
       return;
     }
     flushEditing();
-    const block: Block = type === "subheading" ? { ...newBlock("heading"), level: "subheading" } as Block : type.startsWith("callout-") ? { ...newBlock("text"), callout: type.slice(8) as CalloutVariant, align: "left" } as Block : newBlock(type as BlockType);
+    const block: Block = type === "space" ? { ...newBlock("divider"), style: "space", spaceBefore: "none" } as Block : type === "subheading" ? { ...newBlock("heading"), level: "subheading" } as Block : type.startsWith("callout-") ? { ...newBlock("text"), callout: type.slice(8) as CalloutVariant, align: "left" } as Block : newBlock(type as BlockType);
     apply((article) => ({ ...article, pages: insertBlock(article.pages, pageId, index, block) }));
     setSelectedId(block.id);
     if (type === "image" || type === "image-text") setImageTarget({ kind: "block", blockId: block.id });
@@ -1020,7 +1020,7 @@ function AddBlockMenu({ onPick, onClose, quick }: { onPick: (type: AddableBlock)
   const quickList = useRef<HTMLDivElement>(null);
   useEffect(() => { if (quick) quickList.current?.querySelector(".is-active")?.scrollIntoView({ block: "nearest" }); }, [active, query, quick]);
   const items = [
-    ...ADDABLE.map((type) => ({ type, label: type === "subheading" ? "Subheading" : BLOCK_LABELS[type as BlockType], icon: type === "subheading" ? <Heading size={14} /> : BLOCK_ICONS[type as BlockType] })),
+    ...ADDABLE.map((type) => ({ type, label: type === "space" ? "Space" : type === "subheading" ? "Subheading" : BLOCK_LABELS[type as BlockType], icon: type === "space" ? <Rows3 size={14} /> : type === "subheading" ? <Heading size={14} /> : BLOCK_ICONS[type as BlockType] })),
     ...CALLOUT_VARIANTS.map((variant) => ({ type: `callout-${variant}` as AddableBlock, label: CALLOUTS[variant], icon: CALLOUT_ICONS[variant] })),
   ].filter((item) => item.label.toLowerCase().includes(query.trim().toLowerCase()));
   if (quick) return <div className="ws-dialog-backdrop ct-quick-block-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
@@ -1042,7 +1042,7 @@ function AddBlockMenu({ onPick, onClose, quick }: { onPick: (type: AddableBlock)
     <div className="ct-add-menu" role="dialog" aria-modal="true" aria-label="Add block" onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); onClose(); } }}>
       <h2>Add block</h2>
       <div>{ADDABLE.map((type, index) => <button key={type} type="button" autoFocus={index === 0} onClick={() => onPick(type)}>
-        {type === "subheading" ? <Heading size={14} /> : BLOCK_ICONS[type as BlockType]}<span>{type === "subheading" ? "Subheading" : BLOCK_LABELS[type as BlockType]}</span></button>)}</div>
+        {type === "space" ? <Rows3 size={14} /> : type === "subheading" ? <Heading size={14} /> : BLOCK_ICONS[type as BlockType]}<span>{type === "space" ? "Space" : type === "subheading" ? "Subheading" : BLOCK_LABELS[type as BlockType]}</span></button>)}</div>
       <h3 className="ct-callout-menu-title">Callouts</h3>
       <div>{CALLOUT_VARIANTS.map((variant) => <button key={variant} type="button" onClick={() => onPick(`callout-${variant}`)}>{CALLOUT_ICONS[variant]}<span>{CALLOUTS[variant]}</span></button>)}</div>
     </div>
