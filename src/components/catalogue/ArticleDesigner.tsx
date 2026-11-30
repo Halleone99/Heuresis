@@ -53,9 +53,9 @@ function clearDraft(userId: string, id: string) {
 
 const BLOCK_ICONS: Record<BlockType, ReactNode> = {
   text: <Type size={15} />, heading: <Heading size={15} />, image: <ImagePlus size={15} />, "image-text": <Columns2 size={15} />,
-  quote: <Quote size={15} />, divider: <Minus size={15} />, caption: <Rows3 size={15} />, cover: <BookOpenCheck size={15} />,
+  contents: <ListOrdered size={15} />, quote: <Quote size={15} />, divider: <Minus size={15} />, caption: <Rows3 size={15} />, cover: <BookOpenCheck size={15} />,
 };
-const ADDABLE: BlockType[] = ["text", "heading", "image", "image-text", "quote", "divider", "caption", "cover"];
+const ADDABLE: BlockType[] = ["text", "heading", "contents", "image", "image-text", "quote", "divider", "caption", "cover"];
 
 type ImageTarget = { kind: "block"; blockId: string } | { kind: "cover" };
 
@@ -1012,6 +1012,9 @@ function BlockToolbar({ block, pageIndex, pageCount, index, blocksOnPage, positi
         <Segmented label="Image share" value={block.ratio} onChange={(ratio) => onPatch({ ratio })} options={[{ value: 33, label: "⅓" }, { value: 40, label: "⅖" }, { value: 50, label: "½" }]} />
         {textTools}
       </>;
+      break;
+    case "contents":
+      specific = <Segmented label="Contents style" value={block.style} onChange={(style) => onPatch({ style })} options={[{ value: "classical", label: "Classical" }, { value: "editorial", label: "Editorial" }, { value: "minimal", label: "Minimal" }]} />;
       break;
     case "quote":
       specific = <Segmented label="Quotation style" value={block.style} onChange={(style) => onPatch({ style })} options={[{ value: "centred", label: "Centred" }, { value: "pull", label: "Pull quote" }]} />;
