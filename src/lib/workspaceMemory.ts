@@ -7,6 +7,7 @@ import type { KnowledgeKind, NoteCategory } from "./knowledgeWorkspace";
 
 export type WorkspaceSection = "overview" | "study" | "notebook" | "mistakes" | "progress" | "reading" | "quotations" | "reference" | "queue";
 export type ThemePreference = "system" | "light" | "dark";
+export type MistakeLayout = "cards" | "list";
 
 export type NotebookLocation = { topicId: string | null; docId: string | null; subjectId?: string | null };
 export type CurrentLesson = { id: string; startedAt: string };
@@ -27,7 +28,7 @@ export type WorkspaceMemory = {
   recentDocs: string[];
   currentLesson: CurrentLesson | null;
   capture: { topicId: string | null; subjectId?: string | null; keepOpen: boolean; attachToLesson: boolean; stream?: boolean };
-  mistakes: { subjectId: string | null; topicId: string | null; status: "all" | "missed" | "fresh" | "recalled"; sort: "newest" | "most" | "fresh" | "oldest"; study: boolean };
+  mistakes: { subjectId: string | null; topicId: string | null; status: "all" | "missed" | "fresh" | "recalled"; sort: "newest" | "most" | "fresh" | "oldest"; study: boolean; layout: MistakeLayout };
   study: { view: string | null; packId: string | null };
   progress: { range: 8 | 12 | 26 };
 };
@@ -46,7 +47,7 @@ const DEFAULT_MEMORY: WorkspaceMemory = {
   recentDocs: [],
   currentLesson: null,
   capture: { topicId: null, subjectId: null, keepOpen: false, attachToLesson: true, stream: false },
-  mistakes: { subjectId: null, topicId: null, status: "all", sort: "newest", study: false },
+  mistakes: { subjectId: null, topicId: null, status: "all", sort: "newest", study: false, layout: "list" },
   study: { view: null, packId: null },
   progress: { range: 12 },
 };
@@ -100,7 +101,7 @@ export function readMemory(userId: string): WorkspaceMemory {
     recentDocs: Array.isArray(stored.recentDocs) ? stored.recentDocs.filter((id) => typeof id === "string").slice(0, 12) : [],
     currentLesson: stored.currentLesson ?? null,
     capture: { ...DEFAULT_MEMORY.capture, ...(stored.capture ?? {}) },
-    mistakes: { ...DEFAULT_MEMORY.mistakes, ...(stored.mistakes ?? {}) },
+    mistakes: { ...DEFAULT_MEMORY.mistakes, ...(stored.mistakes ?? {}), layout: stored.mistakes?.layout === "cards" ? "cards" : "list" },
     study: { ...DEFAULT_MEMORY.study, ...(stored.study ?? {}) },
     progress: { range: stored.progress?.range === 8 || stored.progress?.range === 26 ? stored.progress.range : 12 },
   };
