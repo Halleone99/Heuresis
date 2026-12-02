@@ -70,29 +70,51 @@ function openDb(): Promise<IDBDatabase> {
   });
 }
 
-async function readCachedBlob(page: BackgroundPageKey): Promise<Blob | null> {
+type CachedBackground = { blob: Blob; cloudPath: string | null };
+const LEGACY_OWNER_KEY = "heuresis.background.legacy-owner.v1";
+function legacyOwner(userId: string) {
+  try {
+    let owner = localStorage.getItem(LEGACY_OWNER_KEY);
+    if (!owner) { localStorage.setItem(LEGACY_OWNER_KEY, userId); owner = userId; }
+    return owner === userId;
+  } catch { return false; }
+}
+
+async function readCachedBlob(page: BackgroundPageKey, userId: string): Promise<CachedBackground | null> {
   if (typeof indexedDB === "undefined") return null;
   try {
     const database = await openDb();
-    return await new Promise<Blob | null>((resolve) => {
-      const request = database.transaction(STORE_NAME, "readonly").objectStore(STORE_NAME).get(page);
-      request.onsuccess = () => { database.close(); resolve(request.result ?? null); };
-      request.onerror = () => { database.close(); resolve(null); };
-    });
+    try {
+      const read = (key: string) => new Promise<unknown>((resolve, reject) => {
+        const request = database.transaction(STORE_NAME, "readonly").objectStore(STORE_NAME).get(key);
+        request.onsuccess = () => resolve(request.result ?? null);
+        request.onerror = () => reject(request.error);
+      });
+      const value = await read(userId + ":" + page) as CachedBackground | null;
+      if (value?.blob instanceof Blob) return value;
+      // Preserve older unpartitioned photos for the first signed-in account only.
+      const legacy = legacyOwner(userId) ? await read(page) : null;
+      return legacy instanceof Blob ? { blob: legacy, cloudPath: null } : null;
+    } finally { database.close(); }
   } catch { return null; }
 }
 
-async function writeCachedBlob(page: BackgroundPageKey, blob: Blob | null) {
+async function writeCachedBlob(page: BackgroundPageKey, blob: Blob | null, userId: string, cloudPath: string | null = null) {
   if (typeof indexedDB === "undefined") return;
   try {
     const database = await openDb();
-    await new Promise<void>((resolve, reject) => {
-      const store = database.transaction(STORE_NAME, "readwrite").objectStore(STORE_NAME);
-      const request = blob ? store.put(blob, page) : store.delete(page);
-      request.onsuccess = () => resolve();
-      request.onerror = () => reject(request.error);
-    });
-    database.close();
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const transaction = database.transaction(STORE_NAME, "readwrite");
+        const store = transaction.objectStore(STORE_NAME);
+        if (blob) store.put({ blob, cloudPath }, userId + ":" + page);
+        else store.delete(userId + ":" + page);
+        if (legacyOwner(userId)) store.delete(page);
+        transaction.oncomplete = () => resolve();
+        transaction.onerror = () => reject(transaction.error);
+        transaction.onabort = () => reject(transaction.error);
+      });
+    } finally { database.close(); }
   } catch { /* cache is optional */ }
 }
 
@@ -128,6 +150,7 @@ export function useHeuresisBackground(page: BackgroundPageKey = "heuresis") {
   const saveTimer = useRef<number | null>(null);
   const pendingSave = useRef<Promise<void>>(Promise.resolve());
   const latestSettings = useRef(settings);
+  const hydrationGeneration = useRef(0);
 
   const saveLocalSettings = useCallback((next: BackgroundSettings) => {
     latestSettings.current = next;
@@ -143,38 +166,48 @@ export function useHeuresisBackground(page: BackgroundPageKey = "heuresis") {
 
   useEffect(() => {
     let active = true;
+    const generation = hydrationGeneration.current;
+    const current = () => active && generation === hydrationGeneration.current;
     const client = supabase;
 
     void (async () => {
-      const cached = await readCachedBlob(page);
-      if (!active) return;
-      if (cached) showBlob(cached);
+      let cached: CachedBackground | null = null;
       try {
         if (!client) return;
         const { data: { session }, error: authError } = await client.auth.getSession();
         if (authError) throw authError;
-        if (!active || !session) return;
+        if (!current() || !session) return;
+        const userId = session.user.id;
+        cached = await readCachedBlob(page, userId);
+        if (!current()) return;
+        if (cached) showBlob(cached.blob);
         const { data: row, error } = await client.from("page_backgrounds").select("storage_path,settings")
           .eq("user_id", session.user.id).eq("page_key", page).maybeSingle();
         if (error) throw error;
-        if (!active) return;
+        if (!current()) return;
         if (!row?.storage_path) {
-          if (cached && navigator.onLine) {
+          // A legacy device-only image is not proof of an account deletion.
+          // Keep the bytes available for recovery instead of silently erasing them.
+          if (cached?.cloudPath) {
+            // A previously confirmed account image has been removed on another device.
             showBlob(null);
-            await writeCachedBlob(page, null);
+            await writeCachedBlob(page, null, userId);
+          } else if (cached) {
+            setSyncError("This image is only on this device. Choose it again to save it to your account.");
           }
+          setCloudPath(null);
           return;
         }
         const path = String(row.storage_path);
         setCloudPath(path);
         const download = await client.storage.from(BUCKET).download(path);
         if (download.error) throw download.error;
-        if (!active) return;
+        if (!current()) return;
         showBlob(download.data);
         saveLocalSettings(cloudSettings(row.settings));
-        await writeCachedBlob(page, download.data);
+        await writeCachedBlob(page, download.data, userId, path);
       } catch {
-        if (active && navigator.onLine) setSyncError(cached
+        if (current() && navigator.onLine) setSyncError(cached
           ? "The account background could not load. Showing the saved copy on this device."
           : "The account background could not load.");
       } finally {
@@ -232,10 +265,12 @@ export function useHeuresisBackground(page: BackgroundPageKey = "heuresis") {
       const upload = await client.storage.from(BUCKET).upload(path, file, { cacheControl: "3600", contentType: file.type, upsert: false });
       if (upload.error) throw upload.error;
       const next = { ...latestSettings.current, enabled: true };
-      const metadata = await db.from("page_backgrounds").upsert({ user_id: userId, page_key: page, storage_path: path, settings: next, updated_at: new Date().toISOString() }, { onConflict: "user_id,page_key" });
-      if (metadata.error) { await client.storage.from(BUCKET).remove([path]); throw metadata.error; }
+      const metadata = await db.from("page_backgrounds").upsert({ user_id: userId, page_key: page, storage_path: path, settings: next, updated_at: new Date().toISOString() }, { onConflict: "user_id,page_key" }).select("storage_path").single();
+      if (metadata.error) throw metadata.error;
+      if (metadata.data?.storage_path !== path) throw new Error("The account image was not confirmed.");
+      hydrationGeneration.current += 1;
       if (current.data?.storage_path && current.data.storage_path !== path) void client.storage.from(BUCKET).remove([String(current.data.storage_path)]);
-      setCloudPath(path); saveLocalSettings(next); showBlob(file); await writeCachedBlob(page, file);
+      setCloudPath(path); saveLocalSettings(next); showBlob(file); await writeCachedBlob(page, file, userId, path);
     } finally { setSyncing(false); }
   }, [page, saveLocalSettings, showBlob]);
 
@@ -253,7 +288,8 @@ export function useHeuresisBackground(page: BackgroundPageKey = "heuresis") {
         if (deletion.error) throw deletion.error;
         if (current.data?.storage_path) void client.storage.from(BUCKET).remove([String(current.data.storage_path)]);
       }
-      setCloudPath(null); showBlob(null); await writeCachedBlob(page, null);
+      hydrationGeneration.current += 1;
+      setCloudPath(null); showBlob(null); if (userData.user) await writeCachedBlob(page, null, userData.user.id);
     } finally { setSyncing(false); }
   }, [page, showBlob]);
 
