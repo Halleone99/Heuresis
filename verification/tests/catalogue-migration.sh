@@ -70,6 +70,13 @@ as "$A" "insert into storage.objects(bucket_id, name, owner) values ('heuresis-c
 [ "$(as "$B" "select count(*) from storage.objects where bucket_id = 'heuresis-catalogue-media'")" = "0" ] || fail "another person can see the image"
 pass "images are confined to the owner's folder"
 
+if as "$B" "insert into storage.objects(bucket_id, name) values ('heuresis-catalogue-files', '$A/document')" >/dev/null 2>&1; then fail "a file can be stored in someone else's folder"; fi
+as "$A" "insert into storage.objects(bucket_id, name, user_metadata) values ('heuresis-catalogue-files', '$A/document', '{\"filename\":\"Référence.pdf\"}')" >/dev/null
+[ "$(as "$A" "select filename from heuresis_catalogue_saved_files()")" = "Référence.pdf" ] || fail "the original filename is missing"
+[ "$(as "$B" "select count(*) from heuresis_catalogue_saved_files()")" = "0" ] || fail "another person can list a saved file"
+[ "$(as "$B" "delete from storage.objects where bucket_id = 'heuresis-catalogue-files' returning name")" = "" ] || fail "another person can delete a saved file"
+pass "saved files retain their names and stay in the owner's account"
+
 SUBJECT=aaaaaaaa-0000-4000-8000-000000000002
 as "$A" "insert into catalogue_subjects(id, name) values ('$SUBJECT', 'Existing collection')" >/dev/null
 as "$A" "update catalogue_articles set subject_id = '$SUBJECT'" >/dev/null
