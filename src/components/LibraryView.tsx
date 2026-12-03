@@ -67,6 +67,7 @@ export default function LibraryView({ collections, packs, newCardsWallpaper, onO
   const [collectionId, setCollectionId] = useState<string | null>(null);
   const [knowledgeMode, setKnowledgeMode] = useState<KnowledgeMode>(readKnowledgeMode);
   const [reviewsOpen, setReviewsOpen] = useState(false);
+  const [redFlagsOpen, setRedFlagsOpen] = useState(false);
   const [reviewOverview, setReviewOverview] = useState<ReviewOverview | null>(null);
   const [reviewRevision, setReviewRevision] = useState(0);
   const [dailyLimits, setDailyLimits] = useState(readDailyStudy);
@@ -338,6 +339,15 @@ export default function LibraryView({ collections, packs, newCardsWallpaper, onO
     setCollectionId(null);
   }
 
+  if (redFlagsOpen) return <section className="reviews-centre" aria-label="Red flags review">
+    <button type="button" className="reviews-centre-back" onClick={() => { setRedFlagsOpen(false); refreshReviews(); }}><ArrowLeft size={16} /> Study</button>
+    <header className="reviews-centre-header"><div className="reviews-centre-intro">
+      <h1>Red flags<span>.</span></h1>
+      <p>Repair difficult cards, practise them, then check recall the following day.</p>
+    </div></header>
+    <RedFlagsPanel packs={packs} collections={collections} revision={reviewRevision} />
+  </section>;
+
   if (reviewsOpen) return <ReviewCentre collections={modeCollections} packs={modePacks} overview={reviewOverview}
     initialCollectionIds={filteredReviewIds} initialTopicId={reviewLaunchTopicId} onBack={() => { setReviewsOpen(false); refreshReviews(); }} onRefresh={refreshReviews} />;
 
@@ -415,6 +425,7 @@ export default function LibraryView({ collections, packs, newCardsWallpaper, onO
         selection={selection} onSelectionChange={chooseStudyScope} launchRequest={launchRequest}
         dailyLimits={dailyLimits} opening={newOpening || learningOpening || reviewOpening} error={newError}
         onReview={(ids, topicId) => { setReviewLaunchIds(ids); setReviewLaunchTopicId(topicId ?? null); setReviewsOpen(true); }}
+        onRedFlags={() => setRedFlagsOpen(true)}
         onStartReview={(count, scopedPacks) => void startReview(count, scopedPacks)}
         onStartNew={(eligible, count, order) => void startNewCards(eligible, count, newSessionKey, { order })}
         onResumeNew={previousNew?.kind === "new" ? (scopedPacks) =>
@@ -512,7 +523,6 @@ export default function LibraryView({ collections, packs, newCardsWallpaper, onO
         </div>
       </header>
 
-      <RedFlagsPanel packs={packs} collections={collections} revision={reviewRevision} />
       <div className="study-workspace">
         {activityPanel}
         {collectionDesk}
