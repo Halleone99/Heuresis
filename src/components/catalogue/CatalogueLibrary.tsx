@@ -148,29 +148,58 @@ function ArticleSearch({ onClose }: { onClose: () => void }) {
   </Dialog>;
 }
 
+const FOLDER_SYMBOLS = ["文", "Α", "∑", "π", "⚖︎", "⚗︎", "☿", "✧", "❖", "⌘", "☉", "♜", "✒︎", "☷", "𓂀", "𓅓"];
+
+function FolderArtwork({ illustration, symbol }: { illustration?: ImageRef | null; symbol?: string | null }) {
+  return <span className="ct-folder-art">
+    {illustration ? <ImageFrame image={illustration} aspect={ILLUSTRATION_ASPECT} /> :
+      <span className="ct-folder-bookplate" aria-hidden="true">
+        <span className="ct-folder-emblem">{symbol || <FolderClosed size={40} strokeWidth={1} />}</span>
+      </span>}
+  </span>;
+}
+
 function FolderDialog({ subjectId, folder, onClose }: { subjectId: string; folder: CatalogueFolder | null; onClose: () => void }) {
   const catalogue = useCatalogue();
   const [name, setName] = useState(folder?.name ?? "");
+  const [illustration, setIllustration] = useState(folder?.illustration ?? null);
+  const [symbol, setSymbol] = useState(folder?.symbol ?? "");
+  const [choosing, setChoosing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   async function save() {
     if (busy || !name.trim()) return;
     setBusy(true); setError("");
     try {
-      if (folder) await catalogue.renameFolder(folder, name);
-      else await catalogue.addFolder(subjectId, name);
+      const appearance = { illustration, symbol: symbol.trim() || null };
+      if (folder) await catalogue.renameFolder(folder, name, appearance);
+      else await catalogue.addFolder(subjectId, name, appearance);
       onClose();
     } catch (cause) { setError(catalogueError(cause)); }
     finally { setBusy(false); }
   }
-  return <Dialog title={folder ? "Rename folder" : "New folder"} onClose={() => { if (!busy) onClose(); }}
+  return <Dialog title={folder ? "Edit folder" : "New folder"} wide onClose={() => { if (!busy) onClose(); }}
     actions={<><button type="button" className="ws-button" disabled={busy} onClick={onClose}>Cancel</button>
-      <button type="submit" form="ct-folder-form" className="ws-button is-primary" disabled={busy || !name.trim()}>{folder ? "Save name" : "Create folder"}</button></>}>
-    <form id="ct-folder-form" onSubmit={(event) => { event.preventDefault(); void save(); }}>
-      <Field label="Folder name"><input autoFocus maxLength={LIMITS.name} value={name} onChange={(event) => setName(event.target.value)} placeholder="e.g. Academic research" /></Field>
-      <p className="ct-quiet">Organise articles within this collection. You can move them back at any time.</p>
+      <button type="submit" form="ct-folder-form" className="ws-button is-primary" disabled={busy || !name.trim()}>{folder ? "Save folder" : "Create folder"}</button></>}>
+    <form id="ct-folder-form" className="ct-collection-form" onSubmit={(event) => { event.preventDefault(); void save(); }}>
+      <div className="ct-collection-fields">
+        <Field label="Folder name"><input autoFocus maxLength={LIMITS.name} value={name} onChange={(event) => setName(event.target.value)} placeholder="e.g. Languages" /></Field>
+        <Field label="Symbol (optional)"><input maxLength={24} value={symbol} onChange={(event) => { setSymbol(event.target.value); setIllustration(null); }} placeholder="Choose or paste a symbol" /></Field>
+        <div className="ct-folder-symbols" role="group" aria-label="Folder symbols">
+          {FOLDER_SYMBOLS.map((glyph) => <button key={glyph} type="button" aria-label={`Use symbol ${glyph}`} aria-pressed={!illustration && symbol === glyph} onClick={() => { setSymbol(glyph); setIllustration(null); }}>{glyph}</button>)}
+        </div>
+        <p className="ct-quiet">Choose a symbol, an image, or leave both empty for the default bookplate.</p>
+      </div>
+      <div className="ct-collection-image-field">
+        <button type="button" className="ct-illustration-pick" aria-label="Choose folder illustration" onClick={() => setChoosing(true)}>
+          <FolderArtwork illustration={illustration} symbol={symbol} />
+        </button>
+        <button type="button" className="ws-button is-small" onClick={() => setChoosing(true)}><ImagePlus size={14} /> {illustration ? "Change image" : "Choose image"}</button>
+        {illustration || symbol ? <button type="button" className="ws-button is-small is-quiet" onClick={() => { setIllustration(null); setSymbol(""); }}><X size={13} /> Clear appearance</button> : null}
+      </div>
     </form>
     {error ? <p role="alert" className="ct-error">{error}</p> : null}
+    {choosing ? <ImageDialog initial={illustration} lockedAspect={ILLUSTRATION_ASPECT} title="Folder illustration" onClose={() => setChoosing(false)} onApply={(image) => { setIllustration(image); setChoosing(false); }} /> : null}
   </Dialog>;
 }
 
@@ -363,7 +392,7 @@ export function CatalogueLibrary({ route }: { route: LibraryRoute }) {
     {subject && !folder ? <button type="button" className="ct-create ct-folder-create" onClick={() => setFolderDialog({ folder: null })}><FolderPlus size={15} /> New folder</button> : null}
     <button type="button" className="ct-create" onClick={() => setCreating(true)}><Plus size={15} /> New article</button>
     <Menu label={subject ? "Collection actions" : home ? "Catalogue actions" : "Independent article actions"} items={[
-      ...(folder ? [{ label: "Rename folder", icon: <Pencil size={14} />, run: () => setFolderDialog({ folder }) }, { label: "Delete folder", icon: <Trash2 size={14} />, danger: true, run: () => void deleteFolder(folder) }] : []),
+      ...(folder ? [{ label: "Edit folder", icon: <Pencil size={14} />, run: () => setFolderDialog({ folder }) }, { label: "Delete folder", icon: <Trash2 size={14} />, danger: true, run: () => void deleteFolder(folder) }] : []),
       ...(subject && !folder ? [{ label: "Edit collection", icon: <Pencil size={14} />, run: () => setCollectionDialog({ subject }) }] : []),
       ...(home ? [{ label: "New collection", icon: <FolderPlus size={14} />, run: () => setCollectionDialog({ subject: null }) }] : []),
       ...(!folder ? [{ label: "New volume", icon: <BookMarked size={14} />, run: () => setCreatingVolume(true) }] : []),
@@ -375,7 +404,7 @@ export function CatalogueLibrary({ route }: { route: LibraryRoute }) {
     <button type="button" onClick={() => catalogue.returnTo(landing)}><ArrowLeft size={15} /> Catalogue</button>
     {folder && subject ? <><ChevronRight size={12} aria-hidden="true" /><button type="button" onClick={() => catalogue.returnTo({ view: "collection", id: subject.id })}>{subject.name}</button></> : null}
   </nav>;
-  const credit = attributionLine(subject?.illustration?.attribution);
+  const credit = attributionLine((folder ? folder.illustration : subject?.illustration)?.attribution);
 
   return <div className={`ct-library ${home ? "ct-collection-index" : "ct-collection-page"}`}>
     {confirmElement}
@@ -420,8 +449,8 @@ export function CatalogueLibrary({ route }: { route: LibraryRoute }) {
           {!folder && subject?.description ? <p className="ct-collection-description">{subject.description}</p> : null}
           <span className="ct-collection-count">{articleCount(count)}</span>
         </div>
-        {subject && !folder ? <figure className="ct-collection-feature">
-          <CollectionIllustration illustration={subject.illustration} />
+        {subject ? <figure className="ct-collection-feature">
+          {folder ? <FolderArtwork illustration={folder.illustration} symbol={folder.symbol} /> : <CollectionIllustration illustration={subject.illustration} />}
           {credit ? <figcaption>{credit}</figcaption> : null}
         </figure> : null}
       </header>
@@ -431,11 +460,11 @@ export function CatalogueLibrary({ route }: { route: LibraryRoute }) {
           const total = snapshot.articles.filter((article) => article.folder_id === item.id && article.subject_id === subjectId).length;
           return <li key={item.id} className="ct-folder-card">
             <button type="button" className="ct-folder-open" onClick={() => catalogue.navigate({ view: "collection", id: subject.id, folderId: item.id })}>
-              <FolderClosed size={25} strokeWidth={1.35} aria-hidden="true" />
-              <span><strong>{item.name}</strong><small>{articleCount(total)}</small></span>
+              <FolderArtwork illustration={item.illustration} symbol={item.symbol} />
+              <span className="ct-folder-copy"><strong>{item.name}</strong><span className="ct-folder-foot"><small>{articleCount(total)}</small><ArrowRight size={17} aria-hidden="true" /></span></span>
             </button>
             <Menu label={`Actions for folder ${item.name}`} items={[
-              { label: "Rename folder", icon: <Pencil size={14} />, run: () => setFolderDialog({ folder: item }) },
+              { label: "Edit folder", icon: <Pencil size={14} />, run: () => setFolderDialog({ folder: item }) },
               { label: "Delete folder", icon: <Trash2 size={14} />, danger: true, run: () => void deleteFolder(item) },
             ]} />
           </li>;

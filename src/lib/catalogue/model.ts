@@ -173,7 +173,7 @@ export type CatalogueVolume = {
   title: string; subtitle: string; edition: string; edition_date: string | null;
   cover: ImageRef | null; sort_order: number; created_at: string; updated_at: string;
 };
-export type CatalogueFolder = { id: string; user_id: string; subject_id: string; name: string; created_at: string };
+export type CatalogueFolder = { id: string; user_id: string; subject_id: string; name: string; created_at: string; illustration?: ImageRef | null; symbol?: string | null };
 export type CatalogueArticle = {
   id: string; user_id: string;
   title: string; subtitle: string; author: string;

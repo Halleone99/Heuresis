@@ -498,21 +498,33 @@
 .ct-quick-block-items button.is-active, .ct-quick-block-items button:focus-visible { background: var(--ws-accent-soft); color: var(--ws-ink); }
 .ct-quick-block-items button svg { flex: none; color: var(--ws-accent); }
 
-/* Optional collection folders: calm, compact and distinct from book covers. */
+/* Illustrated library divisions, visually distinct from individual book covers. */
 .ct-folder-create { color: var(--ws-muted); }
-.ct-folder-create svg, .ct-folder-open > svg { color: #b6a17b; }
-.ct-folders { margin-top: 24px; }
-.ct-folders h2 { margin: 0 0 12px; color: var(--ws-ink); font: 400 24px/1.2 var(--ct-serif); }
-.ct-folder-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: 10px; padding: 0; margin: 0; list-style: none; }
-.ct-folder-card { display: flex; align-items: center; gap: 2px; min-width: 0; border: 1px solid var(--ws-line); border-radius: 9px; background: var(--ws-raised); }
-.ct-folder-card:hover { border-color: var(--ws-accent); }
-.ct-folder-open { display: flex; align-items: center; gap: 13px; flex: 1; min-width: 0; min-height: 76px; padding: 14px; border: 0; border-radius: 8px; background: none; color: var(--ws-ink); text-align: left; cursor: pointer; }
-.ct-folder-open > svg { flex: 0 0 auto; }
-.ct-folder-open > span { display: grid; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
-.ct-folder-open strong { font: 400 20px/1.15 var(--ct-serif); }
-.ct-folder-open small { font: 12px var(--ws-sans); color: var(--ws-muted); }
-.ct-folder-open:focus-visible { outline: 2px solid var(--ws-accent); outline-offset: -2px; }
-.ct-folder-card > .ct-menu { flex: 0 0 auto; margin-right: 5px; }
+.ct-folder-create svg { color: #b6a17b; }
+.ct-folders { margin-top: 30px; }
+.ct-folders h2 { margin: 0 0 16px; color: var(--ws-ink); font: 400 28px/1.2 var(--ct-serif); }
+.ct-folder-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: clamp(16px, 2vw, 26px); padding: 0; margin: 0; list-style: none; }
+.ct-folder-card { position: relative; min-width: 0; max-width: 430px; border: 1px solid var(--ws-line); border-radius: 6px; background: var(--ws-surface); transition: border-color .16s ease, box-shadow .16s ease; }
+.ct-folder-card:hover { border-color: var(--ws-accent); box-shadow: 0 8px 26px #0002; }
+.ct-folder-open { display: grid; grid-template-rows: auto 1fr; width: 100%; padding: 0; border: 0; background: none; color: var(--ws-ink); text-align: left; cursor: pointer; border-radius: 5px; }
+.ct-folder-art { position: relative; display: block; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; background: var(--ws-sunken); border-radius: 5px 5px 0 0; }
+.ct-folder-art .ap-frame { height: 100%; }
+.ct-folder-bookplate { position: absolute; inset: 0; display: grid; place-items: center; color: var(--ws-accent); background: radial-gradient(ellipse at 50% 40%, var(--ws-raised), var(--ws-sunken)); }
+.ct-folder-bookplate::before { content: ""; position: absolute; inset: 13px; border: 1px solid color-mix(in srgb, var(--ws-accent) 30%, transparent); pointer-events: none; }
+.ct-folder-emblem { display: grid; place-items: center; min-width: 76px; min-height: 76px; max-width: 90%; padding: 8px; border: 1px solid color-mix(in srgb, var(--ws-accent) 43%, transparent); border-radius: 50%; font: 400 clamp(36px, 4vw, 54px)/1.1 var(--ct-serif); overflow-wrap: anywhere; }
+.ct-folder-copy { display: grid; gap: 10px; min-width: 0; padding: 17px 20px 19px; }
+.ct-folder-copy strong { font: 400 clamp(24px, 2.4vw, 31px)/1.15 var(--ct-serif); overflow-wrap: anywhere; }
+.ct-folder-foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; color: var(--ws-accent); }
+.ct-folder-foot small { font: 12px var(--ws-sans); color: var(--ws-muted); }
+.ct-folder-open:focus-visible { outline: 2px solid var(--ws-accent); outline-offset: 3px; }
+.ct-folder-card > .ct-menu { position: absolute; top: 8px; right: 8px; }
+.ct-folder-card > .ct-menu > .ct-menu-trigger { background: var(--ws-raised); border: 1px solid var(--ws-line); }
+.ct-folder-symbols { display: grid; grid-template-columns: repeat(auto-fill, minmax(38px, 1fr)); gap: 6px; }
+.ct-folder-symbols button { min-height: 42px; border: 1px solid var(--ws-line); border-radius: 4px; background: var(--ws-raised); color: var(--ws-ink); font: 24px/1 var(--ct-serif); cursor: pointer; }
+.ct-folder-symbols button:hover, .ct-folder-symbols button[aria-pressed="true"] { border-color: var(--ws-accent); color: var(--ws-accent); background: var(--ws-accent-soft); }
+.ct-folder-symbols button:focus-visible { outline: 2px solid var(--ws-accent); }
+.ct-collection-feature .ct-folder-art { border: 1px solid var(--ws-line); border-radius: 4px; }
+@media (max-width: 620px) { .ct-folder-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr)); gap: 12px; } .ct-folder-copy { padding: 12px; } .ct-folder-copy strong { font-size: 23px; } .ct-folder-emblem { min-height: 52px; min-width: 52px; font-size: 32px; } .ct-folder-bookplate::before { inset: 8px; } }
 .ct-crumbs { display: flex; align-items: center; flex-wrap: wrap; }
 
 /* Docs is a practical file library, separate from the publication designer. */

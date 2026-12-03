@@ -34,8 +34,8 @@ type CatalogueValue = {
   addSubject: (name: string, details?: store.SubjectDetails) => Promise<CatalogueSubject>;
   changeSubject: (subject: CatalogueSubject, patch: store.SubjectInput) => Promise<void>;
   removeSubject: (id: string) => Promise<void>;
-  addFolder: (subjectId: string, name: string) => Promise<CatalogueFolder>;
-  renameFolder: (folder: CatalogueFolder, name: string) => Promise<void>;
+  addFolder: (subjectId: string, name: string, appearance?: store.FolderAppearance) => Promise<CatalogueFolder>;
+  renameFolder: (folder: CatalogueFolder, name: string, appearance?: store.FolderAppearance) => Promise<void>;
   removeFolder: (folder: CatalogueFolder) => Promise<void>;
   addVolume: (input: store.VolumeInput) => Promise<CatalogueVolume>;
   changeVolume: (volume: CatalogueVolume, patch: Partial<store.VolumeInput>) => Promise<CatalogueVolume>;
@@ -183,13 +183,13 @@ export function CatalogueProvider({ userId, children }: { userId: string; childr
       }));
       setDeleted((current) => current.map((row) => row.subject_id === id ? { ...row, subject_id: null, folder_id: null } : row));
     },
-    async addFolder(subjectId, name) {
-      const created = await store.createFolder(userId, subjectId, name);
+    async addFolder(subjectId, name, appearance) {
+      const created = await store.createFolder(userId, subjectId, name, appearance);
       setSnapshot((current) => ({ ...current, folders: [...(current.folders ?? []), created] }));
       return created;
     },
-    async renameFolder(folder, name) {
-      const updated = await store.renameFolder(folder, name);
+    async renameFolder(folder, name, appearance) {
+      const updated = await store.renameFolder(folder, name, appearance);
       setSnapshot((current) => ({ ...current, folders: (current.folders ?? []).map((row) => row.id === folder.id ? updated : row) }));
     },
     async removeFolder(folder) {

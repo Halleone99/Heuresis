@@ -129,17 +129,18 @@ export async function deleteSubject(userId: string, id: string) {
 }
 
 // Folders organise a collection; they are independent of printable volumes.
-export async function createFolder(userId: string, subjectId: string, name: string): Promise<CatalogueFolder> {
-  const row: CatalogueFolder = { id: crypto.randomUUID(), user_id: userId, subject_id: subjectId, name: cleanName(name), created_at: new Date().toISOString() };
+export type FolderAppearance = { illustration: CatalogueFolder["illustration"]; symbol: CatalogueFolder["symbol"] };
+export async function createFolder(userId: string, subjectId: string, name: string, appearance?: FolderAppearance): Promise<CatalogueFolder> {
+  const row: CatalogueFolder = { id: crypto.randomUUID(), user_id: userId, subject_id: subjectId, name: cleanName(name), created_at: new Date().toISOString(), ...(appearance ? { illustration: appearance.illustration ?? null, symbol: appearance.symbol?.trim() || null } : {}) };
   const { error } = await db().from("catalogue_folders").insert(row);
   if (error) throw error;
   return row;
 }
-export async function renameFolder(folder: CatalogueFolder, name: string): Promise<CatalogueFolder> {
-  const clean = cleanName(name);
-  const { error } = await db().from("catalogue_folders").update({ name: clean }).eq("id", folder.id).eq("user_id", folder.user_id);
+export async function renameFolder(folder: CatalogueFolder, name: string, appearance?: FolderAppearance): Promise<CatalogueFolder> {
+  const patch = { name: cleanName(name), ...(appearance ? { illustration: appearance.illustration ?? null, symbol: appearance.symbol?.trim() || null } : {}) };
+  const { error } = await db().from("catalogue_folders").update(patch).eq("id", folder.id).eq("user_id", folder.user_id);
   if (error) throw error;
-  return { ...folder, name: clean };
+  return { ...folder, ...patch };
 }
 export async function deleteFolder(folder: CatalogueFolder) {
   const { error } = await db().from("catalogue_folders").delete().eq("id", folder.id).eq("user_id", folder.user_id);
