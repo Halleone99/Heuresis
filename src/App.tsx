@@ -511,8 +511,7 @@ function HeuresisShell({ session, section, setSection }: { session: Session; sec
       }
       if (event.altKey && !mod && /^Digit[1-8]$/.test(event.code)) {
         event.preventDefault();
-        const target = SECTIONS.find((item) => item.key === event.code.slice(5));
-        if (target) navigateSection(target.id);
+        navigateSection(SECTIONS[Number(event.code.slice(5)) - 1].id);
         return;
       }
       if (event.key === "?" && !mod) { event.preventDefault(); setShortcutsOpen(true); }
