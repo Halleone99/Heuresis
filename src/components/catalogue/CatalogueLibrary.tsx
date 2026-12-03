@@ -176,25 +176,46 @@ function FolderDialog({ subjectId, folder, onClose }: { subjectId: string; folde
 
 function MoveFolderDialog({ article, onClose }: { article: CatalogueArticle; onClose: () => void }) {
   const catalogue = useCatalogue();
+  const workspace = useWorkspace();
+  const [subjectId, setSubjectId] = useState(article.subject_id ?? "");
   const [folderId, setFolderId] = useState(article.folder_id ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const folders = (catalogue.snapshot.folders ?? []).filter((row) => row.subject_id === article.subject_id);
+  const folders = (catalogue.snapshot.folders ?? []).filter((row) => row.subject_id === subjectId);
+  const subjectChanged = subjectId !== (article.subject_id ?? "");
+  const changed = subjectChanged || folderId !== (article.folder_id ?? "");
+  const leavesVolume = subjectChanged && Boolean(article.volume_id);
   async function move() {
-    if (busy) return;
+    if (busy || !changed) return;
     setBusy(true); setError("");
-    try { await catalogue.patchArticle(article, { folder_id: folderId || null }); onClose(); }
+    try {
+      await catalogue.patchArticle(article, {
+        subject_id: subjectId || null,
+        folder_id: folderId || null,
+        ...(leavesVolume ? { volume_id: null, volume_order: 0 } : {}),
+      });
+      workspace.toast("Article moved.");
+      onClose();
+    }
     catch (cause) { setError(catalogueError(cause)); }
     finally { setBusy(false); }
   }
   return <Dialog title="Move article" onClose={() => { if (!busy) onClose(); }}
     actions={<><button type="button" className="ws-button" disabled={busy} onClick={onClose}>Cancel</button>
-      <button type="button" className="ws-button is-primary" disabled={busy || folderId === (article.folder_id ?? "")} onClick={() => void move()}>Move article</button></>}>
+      <button type="button" className="ws-button is-primary" disabled={busy || !changed} onClick={() => void move()}>Move article</button></>}>
     <p className="ct-quiet">{articleTitle(article)}</p>
-    <Field label="Destination"><select autoFocus value={folderId} onChange={(event) => setFolderId(event.target.value)}>
-      <option value="">Collection root</option>
-      {folders.map((folder) => <option key={folder.id} value={folder.id}>{folder.name}</option>)}
+    <Field label="Destination section"><select autoFocus disabled={busy} value={subjectId} onChange={(event) => {
+      setSubjectId(event.target.value);
+      setFolderId("");
+    }}>
+      <option value="">Independent articles</option>
+      {catalogue.snapshot.subjects.map((subject) => <option key={subject.id} value={subject.id}>{subject.name}</option>)}
     </select></Field>
+    {subjectId ? <Field label="Destination folder"><select disabled={busy} value={folderId} onChange={(event) => setFolderId(event.target.value)}>
+      <option value="">Section root</option>
+      {folders.map((folder) => <option key={folder.id} value={folder.id}>{folder.name}</option>)}
+    </select></Field> : null}
+    {leavesVolume ? <p className="ct-quiet">Moving to another section will remove this article from its current volume. Its pages and content will be preserved.</p> : null}
     {error ? <p role="alert" className="ct-error">{error}</p> : null}
   </Dialog>;
 }
@@ -229,7 +250,7 @@ function ArticleEntry({ article, view, from, onDelete, onExport, onMove }: {
     <Menu label={`Actions for ${title}`} items={[
       { label: draft ? "Edit draft" : "Edit article", icon: <Pencil size={14} />, run: edit },
       { label: "Export PDF", icon: <FileDown size={14} />, run: onExport },
-      ...(onMove ? [{ label: "Move to folder…", icon: <FolderClosed size={14} />, run: onMove }] : []),
+      ...(onMove ? [{ label: "Move to folder or section…", icon: <FolderClosed size={14} />, run: onMove }] : []),
       "divider",
       { label: "Move to deleted articles", icon: <Trash2 size={14} />, danger: true, run: onDelete },
     ]} />
@@ -439,7 +460,7 @@ export function CatalogueLibrary({ route }: { route: LibraryRoute }) {
         </div> : null}
         {matches.length ? <ul className={`ct-index-items ct-index-${view}`}>
           {matches.map((article) => <li key={article.id}><ArticleEntry article={article} view={view} from={route}
-            onDelete={() => void deleteArticle(article)} onExport={() => setExporting(article)} onMove={folders.length ? () => setMoving(article) : undefined} /></li>)}
+            onDelete={() => void deleteArticle(article)} onExport={() => setExporting(article)} onMove={() => setMoving(article)} /></li>)}
         </ul> : <p className="ct-quiet ct-collection-empty" role="status">{search || status !== "all" ? "No articles match these filters." : folder ? "This folder is empty." : "No articles here yet."}</p>}
       </section>
       {!folder && volumes.length ? <section className="ct-collection-volumes" aria-labelledby="ct-volumes">
