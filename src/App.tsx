@@ -59,6 +59,31 @@ const CatalogueSection = lazy(() => import("./components/catalogue/CatalogueSect
 /** Sections whose content does not depend on the Notebook having loaded. */
 const NOTEBOOK_INDEPENDENT: WorkspaceSection[] = ["overview", "study", "reading", "quotations", "reference", "archive", "polysemy"];
 
+// Load the bundled static prototype as an isolated document rather than navigating
+// an iframe to a URL protected by the site's X-Frame-Options: DENY header.
+function PolysemyPreview() {
+  const url = `${import.meta.env.BASE_URL}prototypes/polysemy.html`;
+  const [html, setHtml] = useState<string | null>(null);
+  const [error, setError] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch(url, { signal: controller.signal, credentials: "same-origin" })
+      .then(async (response) => {
+        if (!response.ok) throw new Error("Preview could not be loaded");
+        const document = await response.text();
+        if (!document.includes("<title>Polysemy prototypes</title>")) throw new Error("Unexpected preview response");
+        if (!controller.signal.aborted) setHtml(document);
+      })
+      .catch(() => { if (!controller.signal.aborted) setError(true); });
+    return () => controller.abort();
+  }, [url]);
+  if (error) return <div role="alert" style={{ padding: 20 }}>The Polysemy preview could not be loaded. <a href={url} target="_blank" rel="noopener noreferrer">Open the standalone preview</a>.</div>;
+  if (html === null) return <LoadingState variant="page" />;
+  return <iframe title="Polysemy — interactive design preview" srcDoc={html}
+    sandbox="allow-scripts allow-modals allow-downloads" allow="clipboard-write"
+    style={{ width: "100%", flex: "1 1 0", minHeight: 0, border: 0, display: "block" }} />;
+}
+
 type View = "library" | "pack" | "catalogue" | "related" | "capture-inbox";
 type SidebarMode = "full" | "rail" | "hidden";
 function sidebarKey(userId: string) { return `heuresis.sidebar.mode.v1:${userId}`; }
@@ -750,7 +775,7 @@ function HeuresisShell({ session, section, setSection }: { session: Session; sec
           {(section === "reading" || section === "quotations") ? <ReadingView key={section} userId={session.user.id} initialArea={section === "quotations" ? "quotations" : "library"} /> : null}
           {section === "polysemy" ? <section aria-label="Polysemy prototype" style={{ display: "flex", flexDirection: "column", height: "calc(100dvh - 130px)", minHeight: 420, minWidth: 0 }}>
             <div role="note" style={{ padding: "8px 16px", fontSize: 12, flexShrink: 0 }}>Design preview · Sample data only. Changes are temporary and reset when you leave or reload.</div>
-            <iframe title="Polysemy — interactive design preview" src={`${import.meta.env.BASE_URL}prototypes/polysemy.html`} sandbox="allow-scripts allow-modals allow-downloads" allow="clipboard-write" style={{ width: "100%", flex: "1 1 0", minHeight: 0, border: 0, display: "block" }} />
+            <PolysemyPreview />
           </section> : null}
           {section === "archive" ? <Suspense fallback={<LoadingState variant="page" />}><ArchiveSection userId={session.user.id} /></Suspense> : null}
           {section === "reference" ? <Suspense fallback={<LoadingState variant="page" />}>
