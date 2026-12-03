@@ -2,7 +2,7 @@ import { activeWallpaper, PageWallpaper } from "./components/PageWallpaper";
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import {
-  ArchiveRestore, BookOpen, ChevronDown, Files, FolderTree, GraduationCap, Home, Keyboard, LayoutDashboard, LibraryBig, Link2, LogOut, Maximize2,
+  ArchiveRestore, BookOpen, ChevronDown, Files, FolderTree, GraduationCap, Home, Keyboard, LayoutDashboard, LibraryBig, Link2, LogOut, Maximize2, Languages,
   Feather, HardDriveDownload, NotebookPen, PanelLeftClose, PanelLeftOpen, Radio, RefreshCw, Search, Settings2, Trash2, TriangleAlert, X,
 } from "lucide-react";
 import ArchiveModal from "./components/ArchiveModal";
@@ -57,7 +57,7 @@ import { readSection, writeSection, type WorkspaceSection } from "./lib/workspac
 const ArchiveSection = lazy(() => import("./components/catalogue/ArchiveSection"));
 const CatalogueSection = lazy(() => import("./components/catalogue/CatalogueSection"));
 /** Sections whose content does not depend on the Notebook having loaded. */
-const NOTEBOOK_INDEPENDENT: WorkspaceSection[] = ["overview", "study", "reading", "quotations", "reference", "archive"];
+const NOTEBOOK_INDEPENDENT: WorkspaceSection[] = ["overview", "study", "reading", "quotations", "reference", "archive", "polysemy"];
 
 type View = "library" | "pack" | "catalogue" | "related" | "capture-inbox";
 type SidebarMode = "full" | "rail" | "hidden";
@@ -78,6 +78,7 @@ const SECTIONS: Array<{ id: WorkspaceSection; label: string; icon: typeof Home; 
   { id: "reference", label: "Catalogue", icon: LibraryBig, key: "6" },
   { id: "queue", label: "Captures", icon: Feather, key: "7" },
   { id: "archive", label: "Docs", icon: Files, key: "8" },
+  { id: "polysemy", label: "Polysemy", icon: Languages, key: "9" },
 ];
 
 /** A modal flow (a dialog, Review launcher, Sort, Settings…) owns the keyboard. */
@@ -510,7 +511,7 @@ function HeuresisShell({ session, section, setSection }: { session: Session; sec
         openPalette();
         return;
       }
-      if (event.altKey && !mod && /^Digit[1-8]$/.test(event.code)) {
+      if (event.altKey && !mod && /^Digit[1-9]$/.test(event.code)) {
         event.preventDefault();
         navigateSection(SECTIONS[Number(event.code.slice(5)) - 1].id);
         return;
@@ -747,6 +748,10 @@ function HeuresisShell({ session, section, setSection }: { session: Session; sec
           {section === "mistakes" && !workspace.loading && !workspace.error ? <MistakeLog /> : null}
           {section === "queue" && !workspace.loading && !workspace.error ? <QQueuePage onCapture={() => openNotebookCapture("note")} /> : null}
           {(section === "reading" || section === "quotations") ? <ReadingView key={section} userId={session.user.id} initialArea={section === "quotations" ? "quotations" : "library"} /> : null}
+          {section === "polysemy" ? <section aria-label="Polysemy prototype" style={{ display: "flex", flexDirection: "column", height: "calc(100dvh - 130px)", minHeight: 420, minWidth: 0 }}>
+            <div role="note" style={{ padding: "8px 16px", fontSize: 12, flexShrink: 0 }}>Design preview · Sample data only. Changes are temporary and reset when you leave or reload.</div>
+            <iframe title="Polysemy — interactive design preview" src={`${import.meta.env.BASE_URL}prototypes/polysemy.html`} sandbox="allow-scripts allow-modals allow-downloads" allow="clipboard-write" style={{ width: "100%", flex: "1 1 0", minHeight: 0, border: 0, display: "block" }} />
+          </section> : null}
           {section === "archive" ? <Suspense fallback={<LoadingState variant="page" />}><ArchiveSection userId={session.user.id} /></Suspense> : null}
           {section === "reference" ? <Suspense fallback={<LoadingState variant="page" />}>
             <CatalogueSection userId={session.user.id} />
