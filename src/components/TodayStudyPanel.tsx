@@ -190,6 +190,7 @@ export default function TodayStudyPanel({
   function launchForStage(stage: StudyMode) {
     if (opening || (stage !== "review" && (!overview || !stageCounts[stage]))) return;
     if (stage === "learn") {
+      if (!overview) return;
       const ids = learningPacks.flatMap(pack => overview.topics[pack.id]?.learnActionableCardIds ?? []).slice(0, stageCounts.learn);
       if (ids.length) onStartLearning(learningPacks, scopeLabel, ids);
       return;
@@ -412,7 +413,7 @@ export default function TodayStudyPanel({
 
       <div className="sh-stage-bar" role="radiogroup" aria-label="Choose what Start opens">
         {STAGES.map((stage) => <button type="button" key={stage} role="radio"
-          aria-checked={mode === stage} disabled={!overview || (stage !== "review" && stageCounts[stage] === 0)}
+          aria-checked={mode === stage} disabled={stage !== "review" && (!overview || stageCounts[stage] === 0)}
           className={"sh-stage tone-" + stage + (mode === stage ? " on" : "")}
           style={{ flexGrow: 1 }}
           onClick={() => chooseMode(stage)}>
