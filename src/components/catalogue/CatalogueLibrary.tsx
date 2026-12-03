@@ -5,7 +5,7 @@ import {
 } from "lucide-react";
 import {
   articleText, articleTitle, LIMITS, normaliseSearch, sortArticles,
-  type CatalogueArticle, type CatalogueSubject, type ImageRef,
+  type CatalogueArticle, type CatalogueSubject, type CatalogueFolder, type ImageRef,
 } from "../../lib/catalogue/model";
 import { catalogueError } from "../../lib/catalogue/store";
 import { attributionLine } from "../../lib/catalogue/wikimedia";
@@ -148,8 +148,59 @@ function ArticleSearch({ onClose }: { onClose: () => void }) {
   </Dialog>;
 }
 
-function ArticleEntry({ article, view, from, onDelete, onExport }: {
-  article: CatalogueArticle; view: ArticleView; from: LibraryRoute; onDelete: () => void; onExport: () => void;
+function FolderDialog({ subjectId, folder, onClose }: { subjectId: string; folder: CatalogueFolder | null; onClose: () => void }) {
+  const catalogue = useCatalogue();
+  const [name, setName] = useState(folder?.name ?? "");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function save() {
+    if (busy || !name.trim()) return;
+    setBusy(true); setError("");
+    try {
+      if (folder) await catalogue.renameFolder(folder, name);
+      else await catalogue.addFolder(subjectId, name);
+      onClose();
+    } catch (cause) { setError(catalogueError(cause)); }
+    finally { setBusy(false); }
+  }
+  return <Dialog title={folder ? "Rename folder" : "New folder"} onClose={() => { if (!busy) onClose(); }}
+    actions={<><button type="button" className="ws-button" disabled={busy} onClick={onClose}>Cancel</button>
+      <button type="submit" form="ct-folder-form" className="ws-button is-primary" disabled={busy || !name.trim()}>{folder ? "Save name" : "Create folder"}</button></>}>
+    <form id="ct-folder-form" onSubmit={(event) => { event.preventDefault(); void save(); }}>
+      <Field label="Folder name"><input autoFocus maxLength={LIMITS.name} value={name} onChange={(event) => setName(event.target.value)} placeholder="e.g. Academic research" /></Field>
+      <p className="ct-quiet">Organise articles within this collection. You can move them back at any time.</p>
+    </form>
+    {error ? <p role="alert" className="ct-error">{error}</p> : null}
+  </Dialog>;
+}
+
+function MoveFolderDialog({ article, onClose }: { article: CatalogueArticle; onClose: () => void }) {
+  const catalogue = useCatalogue();
+  const [folderId, setFolderId] = useState(article.folder_id ?? "");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const folders = (catalogue.snapshot.folders ?? []).filter((row) => row.subject_id === article.subject_id);
+  async function move() {
+    if (busy) return;
+    setBusy(true); setError("");
+    try { await catalogue.patchArticle(article, { folder_id: folderId || null }); onClose(); }
+    catch (cause) { setError(catalogueError(cause)); }
+    finally { setBusy(false); }
+  }
+  return <Dialog title="Move article" onClose={() => { if (!busy) onClose(); }}
+    actions={<><button type="button" className="ws-button" disabled={busy} onClick={onClose}>Cancel</button>
+      <button type="button" className="ws-button is-primary" disabled={busy || folderId === (article.folder_id ?? "")} onClick={() => void move()}>Move article</button></>}>
+    <p className="ct-quiet">{articleTitle(article)}</p>
+    <Field label="Destination"><select autoFocus value={folderId} onChange={(event) => setFolderId(event.target.value)}>
+      <option value="">Collection root</option>
+      {folders.map((folder) => <option key={folder.id} value={folder.id}>{folder.name}</option>)}
+    </select></Field>
+    {error ? <p role="alert" className="ct-error">{error}</p> : null}
+  </Dialog>;
+}
+
+function ArticleEntry({ article, view, from, onDelete, onExport, onMove }: {
+  article: CatalogueArticle; view: ArticleView; from: LibraryRoute; onDelete: () => void; onExport: () => void; onMove?: () => void;
 }) {
   const catalogue = useCatalogue();
   const title = articleTitle(article);
@@ -178,6 +229,7 @@ function ArticleEntry({ article, view, from, onDelete, onExport }: {
     <Menu label={`Actions for ${title}`} items={[
       { label: draft ? "Edit draft" : "Edit article", icon: <Pencil size={14} />, run: edit },
       { label: "Export PDF", icon: <FileDown size={14} />, run: onExport },
+      ...(onMove ? [{ label: "Move to folder…", icon: <FolderClosed size={14} />, run: onMove }] : []),
       "divider",
       { label: "Move to deleted articles", icon: <Trash2 size={14} />, danger: true, run: onDelete },
     ]} />
@@ -191,6 +243,11 @@ export function CatalogueLibrary({ route }: { route: LibraryRoute }) {
   const home = route.view === "library";
   const subjectId = route.view === "collection" ? route.id : null;
   const subject = subjectId ? catalogue.subjectById.get(subjectId) : null;
+  const folderId = route.view === "collection" ? route.folderId ?? null : null;
+  const folders = (snapshot.folders ?? []).filter((row) => row.subject_id === subjectId).sort((a, b) => a.name.localeCompare(b.name));
+  const folder = folders.find((row) => row.id === folderId);
+  const [folderDialog, setFolderDialog] = useState<{ folder: CatalogueFolder | null } | null>(null);
+  const [moving, setMoving] = useState<CatalogueArticle | null>(null);
   const [creating, setCreating] = useState(false);
   const [collectionDialog, setCollectionDialog] = useState<{ subject: CatalogueSubject | null } | null>(null);
   const [creatingVolume, setCreatingVolume] = useState(false);
@@ -216,16 +273,16 @@ export function CatalogueLibrary({ route }: { route: LibraryRoute }) {
     return counts;
   }, [snapshot.articles]);
 
-  const count = counts.get(subjectId) ?? 0;
+  const count = folderId ? snapshot.articles.filter((row) => row.subject_id === subjectId && row.folder_id === folderId).length : counts.get(subjectId) ?? 0;
   const search = normaliseSearch(query);
   const matches = useMemo(() => {
     if (home) return [];
     const articles = sortArticles(snapshot.articles.filter((article) =>
-      article.subject_id === subjectId && (status === "all" || status === article.status)
+      article.subject_id === subjectId && (folderId ? article.folder_id === folderId : search || !article.folder_id) && (status === "all" || status === article.status)
       && (!search || normaliseSearch(`${articleText(article)} ${catalogue.volumeById.get(article.volume_id ?? "")?.title ?? ""}`).includes(search))));
     if (order === "title") return articles.sort((a, b) => articleTitle(a).localeCompare(articleTitle(b), undefined, { sensitivity: "base" }));
     return order === "oldest" ? articles.reverse() : articles;
-  }, [catalogue.volumeById, home, order, search, snapshot.articles, status, subjectId]);
+  }, [catalogue.volumeById, folderId, home, order, search, snapshot.articles, status, subjectId]);
 
   const volumes = snapshot.volumes.filter((volume) => volume.subject_id === subjectId)
     .sort((a, b) => a.sort_order - b.sort_order || a.title.localeCompare(b.title));
@@ -257,9 +314,23 @@ export function CatalogueLibrary({ route }: { route: LibraryRoute }) {
     catch (cause) { workspace.toast(catalogueError(cause), { tone: "error" }); }
   }
 
+  async function deleteFolder(target: CatalogueFolder) {
+    if (!await confirm({ title: `Delete “${target.name}”?`, body: "Its articles will remain in the collection, outside any folder.", confirmLabel: "Delete folder", danger: true })) return;
+    try {
+      await catalogue.removeFolder(target);
+      if (folderId === target.id) catalogue.returnTo({ view: "collection", id: target.subject_id });
+      workspace.toast("Folder deleted. Its articles are kept.");
+    } catch (cause) { workspace.toast(catalogueError(cause), { tone: "error" }); }
+  }
+
   if (subjectId && !subject) return <div className="ct-library">
     <p className="ct-quiet">This collection is no longer available.</p>
     <button type="button" className="ws-button" onClick={() => catalogue.returnTo(landing)}>Back to Catalogue</button>
+  </div>;
+
+  if (folderId && !folder && subject) return <div className="ct-library">
+    <p className="ct-quiet">This folder is no longer available.</p>
+    <button type="button" className="ws-button" onClick={() => catalogue.returnTo({ view: "collection", id: subject.id })}>Back to collection</button>
   </div>;
 
   const actions = <div className="ct-masthead-actions">
@@ -268,23 +339,28 @@ export function CatalogueLibrary({ route }: { route: LibraryRoute }) {
     </button> : null}
     {home ? <button type="button" className="ws-icon-button ct-catalogue-search" aria-label="Search the Catalogue"
       onClick={() => setSearching(true)}><Search size={17} /></button> : null}
+    {subject && !folder ? <button type="button" className="ct-create ct-folder-create" onClick={() => setFolderDialog({ folder: null })}><FolderPlus size={15} /> New folder</button> : null}
     <button type="button" className="ct-create" onClick={() => setCreating(true)}><Plus size={15} /> New article</button>
     <Menu label={subject ? "Collection actions" : home ? "Catalogue actions" : "Independent article actions"} items={[
-      ...(subject ? [{ label: "Edit collection", icon: <Pencil size={14} />, run: () => setCollectionDialog({ subject }) }] : []),
+      ...(folder ? [{ label: "Rename folder", icon: <Pencil size={14} />, run: () => setFolderDialog({ folder }) }, { label: "Delete folder", icon: <Trash2 size={14} />, danger: true, run: () => void deleteFolder(folder) }] : []),
+      ...(subject && !folder ? [{ label: "Edit collection", icon: <Pencil size={14} />, run: () => setCollectionDialog({ subject }) }] : []),
       ...(home ? [{ label: "New collection", icon: <FolderPlus size={14} />, run: () => setCollectionDialog({ subject: null }) }] : []),
-      { label: "New volume", icon: <BookMarked size={14} />, run: () => setCreatingVolume(true) },
-      ...(subject ? ["divider" as const, { label: "Delete collection", icon: <Trash2 size={14} />, danger: true, run: () => void deleteCollection(subject) }] : []),
+      ...(!folder ? [{ label: "New volume", icon: <BookMarked size={14} />, run: () => setCreatingVolume(true) }] : []),
+      ...(subject && !folder ? ["divider" as const, { label: "Delete collection", icon: <Trash2 size={14} />, danger: true, run: () => void deleteCollection(subject) }] : []),
       ...(home ? ["divider" as const, { label: "Deleted articles", icon: <Trash2 size={14} />, run: () => setDeletedOpen(true) }] : []),
     ]} />
   </div>;
   const back = <nav className="ct-crumbs" aria-label="Catalogue navigation">
     <button type="button" onClick={() => catalogue.returnTo(landing)}><ArrowLeft size={15} /> Catalogue</button>
+    {folder && subject ? <><ChevronRight size={12} aria-hidden="true" /><button type="button" onClick={() => catalogue.returnTo({ view: "collection", id: subject.id })}>{subject.name}</button></> : null}
   </nav>;
   const credit = attributionLine(subject?.illustration?.attribution);
 
   return <div className={`ct-library ${home ? "ct-collection-index" : "ct-collection-page"}`}>
     {confirmElement}
-    {creating ? <CreateArticleDialog onClose={() => setCreating(false)} defaultSubjectId={subjectId} /> : null}
+    {creating ? <CreateArticleDialog onClose={() => setCreating(false)} defaultSubjectId={subjectId} defaultFolderId={folderId} /> : null}
+    {folderDialog && subjectId ? <FolderDialog subjectId={subjectId} folder={folderDialog.folder} onClose={() => setFolderDialog(null)} /> : null}
+    {moving ? <MoveFolderDialog article={moving} onClose={() => setMoving(null)} /> : null}
     {collectionDialog ? <CollectionDialog subject={collectionDialog.subject} onClose={() => setCollectionDialog(null)} /> : null}
     {creatingVolume ? <VolumeDialog volume={null} subjectId={subjectId} onClose={() => setCreatingVolume(false)}
       onSaved={(volume) => catalogue.navigate({ view: "volume", id: volume.id })} /> : null}
@@ -319,15 +395,31 @@ export function CatalogueLibrary({ route }: { route: LibraryRoute }) {
       {back}
       <header className="ct-collection-head">
         <div className="ct-collection-intro">
-          <h1 ref={heading} tabIndex={-1}>{subject?.name ?? "Independent articles"}</h1>
-          {subject?.description ? <p className="ct-collection-description">{subject.description}</p> : null}
+          <h1 ref={heading} tabIndex={-1}>{folder?.name ?? subject?.name ?? "Independent articles"}</h1>
+          {!folder && subject?.description ? <p className="ct-collection-description">{subject.description}</p> : null}
           <span className="ct-collection-count">{articleCount(count)}</span>
         </div>
-        {subject ? <figure className="ct-collection-feature">
+        {subject && !folder ? <figure className="ct-collection-feature">
           <CollectionIllustration illustration={subject.illustration} />
           {credit ? <figcaption>{credit}</figcaption> : null}
         </figure> : null}
       </header>
+      {subject && !folder && folders.length ? <section className="ct-folders" aria-labelledby="ct-folders-title">
+        <h2 id="ct-folders-title">Folders</h2>
+        <ul className="ct-folder-grid">{folders.map((item) => {
+          const total = snapshot.articles.filter((article) => article.folder_id === item.id && article.subject_id === subjectId).length;
+          return <li key={item.id} className="ct-folder-card">
+            <button type="button" className="ct-folder-open" onClick={() => catalogue.navigate({ view: "collection", id: subject.id, folderId: item.id })}>
+              <FolderClosed size={25} strokeWidth={1.35} aria-hidden="true" />
+              <span><strong>{item.name}</strong><small>{articleCount(total)}</small></span>
+            </button>
+            <Menu label={`Actions for folder ${item.name}`} items={[
+              { label: "Rename folder", icon: <Pencil size={14} />, run: () => setFolderDialog({ folder: item }) },
+              { label: "Delete folder", icon: <Trash2 size={14} />, danger: true, run: () => void deleteFolder(item) },
+            ]} />
+          </li>;
+        })}</ul>
+      </section> : null}
       <section className="ct-article-index" aria-labelledby="ct-articles">
         <div className="ct-index-head"><h2 id="ct-articles">Articles</h2>{actions}</div>
         {count ? <div className="ct-toolbar" role="search" aria-label="Search articles">
@@ -347,10 +439,10 @@ export function CatalogueLibrary({ route }: { route: LibraryRoute }) {
         </div> : null}
         {matches.length ? <ul className={`ct-index-items ct-index-${view}`}>
           {matches.map((article) => <li key={article.id}><ArticleEntry article={article} view={view} from={route}
-            onDelete={() => void deleteArticle(article)} onExport={() => setExporting(article)} /></li>)}
-        </ul> : <p className="ct-quiet ct-collection-empty" role="status">{count ? "No articles match these filters." : "No articles yet."}</p>}
+            onDelete={() => void deleteArticle(article)} onExport={() => setExporting(article)} onMove={folders.length ? () => setMoving(article) : undefined} /></li>)}
+        </ul> : <p className="ct-quiet ct-collection-empty" role="status">{search || status !== "all" ? "No articles match these filters." : folder ? "This folder is empty." : "No articles here yet."}</p>}
       </section>
-      {volumes.length ? <section className="ct-collection-volumes" aria-labelledby="ct-volumes">
+      {!folder && volumes.length ? <section className="ct-collection-volumes" aria-labelledby="ct-volumes">
         <h2 id="ct-volumes">Volumes</h2>
         <ul>{volumes.map((volume) => <li key={volume.id}>
           <button type="button" onClick={() => catalogue.navigate({ view: "volume", id: volume.id })}>

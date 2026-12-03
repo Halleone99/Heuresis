@@ -26,7 +26,7 @@ function CatalogueRoutes() {
   const shelf = catalogueShelf(route);
   return <>
     {shelf.view === "volume" ? <VolumeView key={shelf.id} volumeId={shelf.id} />
-      : <CatalogueLibrary key={shelf.view === "collection" ? shelf.id : shelf.view} route={shelf} />}
+      : <CatalogueLibrary key={shelf.view === "collection" ? `${shelf.id}:${shelf.folderId ?? ""}` : shelf.view} route={shelf} />}
     {route.view === "design" ? <ArticleDesigner key={route.id} articleId={route.id} /> : null}
     {route.view === "read" ? <ArticleReader key={route.id} articleId={route.id} from={route.from} /> : null}
   </>;

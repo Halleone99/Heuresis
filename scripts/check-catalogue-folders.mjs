@@ -1,0 +1,15 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+const read = path => readFileSync(path, "utf8");
+const migration = read("supabase/migrations/20261203204500_catalogue_folders.sql");
+const library = read("src/components/catalogue/CatalogueLibrary.tsx");
+const store = read("src/lib/catalogue/store.ts");
+assert.match(migration, /enable row level security/);
+assert.match(migration, /foreign key \(folder_id, user_id, subject_id\)/);
+assert.match(migration, /on delete set null \(folder_id\)/);
+assert.match(migration, /check \(folder_id is null or subject_id is not null\)/);
+assert.match(library, /New folder/);
+assert.match(library, /Move to folder/);
+assert.match(library, /article\.folder_id === folderId/);
+assert.match(store, /current\.folder_id/);
+console.log("Catalogue folder contracts passed.");

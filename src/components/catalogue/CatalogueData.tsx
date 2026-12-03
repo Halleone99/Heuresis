@@ -1,13 +1,13 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
-  EMPTY_CATALOGUE, normaliseArticle, type CatalogueArticle, type CatalogueSnapshot, type CatalogueSubject, type CatalogueVolume,
+  EMPTY_CATALOGUE, normaliseArticle, type CatalogueArticle, type CatalogueSnapshot, type CatalogueSubject, type CatalogueVolume, type CatalogueFolder,
 } from "../../lib/catalogue/model";
 import * as store from "../../lib/catalogue/store";
 import { subscribeReplayedRows } from "../../lib/offlineFetch";
 import { useWorkspace } from "../workspace/WorkspaceContext";
 
 export type CatalogueShelfRoute = { view: "library" } | { view: "independent" }
-  | { view: "collection"; id: string } | { view: "volume"; id: string };
+  | { view: "collection"; id: string; folderId?: string } | { view: "volume"; id: string };
 type ReaderRoute = { view: "read"; id: string; from?: CatalogueShelfRoute };
 export type CatalogueRoute = CatalogueShelfRoute | ReaderRoute
   | { view: "design"; id: string; from?: ReaderRoute | CatalogueShelfRoute };
@@ -34,6 +34,9 @@ type CatalogueValue = {
   addSubject: (name: string, details?: store.SubjectDetails) => Promise<CatalogueSubject>;
   changeSubject: (subject: CatalogueSubject, patch: store.SubjectInput) => Promise<void>;
   removeSubject: (id: string) => Promise<void>;
+  addFolder: (subjectId: string, name: string) => Promise<CatalogueFolder>;
+  renameFolder: (folder: CatalogueFolder, name: string) => Promise<void>;
+  removeFolder: (folder: CatalogueFolder) => Promise<void>;
   addVolume: (input: store.VolumeInput) => Promise<CatalogueVolume>;
   changeVolume: (volume: CatalogueVolume, patch: Partial<store.VolumeInput>) => Promise<CatalogueVolume>;
   removeVolume: (id: string) => Promise<void>;
@@ -174,10 +177,28 @@ export function CatalogueProvider({ userId, children }: { userId: string; childr
       await store.deleteSubject(userId, id);
       setSnapshot((current) => ({
         subjects: current.subjects.filter((row) => row.id !== id),
+        folders: (current.folders ?? []).filter((row) => row.subject_id !== id),
         volumes: current.volumes.map((row) => row.subject_id === id ? { ...row, subject_id: null } : row),
-        articles: current.articles.map((row) => row.subject_id === id ? { ...row, subject_id: null } : row),
+        articles: current.articles.map((row) => row.subject_id === id ? { ...row, subject_id: null, folder_id: null } : row),
       }));
-      setDeleted((current) => current.map((row) => row.subject_id === id ? { ...row, subject_id: null } : row));
+      setDeleted((current) => current.map((row) => row.subject_id === id ? { ...row, subject_id: null, folder_id: null } : row));
+    },
+    async addFolder(subjectId, name) {
+      const created = await store.createFolder(userId, subjectId, name);
+      setSnapshot((current) => ({ ...current, folders: [...(current.folders ?? []), created] }));
+      return created;
+    },
+    async renameFolder(folder, name) {
+      const updated = await store.renameFolder(folder, name);
+      setSnapshot((current) => ({ ...current, folders: (current.folders ?? []).map((row) => row.id === folder.id ? updated : row) }));
+    },
+    async removeFolder(folder) {
+      await store.deleteFolder(folder);
+      // The FK releases articles to the collection root. Reload their new revisions.
+      setSnapshot((current) => ({ ...current, folders: (current.folders ?? []).filter((row) => row.id !== folder.id),
+        articles: current.articles.map((row) => row.folder_id === folder.id ? { ...row, folder_id: null } : row) }));
+      setDeleted((current) => current.map((row) => row.folder_id === folder.id ? { ...row, folder_id: null } : row));
+      await reload(true);
     },
     async addVolume(input) {
       const order = snapshot.volumes.filter((row) => row.subject_id === input.subject_id).length;
