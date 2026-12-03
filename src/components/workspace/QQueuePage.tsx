@@ -38,6 +38,7 @@ export function QQueuePage({ onCapture }: { onCapture: () => void }) {
   const [filter, setFilter] = useState<Filter>("all");
   const [activeId, setActiveId] = useState<string | null>(null);
   const [body, setBody] = useState("");
+  const [reviewChoice, setReviewChoice] = useState<{ id: string; kind: QuickQueueKind } | null>(null);
   const [subjectId, setSubjectId] = useState("");
   const [topicId, setTopicId] = useState("");
   const [collectionId, setCollectionId] = useState("");
@@ -54,7 +55,8 @@ export function QQueuePage({ onCapture }: { onCapture: () => void }) {
     [workspace.snapshot.entries, legacy, inboxIds]);
   const visible = queue.filter((entry) => filter === "all" || kindOf(entry, legacy, inboxIds) === filter);
   const selected = visible.find((entry) => entry.id === activeId) ?? visible[0] ?? null;
-  const kind = selected ? kindOf(selected, legacy, inboxIds) : null;
+  const originalKind = selected ? kindOf(selected, legacy, inboxIds) : null;
+  const kind = selected && reviewChoice?.id === selected.id ? reviewChoice.kind : originalKind;
   const subjects = workspace.snapshot.subjects;
   const topics = workspace.snapshot.topics.filter((topic) => topic.subject_id === subjectId);
   const shownPacks = packs.filter((pack) => pack.collection_id === collectionId);
@@ -66,6 +68,7 @@ export function QQueuePage({ onCapture }: { onCapture: () => void }) {
   useEffect(() => {
     if (!selected) return;
     setBody(entryContent(selected));
+    setReviewChoice(null);
     setSubjectId("");
     setTopicId("");
     setCollectionId("");
@@ -81,6 +84,19 @@ export function QQueuePage({ onCapture }: { onCapture: () => void }) {
       }).catch(() => { /* Study destination is optional until a card is converted. */ });
     return () => { active = false; };
   }, []);
+
+  function changeKind(next: QuickQueueKind) {
+    if (!selected || !kind || next === kind || hasStrokes || busy) return;
+    const structured = kind === "flashcard" || kind === "mistake";
+    const [first, second] = structured ? quickQueuePair(kind, body) : [body, ""];
+    if (next === "flashcard" || next === "mistake") {
+      setBody(next === "flashcard" ? `Front: ${first}\nBack: ${second}` : `Mistake: ${first}\nCorrection: ${second}`);
+    } else {
+      setBody(structured && !second.trim() ? first : body);
+    }
+    setReviewChoice({ id: selected.id, kind: next });
+    setError("");
+  }
 
   async function finish() {
     if (!selected || !kind || busy) return;
@@ -133,21 +149,22 @@ export function QQueuePage({ onCapture }: { onCapture: () => void }) {
     finally { setBusy(false); }
   }
   const filters: Filter[] = ["all", "note", "flashcard", "mistake"];
+  const showFilters = filter !== "all" || queue.some((entry) => kindOf(entry, legacy, inboxIds) !== "note");
   return <section className="q-page">
     <header className="q-page-head">
-      <div><span className="q-overline">CAPTURES</span><h1>Captures</h1>
-        <p>Everything you capture waits here until you decide where it belongs.</p></div>
+      <div><h1>Captures</h1>
+        <p>{queue.length ? `${queue.length} waiting to be filed` : "Keep now. Organise later."}</p></div>
       <button className="q-primary" type="button" onClick={onCapture}><Feather size={16}/> Capture</button>
     </header>
-    <div className="q-filterbar" role="group" aria-label="Filter quick captures">
+    {showFilters ? <div className="q-filterbar" role="group" aria-label="Filter quick captures">
       {filters.map((item) => <button key={item} type="button"
         aria-pressed={filter === item} className={filter === item ? "active" : ""}
         onClick={() => { setFilter(item); setActiveId(null); }}>
         {item === "all" ? "All" : names[item]} <span>{queue.filter((entry) => item === "all" || kindOf(entry, legacy, inboxIds) === item).length}</span>
       </button>)}
-    </div>
+    </div> : null}
     {!queue.length ? <div className="q-empty"><Inbox size={27}/><strong>Nothing waiting</strong>
-      <p>Quick notes, flashcards and mistakes captured with the feather appear here.</p></div>
+      <p>Capture a thought from anywhere. It will be here when you need it.</p></div>
       : <div className="q-grid">
         <div className="q-list" aria-label="Captures awaiting review">
           {visible.map((entry) => {
@@ -168,8 +185,14 @@ export function QQueuePage({ onCapture }: { onCapture: () => void }) {
           {hasStrokes ? <>
             {readableBody ? <p className="q-caption">{readableBody}</p> : null}
             <HandNoteDrawing strokes={strokes}/>
-          </> : <textarea aria-label="Edit captured content" value={body}
-            onChange={(event) => setBody(event.target.value)} />}
+          </> : <>
+            <label className="q-review-kind">Use as<select aria-label="Use capture as" value={kind === "raw" ? "note" : kind} disabled={busy}
+              onChange={(event) => changeKind(event.target.value as QuickQueueKind)}>
+              <option value="note">Note</option><option value="flashcard">Flashcard</option><option value="mistake">Mistake</option>
+            </select></label>
+            <textarea aria-label="Edit captured content" value={body}
+              onChange={(event) => setBody(event.target.value)} />
+          </>}
           <div className="q-review-destination">
             {kind === "flashcard" && !hasStrokes ? <>
               <label>Destination<select value={collectionId} onChange={(event) => { setCollectionId(event.target.value); setPackId(""); }}>

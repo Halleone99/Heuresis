@@ -39,3 +39,17 @@ assert.match(review, /await workspace\.patchEntry\(selected\.id/, "Note is filed
 assert.doesNotMatch(provider, /queueCaptureForReview\(userId, id\)/, "New captures use the synced record, not device-local IDs");
 assert.match(workspaceCss, /\.hw-sidebar-capture-position/, "Desktop feather stays in sidebar");
 console.log("Heuresis native Quick Capture → Captures checks passed.");
+
+// Simple capture remains the default; optional tools are explicit and durable.
+const prefs = read("src/lib/quickCapturePrefs.ts");
+const settings = read("src/components/SettingsModal.tsx");
+assert.match(prefs, /flashcard: false, mistake: false, handwriting: false, keepOpen: false/);
+assert.match(prefs, /storageKey\(userId\)/);
+assert.match(settings, /id: "capture", label: "Capture"/);
+assert.match(settings, /checked=\{options\[key\]\}/);
+assert.match(quick, /showTools \? <div/);
+assert.match(quick, /options\.handwriting \|\| draft\.handwriting/);
+assert.match(quick, /options\.keepOpen/);
+assert.match(review, /aria-label="Use capture as"/);
+assert.match(review, /setReviewChoice\(\{ id: selected\.id, kind: next \}\)/);
+console.log("Simple Capture preferences and deferred classification contracts passed.");

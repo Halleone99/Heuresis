@@ -7,6 +7,7 @@ import { friendlyError, LIMITS } from "../../lib/knowledgeWorkspace";
 import { getOfflineSyncState } from "../../lib/offlineFetch";
 import { quickQueueBody, quickQueueDescription, type QuickQueueKind } from "../../lib/quickQueue";
 import { useWorkspace } from "./WorkspaceContext";
+import { useCaptureOptions } from "../../lib/quickCapturePrefs";
 import "./q-queue.css";
 
 type Draft = {
@@ -36,10 +37,13 @@ export function QQuickCapture({ floating = false, onRequestClose }: {
 } = {}) {
   const workspace = useWorkspace();
   const request = workspace.capture;
+  const options = useCaptureOptions(workspace.userId);
   const key = draftKey(workspace.userId, floating);
   const [draft, setDraft] = useState<Draft>(() => readDraft(key));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [saved, setSaved] = useState(false);
+  const textRef = useRef<HTMLTextAreaElement>(null);
   const [lastRequest, setLastRequest] = useState<typeof request>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const drag = useRef<{ pointerId: number; fromX: number; fromY: number; left: number; top: number } | null>(null);
@@ -107,17 +111,34 @@ export function QQuickCapture({ floating = false, onRequestClose }: {
 
   if (request && request !== lastRequest) {
     setLastRequest(request);
-    // A shortcut names a provisional Q label; it never creates a final record.
-    if (request.mode === "mistake") setDraft((current) => ({ ...current, type: "mistake" }));
-    else if (request.mode === "note") setDraft((current) => ({ ...current, type: "note" }));
+    // Reopening never changes the type of an unfinished draft.
+    setSaved(false);
+    setError("");
+    setDraft((current) => {
+      if (current.id || current.strokes.length || [current.text, current.front, current.back, current.wrong, current.correct].some((value) => value.trim())) return current;
+      return { ...blank(), type: request.mode === "mistake" ? "mistake" : "note", text: request.mode === "note" ? request.text ?? "" : "" };
+    });
   }
   useEffect(() => {
     try { localStorage.setItem(key, JSON.stringify(draft)); } catch { /* optional draft cache */ }
   }, [draft, key]);
+  useEffect(() => { if (request && !draft.handwriting && (draft.type === "note" || draft.type === "raw")) textRef.current?.focus(); }, [request, draft.type, draft.handwriting, saved]);
   if (!request) return null;
 
   // Keep the same record ID while editing an unsent draft: retry must not create a second capture.
-  const patch = (values: Partial<Draft>) => { setDraft((current) => ({ ...current, ...values })); setError(""); };
+  const patch = (values: Partial<Draft>) => { setDraft((current) => ({ ...current, ...values })); setError(""); setSaved(false); };
+  function choose(type: QuickQueueKind, handwriting = false) {
+    if (saving || (type === draft.type && handwriting === draft.handwriting)) return;
+    if (draft.strokes.length && !handwriting) { setError("Save your drawing before switching to text."); return; }
+    if (draft.id) { setError("Retry saving this capture before changing its type."); return; }
+    const content = draft.handwriting ? draft.text : quickQueueBody(draft.type, draft);
+    // Keep what was typed when switching tools, rather than hiding or discarding it.
+    const next = { ...blank(), type, handwriting };
+    if (type === "flashcard") next.front = content;
+    else if (type === "mistake") next.wrong = content;
+    else next.text = content;
+    setDraft(next); setError(""); setSaved(false);
+  }
   const close = () => { if (floating && onRequestClose) onRequestClose(); else workspace.closeCapture(); };
   const body = draft.handwriting
     ? [draft.text.trim(), encodeHandNote(draft.strokes)].filter(Boolean).join("\n\n")
@@ -148,12 +169,16 @@ export function QQuickCapture({ floating = false, onRequestClose }: {
       setDraft(next);
       try { localStorage.removeItem(key); } catch { /* optional */ }
       if (getOfflineSyncState().pending) workspace.toast("Saved on this device; waiting to sync.");
-      if (!floating) workspace.closeCapture();
+      setSaved(true);
+      if (!floating && !options.keepOpen) workspace.closeCapture();
     } catch (reason) { setError(friendlyError(reason)); }
     finally { setSaving(false); }
   }
   const simple = draft.type === "raw" || draft.type === "note";
-  return <div ref={panelRef} className={`qc-panel q-capture-panel ${floating ? "is-floating" : ""}`}
+  const visibleKinds = kinds.filter(({ value }) => value === "note" ||
+    value === draft.type || (value === "flashcard" && options.flashcard) || (value === "mistake" && options.mistake));
+  const showTools = visibleKinds.length > 1 || options.handwriting || draft.handwriting;
+  return <div ref={panelRef} className={`qc-panel q-capture-panel ${showTools ? "" : "is-simple"} ${floating ? "is-floating" : ""}`}
     style={!floating && position ? { left: position.x, top: position.y, right: "auto", bottom: "auto" } : undefined}
     role="dialog" aria-label="Quick Capture"
     onKeyDown={(event) => {
@@ -168,25 +193,20 @@ export function QQuickCapture({ floating = false, onRequestClose }: {
       onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={endDrag}
       aria-label="Drag Quick Capture window"><span><Feather size={18}/> Quick Capture</span>
       <button type="button" aria-label="Close Quick Capture" onClick={close}><X size={18}/></button></header> : null}
-    <div className="q-capture-types" role="group" aria-label="Capture type">
-      {kinds.map((kind) => <button type="button" key={kind.value} aria-pressed={draft.type === kind.value}
-        className={draft.type === kind.value ? "active" : ""}
-        onClick={() => patch({ type: kind.value })}>{kind.label}</button>)}
-    </div>
-    <div className="q-capture-mode" role="group" aria-label="Input mode">
-      <span>Quick capture</span>
-      <div>
-        <button className={!draft.handwriting ? "active" : ""} type="button" onClick={() => patch({ handwriting: false })}>Text</button>
-        <button className={draft.handwriting ? "active" : ""} type="button" onClick={() => patch({ handwriting: true, type: "note" })}>Pen</button>
-      </div>
-    </div>
+    {showTools ? <div className="q-capture-types" role="group" aria-label="Optional capture tools">
+      {visibleKinds.map((kind) => <button type="button" key={kind.value} disabled={saving} aria-pressed={!draft.handwriting && (draft.type === kind.value || (kind.value === "note" && simple))}
+        className={!draft.handwriting && (draft.type === kind.value || (kind.value === "note" && simple)) ? "active" : ""}
+        onClick={() => choose(kind.value)}>{kind.label === "Note" ? "Text" : kind.label}</button>)}
+      {options.handwriting || draft.handwriting ? <button type="button" disabled={saving} aria-pressed={draft.handwriting}
+        className={draft.handwriting ? "active" : ""} onClick={() => choose("note", true)}>Pen</button> : null}
+    </div> : null}
     <div className="q-capture-editor">
       {draft.handwriting ? <>
         <HandNotePad strokes={draft.strokes} onChange={(strokes) => patch({ strokes })} disabled={saving}/>
         <input value={draft.text} onChange={(event) => patch({ text: event.target.value })}
           aria-label="Optional caption" placeholder="Caption (optional)"/>
-      </> : simple ? <textarea autoFocus aria-label="Quick note" value={draft.text}
-        placeholder="Capture a thought…"
+      </> : simple ? <textarea ref={textRef} autoFocus aria-label="Quick note" value={draft.text}
+        placeholder="Something worth keeping…"
         onChange={(event) => patch({ text: event.target.value })}/> :
         draft.type === "flashcard" ? <>
           <label>Front<textarea value={draft.front} placeholder="Question or phrase…" onChange={(event) => patch({ front: event.target.value })}/></label>
@@ -198,9 +218,9 @@ export function QQuickCapture({ floating = false, onRequestClose }: {
     </div>
     {error ? <p className="q-capture-error" role="alert">{error}</p> : null}
     <footer className="q-capture-footer">
-      <span>File it later from Captures.</span>
+      <span role="status">{saved ? "Saved to Captures." : "Captures · Ctrl+Enter"}</span>
       <button type="button" className="q-primary" disabled={saving || !valid} onClick={() => void save()}>
-        {saving ? "Saving…" : "Save"}
+        {saving ? "Saving…" : "Capture"}
       </button>
     </footer>
   </div>;

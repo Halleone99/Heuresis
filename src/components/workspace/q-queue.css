@@ -113,3 +113,13 @@
  .q-capture-panel{max-height:calc(100dvh - 90px);width:calc(100vw - 20px)}
  .q-capture-editor>textarea{min-height:32dvh}
 }
+
+/* Simple-first capture: one editor, with optional tools in a single quiet row. */
+.q-capture-panel.is-simple:not(.is-floating){width:min(480px,calc(100vw - 24px))}
+.q-capture-panel .q-capture-types{display:flex;flex-wrap:wrap;gap:6px;padding:12px 16px 0}
+.q-capture-panel .q-capture-types button{flex:1 1 74px;min-width:0;padding:7px 10px}
+.q-capture-panel .q-capture-editor{padding-top:14px}
+.q-capture-panel.is-simple .q-capture-editor>textarea{min-height:clamp(120px,24dvh,200px)}
+.q-capture-panel .q-capture-editor textarea:focus,.q-capture-panel .q-capture-editor input:focus{border-color:var(--ws-accent-line)}
+.q-review-kind{display:flex;gap:12px;align-items:center;color:var(--ws-muted);font-size:12px}
+.q-review-kind select{flex:1;min-width:0;padding:9px 10px;border:1px solid var(--ws-line);border-radius:10px;background:var(--ws-surface);color:var(--ws-ink)}

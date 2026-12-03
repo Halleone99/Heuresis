@@ -22,6 +22,7 @@ import { useQuotesVersion, writeQuotesVersion, type QuotesVersion } from "../lib
 import CardColoursEditor from "./CardColoursEditor";
 import StructureSettings from "./StructureSettings";
 import { BUILD_COMMIT, buildPlatform } from "../lib/buildInfo";
+import { CAPTURE_OPTIONS, useCaptureOptions, writeCaptureOptions } from "../lib/quickCapturePrefs";
 
 type BackgroundApi = {
   imageUrl: string | null;
@@ -40,6 +41,7 @@ const SETTINGS_SECTIONS = [
   { id: "backgrounds", label: "Backgrounds" },
   { id: "study", label: "Study" },
   { id: "notes", label: "Notes" },
+  { id: "capture", label: "Capture" },
   { id: "quotes", label: "Quotes" },
   { id: "audio", label: "Audio" },
   { id: "sorting", label: "Sorting" },
@@ -48,6 +50,7 @@ const SETTINGS_SECTIONS = [
 
 type Tab = (typeof SETTINGS_SECTIONS)[number]["id"];
 type Props = {
+  userId: string;
   backgrounds: Record<BackgroundPageKey, BackgroundApi>;
   packs: PackWithType[];
   collections: Collection[];
@@ -480,7 +483,20 @@ function AudioSettings() {
   </section>;
 }
 
-export default function SettingsModal({ backgrounds, packs, collections, onDataChanged, onClose }: Props) {
+function CaptureSettings({ userId }: { userId: string }) {
+  const options = useCaptureOptions(userId);
+  return <section className="settings-rows" aria-label="Capture preferences">
+    <div className="settings-section-heading"><h3>Quick Capture</h3>
+      <p>Text is always available. Enable only the extra tools you want to see. These preferences are saved on this device.</p></div>
+    {CAPTURE_OPTIONS.map(({ key, label, description }) => <label className="settings-row" key={key}>
+      <span className="settings-row-label"><strong>{label}</strong><span>{description}</span></span>
+      <input className="settings-toggle" type="checkbox" checked={options[key]}
+        onChange={(event) => writeCaptureOptions(userId, { ...options, [key]: event.target.checked })}/>
+    </label>)}
+    <p className="settings-row-label">You can always turn a text capture into a flashcard or mistake later. Disabling a tool never deletes existing captures.</p>
+  </section>;
+}
+export default function SettingsModal({ userId, backgrounds, packs, collections, onDataChanged, onClose }: Props) {
   const [tab, setTab] = useState<Tab>(() => {
     try {
       const saved = localStorage.getItem("heuresis.settings.tab.v1");
@@ -503,6 +519,7 @@ export default function SettingsModal({ backgrounds, packs, collections, onDataC
           {tab === "backgrounds" ? <BackgroundSettingsPanel backgrounds={backgrounds} /> : null}
           {tab === "study" ? <StudySettings /> : null}
           {tab === "notes" ? <NotesSettings /> : null}
+          {tab === "capture" ? <CaptureSettings userId={userId} /> : null}
           {tab === "quotes" ? <QuotesSettings /> : null}
           {tab === "audio" ? <AudioSettings /> : null}
           {tab === "sorting" ? <SortingSettings /> : null}
