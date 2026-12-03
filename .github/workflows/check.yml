@@ -96,6 +96,8 @@ jobs:
         run: node scripts/check-rich-editor-browser.mjs
       - name: Check Catalogue editing and save focus in Chromium
         run: node scripts/check-catalogue-editor-browser.mjs
+      - name: Check Catalogue saved files in Chromium
+        run: node scripts/check-catalogue-files-browser.mjs
       - name: Check background studio layout and image selection in Chromium
         run: node scripts/check-background-studio-browser.mjs
       - uses: actions/upload-artifact@v4

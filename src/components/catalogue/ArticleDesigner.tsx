@@ -665,7 +665,7 @@ function DesignerStudio({ articleId }: { articleId: string }) {
       // Plain arrows belong to block selection only, not text editing, the page
       // rail, or menus. Keep the existing Alt shortcuts as an alternative.
       const arrow = event.key === "ArrowUp" || event.key === "ArrowDown";
-      const menuOpen = Boolean(addMenu || layoutMenu || pageContext || target?.closest('[role="menu"], [role="dialog"]'));
+      const menuOpen = Boolean(addMenu || layoutMenu || pageContext || target?.closest('[role="menu"], [role="dialog"]:not(.ct-studio)'));
       const blockKeys = !typing && !menuOpen && Boolean(
         target === document.body || target === document.documentElement ||
         (target?.closest(".ct-live-page [data-block-id]") && !target.closest("button, a, [role=button]")) ||

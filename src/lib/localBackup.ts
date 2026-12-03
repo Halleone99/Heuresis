@@ -8,11 +8,13 @@
  */
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { heuresisCardImagePaths } from "./cardMedia";
+import { CATALOGUE_FILES_BUCKET, fetchSavedFile, listSavedFiles, type SavedFile } from "./catalogue/files";
 import { getOfflineSyncState, NETWORK_ONLY_HEADER, snapshotOfflineWritesForBackup } from "./offlineFetch";
 import { supabase } from "./supabase";
 
 const FORMAT = "heuresis-complete-local-v2";
 const MEDIA_BUCKETS = ["heuresis-card-media", "page-background-media", "heuresis-catalogue-media", "heuresis-reading-media"] as const;
+const BACKUP_BUCKETS = [...MEDIA_BUCKETS, CATALOGUE_FILES_BUCKET] as const;
 const CATALOGUE_BUCKET = "heuresis-catalogue-media";
 const PAGE_SIZE = 800;
 const MAX_PAGES = 500;
@@ -117,7 +119,7 @@ function catalogueImagePaths(rows: TableRow[], userId: string): string[] {
   return found;
 }
 
-async function mediaPathsForAccount(userId: string, cardRows: TableRow[], backgroundRows: TableRow[], catalogueRows: TableRow[] | null, authorRows: TableRow[] | null): Promise<string[]> {
+async function mediaPathsForAccount(userId: string, cardRows: TableRow[], backgroundRows: TableRow[], catalogueRows: TableRow[] | null, authorRows: TableRow[] | null, savedFiles: SavedFile[]): Promise<string[]> {
   if (!supabase) throw new Error("The database is not configured.");
   const result = new Set<string>();
   for (const row of cardRows) {
@@ -132,6 +134,7 @@ async function mediaPathsForAccount(userId: string, cardRows: TableRow[], backgr
   }
   if (catalogueRows) for (const path of catalogueImagePaths(catalogueRows, userId)) result.add(`${CATALOGUE_BUCKET}/${path}`);
   for (const row of authorRows ?? []) if (typeof row.portrait_path === "string" && row.portrait_path) result.add("heuresis-reading-media/" + row.portrait_path);
+  for (const file of savedFiles) result.add(`${CATALOGUE_FILES_BUCKET}/${file.path}`);
   let visited = 0;
   async function walk(bucket: string, prefix: string, depth: number): Promise<void> {
     if (depth > 7) throw new Error("Media folder depth exceeded backup limit.");
@@ -157,21 +160,27 @@ async function mediaPathsForAccount(userId: string, cardRows: TableRow[], backgr
   for (const bucket of MEDIA_BUCKETS) if ((bucket !== CATALOGUE_BUCKET || catalogueRows) && (bucket !== "heuresis-reading-media" || authorRows)) await walk(bucket, userId, 0);
   for (const item of result) {
     const [bucket, ...segments] = item.split("/");
-    if (!(MEDIA_BUCKETS as readonly string[]).includes(bucket) || segments[0] !== userId)
+    if (!(BACKUP_BUCKETS as readonly string[]).includes(bucket) || segments[0] !== userId)
       throw new Error("A media path belongs to another account.");
   }
   return [...result].sort();
 }
 
-async function writeMedia(userId: string, day: string, mediaPath: string): Promise<void> {
+async function downloadBackupMedia(mediaPath: string): Promise<Blob> {
   if (!supabase) throw new Error("The database is not configured.");
   const split = mediaPath.indexOf("/");
   const bucket = mediaPath.slice(0, split);
   const objectPath = mediaPath.slice(split + 1);
-  if (split < 0 || !(MEDIA_BUCKETS as readonly string[]).includes(bucket))
+  if (split < 0 || !(BACKUP_BUCKETS as readonly string[]).includes(bucket))
     throw new Error("Unknown backup media bucket.");
+  if (bucket === CATALOGUE_FILES_BUCKET) return fetchSavedFile(objectPath);
   const { data, error } = await supabase.storage.from(bucket).download(objectPath);
   if (error || !data) throw new Error(`Could not download ${mediaPath}: ${error?.message ?? "empty response"}`);
+  return data;
+}
+
+async function writeMedia(userId: string, day: string, mediaPath: string): Promise<void> {
+  const data = await downloadBackupMedia(mediaPath);
   const bytes = new Uint8Array(await data.arrayBuffer());
   if (!bytes.length) throw new Error(`Empty media file: ${mediaPath}`);
   for (let offset = 0; offset < bytes.length; offset += MEDIA_CHUNK_SIZE) {
@@ -218,10 +227,12 @@ export function ensureDailyLocalBackup(userId: string): Promise<BackupResult> {
     // tables (migration 20261110120000) may be absent without affecting it.
     const catalogueRows = !tables.catalogue_volumes || !tables.catalogue_articles ? null
       : [...(tables.catalogue_subjects ?? []), ...tables.catalogue_volumes, ...tables.catalogue_articles];
-    const mediaPaths = await mediaPathsForAccount(userId, tables.heuresis_cards, tables.page_backgrounds, catalogueRows, tables.heuresis_reading_author_profiles ?? null);
+    const savedFiles = await listSavedFiles();
+    const mediaPaths = await mediaPathsForAccount(userId, tables.heuresis_cards, tables.page_backgrounds, catalogueRows, tables.heuresis_reading_author_profiles ?? null, savedFiles ?? []);
     const snapshot = {
       format: FORMAT, day, user_id: userId, created_at: new Date().toISOString(),
       tables, media_paths: mediaPaths,
+      catalogue_saved_files: savedFiles,
       ...(absentTables.length ? { absent_optional_tables: absentTables } : {}),
       offline_recovery: {
         format: "heuresis-account-offline-journal-v1",
@@ -301,12 +312,12 @@ export async function exportAccountJson(userId: string): Promise<string> {
   const catalogueRows = tables.catalogue_volumes && tables.catalogue_articles
     ? [...(tables.catalogue_subjects ?? []), ...tables.catalogue_volumes, ...tables.catalogue_articles] : null;
   const recovery = deviceRecoveryForExport(userId, tables);
-  const paths = await mediaPathsForAccount(userId, tables.heuresis_cards, tables.page_backgrounds, catalogueRows, tables.heuresis_reading_author_profiles ?? null);
+  const savedFiles = await listSavedFiles();
+  const paths = await mediaPathsForAccount(userId, tables.heuresis_cards, tables.page_backgrounds, catalogueRows, tables.heuresis_reading_author_profiles ?? null, savedFiles ?? []);
   const media: { path: string; mime: string; size: number; base64: string }[] = [];
   for (const path of paths) {
-    const slash = path.indexOf("/");
-    const { data, error } = await supabase!.storage.from(path.slice(0, slash)).download(path.slice(slash + 1));
-    if (error || !data || !data.size) throw new Error(`Cannot export media: ${path}`);
+    const data = await downloadBackupMedia(path);
+    if (!data.size) throw new Error(`Cannot export media: ${path}`);
     const base64 = await new Promise<string>((resolve, reject) => {
       const reader = new FileReader();
       reader.onerror = () => reject(reader.error ?? new Error("Could not read media."));
@@ -328,6 +339,7 @@ export async function exportAccountJson(userId: string): Promise<string> {
     format: "heuresis-account-export-v1", user_id: userId, created_at: new Date().toISOString(),
     counts: Object.fromEntries(Object.entries(tables).map(([name, rows]) => [name, rows.length])),
     tables, absent_optional_tables: absentTables, media_count: media.length, media,
+    catalogue_saved_files: savedFiles,
     offline_recovery: offlineAtStart, device_recovery: recovery,
     limitations: ["Other accounts and unassigned legacy writes are excluded; export legacy writes separately.",
       "External linked files, credentials, unknown local-only settings and in-memory drafts are not included.",
