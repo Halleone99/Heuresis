@@ -251,6 +251,7 @@ function HeuresisShell({ session, section, setSection }: { session: Session; sec
     "heuresis-quotations": useHeuresisBackground("heuresis-quotations"),
     "heuresis-reference": useHeuresisBackground("heuresis-reference"),
     "heuresis-queue": useHeuresisBackground("heuresis-queue"),
+    "heuresis-archive": useHeuresisBackground("heuresis-archive"),
   } satisfies Record<BackgroundPageKey, ReturnType<typeof useHeuresisBackground>>;
   const specificBackground = backgrounds[`heuresis-${section}` as BackgroundPageKey];
   const wallpaper = activeWallpaper(specificBackground) ?? activeWallpaper(backgrounds.heuresis);

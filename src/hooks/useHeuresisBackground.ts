@@ -30,6 +30,7 @@ export const PAGE_BACKGROUND_CHOICES = [
   { key: "heuresis-quotations", label: "Quotations" },
   { key: "heuresis-reference", label: "Catalogue" },
   { key: "heuresis-queue", label: "Captures" },
+  { key: "heuresis-archive", label: "Docs" },
 ] as const;
 export type BackgroundPageKey = typeof PAGE_BACKGROUND_CHOICES[number]["key"];
 // The original 'heuresis' background is retained as the all-pages fallback.
