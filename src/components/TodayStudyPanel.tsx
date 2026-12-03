@@ -188,14 +188,14 @@ export default function TodayStudyPanel({
   }, [pickerOpen, sessionOpen, menuCollectionId]);
 
   function launchForStage(stage: StudyMode) {
-    if (!overview || opening || !stageCounts[stage]) return;
+    if (opening || (stage !== "review" && (!overview || !stageCounts[stage]))) return;
     if (stage === "learn") {
       const ids = learningPacks.flatMap(pack => overview.topics[pack.id]?.learnActionableCardIds ?? []).slice(0, stageCounts.learn);
       if (ids.length) onStartLearning(learningPacks, scopeLabel, ids);
       return;
     }
     const limit = stageCounts[stage];
-    if (!limit) return;
+    if (!limit && stage !== "review") return;
     setSessionSize(Math.min(limit, stage === "new" ? limit : 10));
     if (stage === "new") setNewOrder(readNewCardOrder());
     setSessionOpen(true);
@@ -422,14 +422,14 @@ export default function TodayStudyPanel({
         </button>)}
       </div>
       <div className="sh-start-area" ref={startRef}>
-        {mode === "review" ? <button className="sh-all" type="button" disabled={opening} onClick={() => { setSessionOpen(false); onRedFlags(); }}><Flag size={13} aria-hidden="true" /> Review red flags</button> : null}
         {extra || (complete && hasBacklog) ? <button className="sh-all" type="button" onClick={() => { setExtra(value => !value); setSessionOpen(false); }}>{extra ? "Daily queue" : "Study extra"}</button> : null}
         <button className="sh-start" type="button" title={startTitle + " · " + scopeLabel} onClick={launch} aria-expanded={mode !== "learn" ? sessionOpen : undefined}
-          disabled={!overview || opening || stageCounts[mode] === 0}>
-          <Play size={12} fill="currentColor" aria-hidden="true" />{opening ? "Opening…" : complete && !extra ? "Done today" : "Start"}
+          disabled={opening || (mode !== "review" && (!overview || stageCounts[mode] === 0))}>
+          <Play size={12} fill="currentColor" aria-hidden="true" />{opening ? "Opening…" : complete && !extra && mode !== "review" ? "Done today" : "Start"}
         </button>
-        {sessionOpen && maximum > 0 ? <form className="sh-session-pop" role="dialog" aria-label="Choose number of cards"
+        {sessionOpen && (maximum > 0 || mode === "review") ? <form className="sh-session-pop" role="dialog" aria-label={mode === "review" ? "Review options" : "Choose number of cards"}
           onSubmit={(event) => { event.preventDefault(); confirmSession(); }}>
+          {maximum > 0 ? <>
           <div className="sh-session-options">
             <label htmlFor="sh-session-count">Number of cards</label>
             <input id="sh-session-count" type="number" min={1} max={maximum} step={1} required inputMode="numeric"
@@ -445,6 +445,12 @@ export default function TodayStudyPanel({
           <button className="sh-session-confirm" type="submit" disabled={!validSize || opening}>
             {validSize ? "Start " + countText(sessionSize) : "Start"} <span aria-hidden="true">→</span>
           </button>
+          </> : <p style={{ margin: "0 0 6px", fontSize: 12, color: "var(--ws-text)" }}>No regular reviews available.</p>}
+          {mode === "review" ? <div style={{ borderTop: maximum > 0 ? "1px solid var(--ws-line-strong)" : undefined, marginTop: maximum > 0 ? 10 : 0, paddingTop: maximum > 0 ? 5 : 0 }}>
+            <button className="sh-session-resume" type="button" disabled={opening}
+              style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}
+              onClick={() => { setSessionOpen(false); onRedFlags(); }}><Flag size={14} color="#c66b71" aria-hidden="true" /> Review red flags</button>
+          </div> : null}
           {mode === "new" && onResumeNew && (extra || backlog.new <= dailyCounts.new) ? <button className="sh-session-resume" type="button" disabled={opening}
             onClick={() => { setSessionOpen(false); onResumeNew(scopePacks); }}>Resume previous session</button> : null}
         </form> : null}
