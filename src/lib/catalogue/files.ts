@@ -70,3 +70,13 @@ export async function editSavedFile(path: string, title: string, folder: string)
   const { error } = await client().rpc("heuresis_edit_saved_file", { file_path: path, file_title: title, file_folder: folder });
   if (error) throw error;
 }
+
+export async function listDocumentFolders(userId: string): Promise<string[]> {
+  const { data, error } = await client().from("heuresis_document_folders").select("name").eq("user_id", userId).order("name");
+  if (error) throw error;
+  return (data ?? []).map(row => row.name);
+}
+export async function createDocumentFolder(userId: string, name: string): Promise<void> {
+  const { error } = await client().from("heuresis_document_folders").upsert({ user_id: userId, name }, { onConflict: "user_id,name", ignoreDuplicates: true });
+  if (error) throw error;
+}

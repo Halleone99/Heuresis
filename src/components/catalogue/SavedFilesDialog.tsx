@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Download, FileUp, Search, Trash2, FolderClosed, FileText, Files, Pencil, FolderPlus } from "lucide-react";
-import { backupSavedFile, deleteSavedFile, editSavedFile, fetchSavedFile, listSavedFiles, uploadSavedFile, type SavedFile } from "../../lib/catalogue/files";
+import { backupSavedFile, createDocumentFolder, listDocumentFolders, deleteSavedFile, editSavedFile, fetchSavedFile, listSavedFiles, uploadSavedFile, type SavedFile } from "../../lib/catalogue/files";
 import { normaliseSearch } from "../../lib/catalogue/model";
 import { saveDownloadedFile } from "../../lib/catalogue/save";
 import { catalogueError } from "../../lib/catalogue/store";
@@ -27,6 +27,22 @@ export function SavedFilesDialog({ userId, onClose, embedded = false }: { userId
   const [creatingFolder, setCreatingFolder] = useState(false);
   const [newFolder, setNewFolder] = useState("");
   const [draftFolders, setDraftFolders] = useState<string[]>([]);
+  useEffect(() => {
+    if (!embedded) return;
+    let active = true;
+    void listDocumentFolders(userId).then(names => { if (active) setDraftFolders(names); }).catch(cause => { if (active) setError(catalogueError(cause)); });
+    return () => { active = false; };
+  }, [userId, embedded, retry]);
+  async function addFolder() {
+    const name = newFolder.trim();
+    if (!name || name === "__unfiled__") return;
+    setBusy("Creating folder…"); setError("");
+    try {
+      await createDocumentFolder(userId, name);
+      setDraftFolders(items => [...items, name]); selectFolder(name); setCreatingFolder(false); setNewFolder("");
+    } catch (cause) { setError(catalogueError(cause)); }
+    finally { setBusy(""); }
+  }
   const displayTitle = (file: SavedFile) => file.title || (embedded ? file.filename.replace(/\.pdf$/i, "") : file.filename);
   function selectFolder(name: string) { setFolderFilter(name); setFolder(name === "__unfiled__" ? "" : name); setPreview(null); }
   async function saveEdit() {
@@ -34,6 +50,7 @@ export function SavedFilesDialog({ userId, onClose, embedded = false }: { userId
     setBusy("Saving…"); setError("");
     try {
       const title = editTitle.trim(), folder = editFolder.trim();
+      if (folder === "__unfiled__") throw new Error("Choose another folder name.");
       await editSavedFile(editing.path, title, folder);
       setFiles((items) => items?.map((item) => item.path === editing.path ? { ...item, title, folder } : item) ?? []);
       setEditing(null); workspace.toast("Document updated.");
@@ -179,14 +196,14 @@ export function SavedFilesDialog({ userId, onClose, embedded = false }: { userId
     </ul> : null}
   </>;
   return embedded ? <section className="ct-library ct-docs">
-    <header className="ct-doc-head"><div><h1>Documents</h1><p>Your important files, organised and always accessible.</p></div></header>
+    <header className="ct-doc-head"><div><h1>Documents</h1><p>Your important PDFs and other documents.</p></div></header>
     <div className="ct-doc-layout">
       <aside className="ct-doc-folders" aria-label="Document folders">
         <div className="ct-doc-folder-heading"><span>Folders</span><button type="button" className="ws-icon-button" title="New folder" aria-label="New folder" onClick={() => setCreatingFolder((value) => !value)}><FolderPlus size={17}/></button></div>
         <button type="button" className={!folderFilter ? "is-selected" : ""} onClick={() => selectFolder("")}><Files size={16}/> <span>All documents</span><small>{files?.length ?? 0}</small></button>
         <button type="button" className={folderFilter === "__unfiled__" ? "is-selected" : ""} onClick={() => selectFolder("__unfiled__")}><FolderClosed size={16}/><span>Unfiled</span><small>{files?.filter(f => !f.folder).length ?? 0}</small></button>
         {folders.map(name => <button key={name} type="button" className={folderFilter === name ? "is-selected" : ""} onClick={() => selectFolder(name)}><FolderClosed size={16}/><span>{name}</span><small>{files?.filter(f => f.folder === name).length ?? 0}</small></button>)}
-        {creatingFolder ? <form className="ct-doc-new-folder" onSubmit={(event) => { event.preventDefault(); const name = newFolder.trim(); if (!name || name === "__unfiled__") return; setDraftFolders(items => [...items, name]); selectFolder(name); setCreatingFolder(false); setNewFolder(""); }}><input aria-label="Folder name" autoFocus maxLength={120} value={newFolder} onChange={event => setNewFolder(event.target.value)} placeholder="Folder name"/><button className="ws-button" type="submit" disabled={!newFolder.trim()}>Create</button></form> : null}
+        {creatingFolder ? <form className="ct-doc-new-folder" onSubmit={(event) => { event.preventDefault(); void addFolder(); }}><input aria-label="Folder name" autoFocus maxLength={120} value={newFolder} onChange={event => setNewFolder(event.target.value)} placeholder="Folder name"/><button className="ws-button" type="submit" disabled={Boolean(busy) || !newFolder.trim()}>Create</button></form> : null}
       </aside>
       <div className="ct-doc-main"><div className="ct-doc-location"><h2>{folderFilter === "__unfiled__" ? "Unfiled" : folderFilter || "All documents"}</h2><small>{matches.length} {matches.length === 1 ? "document" : "documents"}</small></div>{content}</div>
     </div>

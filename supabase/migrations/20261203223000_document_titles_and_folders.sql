@@ -12,7 +12,7 @@ grant select, insert, update on public.heuresis_document_details to authenticate
 create policy heuresis_document_details_owner on public.heuresis_document_details
   for all to authenticated using ((select auth.uid()) = user_id)
   with check ((select auth.uid()) = user_id and exists (
-    select 1 from storage.objects obj where obj.bucket_id = 'heuresis-catalogue-files' and obj.name = path
+    select 1 from storage.objects obj where obj.bucket_id = 'heuresis-catalogue-files' and obj.name = heuresis_document_details.path
   ));
 create function public.heuresis_edit_saved_file(file_path text, file_title text, file_folder text)
 returns void language sql security invoker set search_path = '' as $$
@@ -36,3 +36,16 @@ language sql stable security invoker set search_path = '' as $$
 $$;
 revoke all on function public.heuresis_catalogue_saved_files() from public, anon;
 grant execute on function public.heuresis_catalogue_saved_files() to authenticated;
+
+-- Persist even empty folders; existing file labels remain visible.
+create table public.heuresis_document_folders (
+  user_id uuid not null references auth.users(id) on delete cascade,
+  name text not null check (char_length(name) between 1 and 120 and name <> '__unfiled__'),
+  primary key(user_id,name)
+);
+alter table public.heuresis_document_folders enable row level security;
+revoke all on public.heuresis_document_folders from public, anon, authenticated;
+grant select,insert,update on public.heuresis_document_folders to authenticated;
+create policy heuresis_document_folders_owner on public.heuresis_document_folders
+for all to authenticated using ((select auth.uid()) = user_id)
+with check ((select auth.uid()) = user_id);
