@@ -497,3 +497,20 @@
 .ct-quick-block-items button { display: flex; align-items: center; gap: 9px; width: 100%; padding: 8px 10px; border: 0; border-radius: 6px; background: transparent; color: var(--ws-text); font: 500 13px var(--ws-sans); text-align: left; cursor: pointer; }
 .ct-quick-block-items button.is-active, .ct-quick-block-items button:focus-visible { background: var(--ws-accent-soft); color: var(--ws-ink); }
 .ct-quick-block-items button svg { flex: none; color: var(--ws-accent); }
+
+/* Optional collection folders: calm, compact and distinct from book covers. */
+.ct-folder-create { color: var(--ws-muted); }
+.ct-folder-create svg, .ct-folder-open > svg { color: #b6a17b; }
+.ct-folders { margin-top: 24px; }
+.ct-folders h2 { margin: 0 0 12px; color: var(--ws-ink); font: 400 24px/1.2 var(--ct-serif); }
+.ct-folder-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: 10px; padding: 0; margin: 0; list-style: none; }
+.ct-folder-card { display: flex; align-items: center; gap: 2px; min-width: 0; border: 1px solid var(--ws-line); border-radius: 9px; background: var(--ws-raised); }
+.ct-folder-card:hover { border-color: var(--ws-accent); }
+.ct-folder-open { display: flex; align-items: center; gap: 13px; flex: 1; min-width: 0; min-height: 76px; padding: 14px; border: 0; border-radius: 8px; background: none; color: var(--ws-ink); text-align: left; cursor: pointer; }
+.ct-folder-open > svg { flex: 0 0 auto; }
+.ct-folder-open > span { display: grid; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
+.ct-folder-open strong { font: 400 20px/1.15 var(--ct-serif); }
+.ct-folder-open small { font: 12px var(--ws-sans); color: var(--ws-muted); }
+.ct-folder-open:focus-visible { outline: 2px solid var(--ws-accent); outline-offset: -2px; }
+.ct-folder-card > .ct-menu { flex: 0 0 auto; margin-right: 5px; }
+.ct-crumbs { display: flex; align-items: center; flex-wrap: wrap; }

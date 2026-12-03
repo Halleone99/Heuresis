@@ -22,12 +22,13 @@ export function imageRefFrom(stored: { path: string; width: number; height: numb
   return { ...stored, alt, aspect: "original", fit: "fill", zoom: 1, focalX: 0.5, focalY: 0.5, attribution };
 }
 
-export function CreateArticleDialog({ onClose, defaultSubjectId = null, defaultVolumeId = null }: { onClose: () => void; defaultSubjectId?: string | null; defaultVolumeId?: string | null }) {
+export function CreateArticleDialog({ onClose, defaultSubjectId = null, defaultVolumeId = null, defaultFolderId = null }: { onClose: () => void; defaultSubjectId?: string | null; defaultVolumeId?: string | null; defaultFolderId?: string | null }) {
   const catalogue = useCatalogue();
   const workspace = useWorkspace();
   const [step, setStep] = useState<Step>("choose");
   const [subjectId, setSubjectId] = useState<string>(defaultSubjectId ?? (defaultVolumeId ? catalogue.volumeById.get(defaultVolumeId)?.subject_id ?? "" : ""));
   const [volumeId, setVolumeId] = useState<string>(defaultVolumeId ?? "");
+  const [folderId, setFolderId] = useState<string>(defaultFolderId ?? "");
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
@@ -47,7 +48,9 @@ export function CreateArticleDialog({ onClose, defaultSubjectId = null, defaultV
 
   function base(title = ""): CatalogueArticle {
     const volume = volumeId ? catalogue.volumeById.get(volumeId) : null;
-    const article = blankArticle(catalogue.userId, { title, subject_id: (volume?.subject_id ?? subjectId) || null, volume_id: volume?.id ?? null });
+    const collectionId = (volume?.subject_id ?? subjectId) || null;
+    const folder = (catalogue.snapshot.folders ?? []).find((row) => row.id === folderId && row.subject_id === collectionId);
+    const article = blankArticle(catalogue.userId, { title, subject_id: collectionId, volume_id: volume?.id ?? null, folder_id: folder?.id ?? null });
     if (volume) article.volume_order = catalogue.snapshot.articles.filter((row) => row.volume_id === volume.id)
       .reduce((highest, row) => Math.max(highest, row.volume_order + 1), 0);
     return article;
@@ -132,11 +135,17 @@ export function CreateArticleDialog({ onClose, defaultSubjectId = null, defaultV
 
   const placement = <div className="ct-placement">
     <Field label="Collection">
-      <select value={subjectId} onChange={(event) => { setSubjectId(event.target.value); setVolumeId(""); }}>
+      <select value={subjectId} onChange={(event) => { setSubjectId(event.target.value); setVolumeId(""); setFolderId(""); }}>
         <option value="">None for now</option>
         {catalogue.snapshot.subjects.map((subject) => <option key={subject.id} value={subject.id}>{subject.name}</option>)}
       </select>
     </Field>
+    {(catalogue.snapshot.folders ?? []).some((folder) => folder.subject_id === subjectId) ? <Field label="Folder">
+      <select value={folderId} onChange={(event) => setFolderId(event.target.value)}>
+        <option value="">Collection root</option>
+        {(catalogue.snapshot.folders ?? []).filter((folder) => folder.subject_id === subjectId).map((folder) => <option key={folder.id} value={folder.id}>{folder.name}</option>)}
+      </select>
+    </Field> : null}
     <Field label="Volume">
       <select value={volumeId} onChange={(event) => setVolumeId(event.target.value)} disabled={!volumes.length}>
         <option value="">{volumes.length ? "Not in a volume" : "No volumes"}</option>

@@ -26,7 +26,7 @@ import { flowOverflow, pageOverflowPx } from "./stage";
 import { VolumeDialog } from "./VolumeView";
 
 type SaveState = "saved" | "unsaved" | "saving" | "offline" | "error" | "conflict";
-const CONTENT_KEYS = ["title", "subtitle", "author", "subject_id", "volume_id", "volume_order", "status", "published_at",
+const CONTENT_KEYS = ["title", "subtitle", "author", "subject_id", "folder_id", "volume_id", "volume_order", "status", "published_at",
   "typography_preset", "colour_preset", "page_numbers", "running_header", "cover", "pages"] as const;
 const draftKey = (userId: string, id: string) => `heuresis.catalogue.draft.v1:${userId}:${id}`;
 type LocalDraft = { article: CatalogueArticle; base: string; savedAt: string };
@@ -1228,14 +1228,14 @@ function DetailsPanel({ article, onPatch, onPublish, onClose, onCover, onNewVolu
         if (event.target.value === "__new") { setNewSubject(""); return; }
         const subjectId = event.target.value || null;
         const volume = article.volume_id ? catalogue.volumeById.get(article.volume_id) : null;
-        onPatch({ subject_id: subjectId, volume_id: volume && volume.subject_id !== subjectId ? null : article.volume_id });
+        onPatch({ subject_id: subjectId, ...(subjectId !== article.subject_id && article.folder_id ? { folder_id: null } : {}), volume_id: volume && volume.subject_id !== subjectId ? null : article.volume_id });
       }}>
         <option value="">None</option>
         {catalogue.snapshot.subjects.map((subject) => <option key={subject.id} value={subject.id}>{subject.name}</option>)}
         <option value="__new">New collection…</option>
       </select> : <form className="ct-row" onSubmit={(event) => {
         event.preventDefault();
-        void catalogue.addSubject(newSubject).then((subject) => { onPatch({ subject_id: subject.id, volume_id: null }); setNewSubject(null); setError(""); })
+        void catalogue.addSubject(newSubject).then((subject) => { onPatch({ subject_id: subject.id, ...(article.folder_id ? { folder_id: null } : {}), volume_id: null }); setNewSubject(null); setError(""); })
           .catch((cause) => setError(catalogueError(cause)));
       }}><input autoFocus value={newSubject} maxLength={120} placeholder="Collection name" onChange={(event) => setNewSubject(event.target.value)} aria-label="New collection name" />
         <button type="submit" className="ws-button is-small is-primary" disabled={!newSubject.trim()}>Add</button>

@@ -1,7 +1,7 @@
 import { supabase } from "../supabase";
 import {
   cleanName, LIMITS, normaliseArticle, normaliseSubject, normaliseVolume, stableJson, validateArticle,
-  type CatalogueArticle, type CatalogueSnapshot, type CatalogueSubject, type CatalogueVolume,
+  type CatalogueArticle, type CatalogueSnapshot, type CatalogueSubject, type CatalogueVolume, type CatalogueFolder,
 } from "./model";
 
 /**
@@ -40,6 +40,7 @@ export function catalogueError(error: unknown): string {
   const e = (error ?? {}) as PgError;
   const text = `${e.message ?? ""} ${e.details ?? ""}`;
   if (error instanceof ConflictError) return error.message;
+  if (e.code === "23505" && /catalogue_folders/.test(text)) return "A folder with that name already exists in this collection.";
   if (e.code === "23505" && /catalogue_subjects/.test(text)) return "You already have a collection with that name.";
   if ((e.code === "PGRST204" || e.code === "42703") && /description|illustration/.test(text)) return "Collection details require the latest Catalogue database update.";
   if (e.code === "23514" && /pages/.test(text)) return "This article is too large to save. Split it into two articles.";
@@ -69,8 +70,9 @@ export type LoadedCatalogue = { schema: CatalogueSchema; snapshot: CatalogueSnap
 export async function loadCatalogue(userId: string): Promise<LoadedCatalogue> {
   if (!userId) throw new Error("A signed-in account is required.");
   try {
-    const [subjects, volumes, articles] = await Promise.all([
+    const [subjects, volumes, articles, folders] = await Promise.all([
       allRows("catalogue_subjects", userId), allRows("catalogue_volumes", userId), allRows("catalogue_articles", userId),
+      allRows("catalogue_folders", userId).catch((error) => { if (isMissingTable(error)) return []; throw error; }),
     ]);
     const all = articles.map(normaliseArticle).filter((row) => row.id);
     const deletedIds = new Set(articles.filter((row) => typeof row.deleted_at === "string" && row.deleted_at).map((row) => String(row.id)));
@@ -80,6 +82,7 @@ export async function loadCatalogue(userId: string): Promise<LoadedCatalogue> {
         subjects: subjects.map(normaliseSubject).filter((row) => row.id).sort((a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name)),
         volumes: volumes.map(normaliseVolume).filter((row) => row.id),
         articles: all.filter((row) => !deletedIds.has(row.id)),
+        folders: folders as unknown as CatalogueFolder[],
       },
       deleted: all.filter((row) => deletedIds.has(row.id)),
     };
@@ -122,6 +125,24 @@ export async function updateSubject(subject: CatalogueSubject, patch: SubjectInp
 /** Volumes and articles of the subject are kept; they simply have no subject afterwards. */
 export async function deleteSubject(userId: string, id: string) {
   const { error } = await db().from("catalogue_subjects").delete().eq("id", id).eq("user_id", userId);
+  if (error) throw error;
+}
+
+// Folders organise a collection; they are independent of printable volumes.
+export async function createFolder(userId: string, subjectId: string, name: string): Promise<CatalogueFolder> {
+  const row: CatalogueFolder = { id: crypto.randomUUID(), user_id: userId, subject_id: subjectId, name: cleanName(name), created_at: new Date().toISOString() };
+  const { error } = await db().from("catalogue_folders").insert(row);
+  if (error) throw error;
+  return row;
+}
+export async function renameFolder(folder: CatalogueFolder, name: string): Promise<CatalogueFolder> {
+  const clean = cleanName(name);
+  const { error } = await db().from("catalogue_folders").update({ name: clean }).eq("id", folder.id).eq("user_id", folder.user_id);
+  if (error) throw error;
+  return { ...folder, name: clean };
+}
+export async function deleteFolder(folder: CatalogueFolder) {
+  const { error } = await db().from("catalogue_folders").delete().eq("id", folder.id).eq("user_id", folder.user_id);
   if (error) throw error;
 }
 
@@ -179,7 +200,7 @@ export async function createArticle(article: CatalogueArticle): Promise<Catalogu
 }
 
 export type ArticlePatch = Partial<Pick<CatalogueArticle,
-  "title" | "subtitle" | "author" | "subject_id" | "volume_id" | "volume_order" | "status" | "published_at"
+  "title" | "subtitle" | "author" | "subject_id" | "volume_id" | "volume_order" | "folder_id" | "status" | "published_at"
   | "typography_preset" | "colour_preset" | "page_numbers" | "running_header" | "cover" | "pages">>;
 
 /** Compare-and-swap update: refuses to overwrite a newer revision of the article. */
@@ -190,6 +211,7 @@ export async function updateArticle(current: CatalogueArticle, patch: ArticlePat
     if (stableJson(before) !== stableJson(value)) changed[key] = value;
   }
   if (!Object.keys(changed).length) return current;
+  if (changed.subject_id !== undefined && changed.subject_id !== current.subject_id && current.folder_id && changed.folder_id === undefined) changed.folder_id = null;
   const next: CatalogueArticle = { ...current, ...(changed as ArticlePatch) };
   validateArticle(next);
   const { data, error } = await db().from("catalogue_articles").update(changed)

@@ -173,10 +173,11 @@ export type CatalogueVolume = {
   title: string; subtitle: string; edition: string; edition_date: string | null;
   cover: ImageRef | null; sort_order: number; created_at: string; updated_at: string;
 };
+export type CatalogueFolder = { id: string; user_id: string; subject_id: string; name: string; created_at: string };
 export type CatalogueArticle = {
   id: string; user_id: string;
   title: string; subtitle: string; author: string;
-  subject_id: string | null; volume_id: string | null; volume_order: number;
+  subject_id: string | null; volume_id: string | null; volume_order: number; folder_id?: string | null;
   source_note_id: string | null; source_kind: SourceKind; source_label: string;
   status: ArticleStatus; published_at: string | null;
   typography_preset: TypographyPreset; colour_preset: ColourPreset;
@@ -185,7 +186,7 @@ export type CatalogueArticle = {
   pages: ArticlePage[];
   created_at: string; updated_at: string;
 };
-export type CatalogueSnapshot = { subjects: CatalogueSubject[]; volumes: CatalogueVolume[]; articles: CatalogueArticle[] };
+export type CatalogueSnapshot = { subjects: CatalogueSubject[]; volumes: CatalogueVolume[]; articles: CatalogueArticle[]; folders?: CatalogueFolder[] };
 export const EMPTY_CATALOGUE: CatalogueSnapshot = { subjects: [], volumes: [], articles: [] };
 
 // ---------------------------------------------------------------------------
@@ -218,13 +219,14 @@ export function openingBlock(): HeadingBlock {
   return { ...(newBlock("heading") as HeadingBlock), level: "opening" };
 }
 
-export function blankArticle(userId: string, input: Partial<Pick<CatalogueArticle, "title" | "subject_id" | "volume_id" | "typography_preset" | "colour_preset">> = {}): CatalogueArticle {
+export function blankArticle(userId: string, input: Partial<Pick<CatalogueArticle, "title" | "subject_id" | "volume_id" | "folder_id" | "typography_preset" | "colour_preset">> = {}): CatalogueArticle {
   const now = new Date().toISOString();
   const text = newBlock("text") as TextBlock;
   return {
     id: uid(), user_id: userId,
     title: (input.title ?? "").trim(), subtitle: "", author: "",
     subject_id: input.subject_id ?? null, volume_id: input.volume_id ?? null, volume_order: 0,
+    ...(input.folder_id ? { folder_id: input.folder_id } : {}),
     source_note_id: null, source_kind: "blank", source_label: "",
     status: "draft", published_at: null,
     typography_preset: input.typography_preset ?? "classical", colour_preset: input.colour_preset ?? "warm",
@@ -373,6 +375,7 @@ export function normaliseArticle(row: Record<string, unknown>): CatalogueArticle
     id: str(row.id), user_id: str(row.user_id),
     title: str(row.title), subtitle: str(row.subtitle), author: str(row.author),
     subject_id: nullable(row.subject_id), volume_id: nullable(row.volume_id), volume_order: num(row.volume_order, 0),
+    ...(Object.hasOwn(row, "folder_id") ? { folder_id: nullable(row.folder_id) } : {}),
     source_note_id: nullable(row.source_note_id), source_kind: oneOf(row.source_kind, ["blank", "notebook", "docx"] as const, "blank"),
     source_label: str(row.source_label),
     // The database answers in its own time-zone format; keep one form so a saved value compares equal.
