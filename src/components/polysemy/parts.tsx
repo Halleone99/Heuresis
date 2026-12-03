@@ -1,0 +1,70 @@
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { MoreHorizontal, X } from "lucide-react";
+import { Portal, usePopover } from "../workspace/ui";
+
+/** A modal dialog in the application's own style; Escape and the backdrop close it. */
+export function PolyDialog({ title, onClose, children, actions }: { title: string; onClose: () => void; children: ReactNode; actions?: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    ref.current?.querySelector<HTMLElement>("[autofocus], input, select, textarea")?.focus({ preventScroll: true });
+    return () => { if (previous && document.contains(previous)) previous.focus({ preventScroll: true }); };
+  }, []);
+  return <Portal><div className="ws-dialog-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+    <div ref={ref} className="ws-dialog py-dialog" role="dialog" aria-modal="true" aria-label={title}
+      onKeyDown={(event) => { if (event.key === "Escape" && !event.defaultPrevented) { event.preventDefault(); event.stopPropagation(); onClose(); } }}>
+      <div className="ws-dialog-head"><h2>{title}</h2>
+        <button type="button" className="ws-icon-button" aria-label="Close" onClick={onClose}><X size={16} /></button></div>
+      {children}
+      {actions ? <div className="ws-dialog-actions">{actions}</div> : null}
+    </div>
+  </div></Portal>;
+}
+
+/**
+ * A floating panel anchored to its trigger. It is placed with fixed coordinates,
+ * so a scrolling table or a narrow window never clips it.
+ */
+export function useAnchoredPanel(open: boolean, onClose: () => void) {
+  const ref = usePopover(open, onClose);
+  const panel = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const trigger = ref.current?.querySelector<HTMLElement>("[aria-haspopup]");
+    const menu = panel.current;
+    if (!open || !trigger || !menu) return;
+    const place = () => {
+      const anchor = trigger.getBoundingClientRect();
+      Object.assign(menu.style, { position: "fixed", left: "0px", top: "0px", right: "auto", bottom: "auto", maxHeight: "calc(100dvh - 16px)", overflowY: "auto" });
+      const { width, height } = menu.getBoundingClientRect();
+      const left = Math.max(8, Math.min(anchor.right - width, window.innerWidth - width - 8));
+      const below = anchor.bottom + 6;
+      menu.style.left = `${left}px`;
+      // Never under the application's 48px header.
+      menu.style.top = `${below + height > window.innerHeight - 8 ? Math.max(56, anchor.top - height - 6) : below}px`;
+    };
+    place();
+    const onScroll = (event: Event) => { if (!menu.contains(event.target as Node)) onClose(); };
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", onScroll, true);
+    return () => { window.removeEventListener("resize", place); window.removeEventListener("scroll", onScroll, true); };
+  }, [open, onClose, ref]);
+  return { ref, panel };
+}
+
+export type PolyMenuItem = { label: string; icon?: ReactNode; run: () => void; danger?: boolean; disabled?: boolean } | { heading: string } | "divider";
+
+export function PolyMenu({ label, items, className = "", tabbable = true }: { label: string; items: PolyMenuItem[] | (() => PolyMenuItem[]); className?: string; tabbable?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const close = useCallback(() => setOpen(false), []);
+  const { ref, panel } = useAnchoredPanel(open, close);
+  return <div className={`py-menu ${className}`} ref={ref}>
+    <button type="button" className="py-icon-button" aria-label={label} aria-haspopup="menu" aria-expanded={open} tabIndex={tabbable ? undefined : -1}
+      onClick={(event) => { event.stopPropagation(); setOpen((value) => !value); }}><MoreHorizontal size={16} /></button>
+    {open ? <div ref={panel} className="py-menu-list" role="menu">
+      {(typeof items === "function" ? items() : items).map((item, index) => item === "divider" ? <hr key={`d${index}`} />
+        : "heading" in item ? <span key={`h${index}`} className="py-menu-heading">{item.heading}</span>
+          : <button type="button" role="menuitem" key={`${index}-${item.label}`} disabled={item.disabled} className={item.danger ? "is-danger" : ""}
+            onClick={() => { setOpen(false); item.run(); }}>{item.icon}{item.label}</button>)}
+    </div> : null}
+  </div>;
+}

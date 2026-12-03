@@ -53,6 +53,7 @@ const READ_RPCS = new Set([
   "heuresis_study_activity",
 ]);
 const EVENT_RPC = "heuresis_record_events";
+const POLYSEMY_CREATE_RPC = "polysemy_create_entry";
 const REQUIRES_CONNECTION_RPCS = new Set(["heuresis_create_topic_from_related_words"]);
 const TABLES_WITH_CLIENT_IDS = new Set([
   "heuresis_collections",
@@ -537,6 +538,16 @@ async function applyTableMutation(table: string, method: string, url: URL, body:
 }
 
 async function applyRpcMutation(name: string, body: Record<string, unknown>): Promise<unknown> {
+  if (name === POLYSEMY_CREATE_RPC) {
+    const entry = objectRecord(body.p_entry);
+    const membership = objectRecord(body.p_membership);
+    const owner = cacheOwner();
+    if (owner && entry?.user_id === owner && membership?.user_id === owner) {
+      await upsertCachedRow("polysemy_entries", entry);
+      await upsertCachedRow("polysemy_memberships", { created_at: entry.created_at, ...membership });
+    }
+    return true;
+  }
   if (name === "heuresis_patch_card_data" && typeof body.p_card_id === "string") {
     const current = (await cachedRows("heuresis_cards")).find((row) => row.id === body.p_card_id);
     const previous = current?.data && typeof current.data === "object" && !Array.isArray(current.data) ? current.data as Record<string, unknown> : {};
@@ -577,6 +588,10 @@ async function applyRpcMutation(name: string, body: Record<string, unknown>): Pr
 function parseJson(raw: string | null): unknown {
   if (!raw) return null;
   try { return JSON.parse(raw) as unknown; } catch { return null; }
+}
+
+function objectRecord(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null;
 }
 
 function addClientIds(table: string | null, value: unknown): unknown {
@@ -633,7 +648,12 @@ async function applySuccessfulMutation(method: string, urlString: string, rawBod
     }
     await applyTableMutation(table, method, new URL(urlString), body);
   }
-  if (rpc && parsed && typeof parsed === "object" && !Array.isArray(parsed)) await applyRpcMutation(rpc, parsed as Record<string, unknown>);
+  const rpcBody = objectRecord(parsed);
+  if (rpc && rpcBody) {
+    // A replayed creation can acknowledge a row that was edited or moved since it was created.
+    if (rpc === POLYSEMY_CREATE_RPC && await response.clone().json().catch(() => null) !== true) return;
+    await applyRpcMutation(rpc, rpcBody);
+  }
 }
 
 async function queueMutation(method: string, urlString: string, headers: Headers, rawBody: string | null) {
@@ -698,13 +718,15 @@ function isAlreadyAppliedInsert(method: string, status: number, responseText: st
 // An ID-scoped PATCH following a failed INSERT of the same record must stay queued.
 function queuedRecordKey(item: QueueRecord): string | null {
   const table = tableName(item.url);
-  if (!table) return null;
+  const body = objectRecord(parseJson(item.body));
+  if (!table) {
+    if (rpcName(item.url) !== POLYSEMY_CREATE_RPC) return null;
+    const id = objectRecord(body?.p_entry)?.id;
+    return typeof id === "string" ? `polysemy_entries:${id}` : null;
+  }
   const idFilter = new URL(item.url).searchParams.get("id");
   const id = idFilter?.startsWith("eq.") ? idFilter.slice(3) : null;
-  const body = parseJson(item.body);
-  const bodyId = body && typeof body === "object" && !Array.isArray(body)
-    && typeof (body as Record<string, unknown>).id === "string"
-    ? (body as Record<string, string>).id : null;
+  const bodyId = typeof body?.id === "string" ? body.id : null;
   return id || bodyId ? `${table}:${id ?? bodyId}` : null;
 }
 
