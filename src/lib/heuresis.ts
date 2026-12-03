@@ -1,4 +1,4 @@
-import { supabase } from "./supabase";
+import { NETWORK_ONLY_HEADER, supabase } from "./supabase";
 import type { KnowledgeMode } from "./studyKnowledgeMode";
 
 export const CARD_PAGE_SIZE = 200;
@@ -10,6 +10,7 @@ const WORKSPACE_BLOCKS_KEY = "_workspace_blocks";
  * through heuresis_patch_card_data, which also works offline.
  */
 export const DISCARDED_AT_KEY = "_discarded_at";
+export const RED_FLAG_KEY = "_red_flag_v1";
 
 export function isDiscarded(card: Pick<CardWithStats, "data">) {
   const value = card.data[DISCARDED_AT_KEY];
@@ -362,6 +363,36 @@ export async function getCard(cardId: string): Promise<CardWithStats | null> {
   const { data, error } = await db().from("heuresis_cards").select(CARD_SELECT).eq("id", cardId).maybeSingle();
   if (error) throw error;
   return data ? mapCardRow(data) : null;
+}
+
+export async function listRedFlaggedCards(): Promise<CardWithStats[]> {
+  const cards: CardWithStats[] = [];
+  for (let offset = 0; ; offset += CARD_PAGE_SIZE) {
+    const { data, error } = await db().from("heuresis_cards").select(CARD_SELECT)
+      .eq("retention", "learning")
+      .not(`data->>${RED_FLAG_KEY}`, "is", null)
+      .is(`data->>${DISCARDED_AT_KEY}`, null)
+      .order("id").range(offset, offset + CARD_PAGE_SIZE - 1);
+    if (error) throw error;
+    cards.push(...(data ?? []).map(mapCardRow));
+    if (!data || data.length < CARD_PAGE_SIZE) return cards;
+  }
+}
+
+/** Use the card revision to keep a late exercise result from overwriting a newer edit or flag. */
+export async function saveRedFlagData(card: CardWithStats, value: string | null) {
+  if (!navigator.onLine) throw new Error("Connect to the internet to save this card’s flag progress.");
+  const { data: current, error: readError } = await db().from("heuresis_cards")
+    .select("data").eq("id", card.id).eq("updated_at", card.updated_at).maybeSingle();
+  if (readError) throw readError;
+  if (!current) throw new Error("This card changed elsewhere. Reopen it and try again.");
+  const { data, error } = await db().from("heuresis_cards")
+    .update({ data: { ...current.data, [RED_FLAG_KEY]: value } })
+    .eq("id", card.id).eq("updated_at", card.updated_at)
+    .select("id").setHeader(NETWORK_ONLY_HEADER, "1").maybeSingle();
+  if (error) throw error;
+  if (!data) throw new Error("This card changed elsewhere. Reopen it and try again.");
+  return { ...card, data: { ...card.data, [RED_FLAG_KEY]: value } };
 }
 
 /** Deliberate role-blind lookup for explicit card-id sessions such as Related review and connection previews. */

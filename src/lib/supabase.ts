@@ -2,6 +2,8 @@ import { createClient } from "@supabase/supabase-js";
 import { offlineFetch } from "./offlineFetch";
 import { readOfflineSession, rememberOfflineSession } from "./offlineSession";
 
+export { NETWORK_ONLY_HEADER } from "./offlineFetch";
+
 // Heuresis is a first-party desktop client for the existing Personal OS data.
 // These are public client credentials (the same values already exposed to the
 // browser build and GitHub Actions), not a service-role secret. Environment

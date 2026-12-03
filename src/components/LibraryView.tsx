@@ -15,6 +15,7 @@ import { createReviewRoute, openCosmosWindow } from "../lib/cosmosWindow";
 import { loadLearnTopics, readOpenLearn, rememberOpenLearn, type LearnTopic } from "../lib/learnSession";
 import KnowledgeModeMenu from "./KnowledgeModeMenu";
 import LearningSession from "./LearningSession";
+import RedFlagsPanel from "./RedFlagsPanel";
 import ReviewCentre from "./ReviewCentre";
 import SortModal from "./SortModal";
 import TodayStudyPanel from "./TodayStudyPanel";
@@ -511,6 +512,7 @@ export default function LibraryView({ collections, packs, newCardsWallpaper, onO
         </div>
       </header>
 
+      <RedFlagsPanel packs={packs} collections={collections} revision={reviewRevision} />
       <div className="study-workspace">
         {activityPanel}
         {collectionDesk}
