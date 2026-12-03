@@ -6,6 +6,7 @@ import { APPLIED_KIND_KEY, isRuleTextField, packShape } from "../lib/teachingSha
 import { kindFieldLabel, knowledgeKind, type KnowledgeKind as AppliedKnowledgeKind } from "../lib/knowledgeKinds";
 import { KnowledgeKindSegments } from "./KnowledgeKindPicker";
 import { readExampleBlock } from "../lib/cardExamples";
+import "./cosmos-card-editor.css";
 
 type Props = {
   pack: PackWithType;
@@ -13,6 +14,7 @@ type Props = {
   onClose: () => void;
   onSaved: (card: CardWithStats) => void;
   onRelationsChanged?: () => void;
+  saveLabel?: string;
 };
 type KnowledgeKind = "example" | "grammar" | "parts" | "origin" | "fact" | "note" | "contrast";
 type KnowledgeOption = { kind: KnowledgeKind; label: string; dimension: string; hint: string };
@@ -155,7 +157,7 @@ function fieldGroups(fields: FieldDef[]) {
 }
 
 /** Edit the complete card during review, using Capture's knowledge-block storage format. */
-export default function ReviewCardEditor({ pack, card, onClose, onSaved, onRelationsChanged }: Props) {
+export default function ReviewCardEditor({ pack, card, onClose, onSaved, onRelationsChanged, saveLabel }: Props) {
   const schema = pack.cardType?.field_schema ?? [];
   const groups = fieldGroups(schema);
   const [values, setValues] = useState<Record<string, string>>(() =>
@@ -318,7 +320,7 @@ export default function ReviewCardEditor({ pack, card, onClose, onSaved, onRelat
         <span><Pencil size={12} aria-hidden="true" /> Changes do not affect your review grade.</span>
         <div><button type="button" onClick={onClose} disabled={saving}>Cancel</button>
           <button type="button" className="cosmos-edit-save" onClick={() => void save()} disabled={saving}>
-            {saving ? "Saving…" : "Save changes"}</button></div>
+            {saving ? "Saving…" : saveLabel ?? "Save changes"}</button></div>
       </footer>
     </section>
   </div>;

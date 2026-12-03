@@ -525,6 +525,78 @@ const scenarios = {
     check(await stat(page, "Learning") === "0" && await page.locator(".sh-stage.tone-learn").isDisabled(), "Learn has nothing and its stage is disabled");
   },
 
+  async "red flags support direct exercises, editing and later recall"(page, context) {
+    const term = "die Entwicklung, -en";
+    const id = await cardId(term);
+    const recognition = "00000000-0000-4000-8000-000000000105";
+    await sql(`update heuresis_cards set data = data || jsonb_build_object('_sorted_at', now()::text), interest_rank = 3 where id = '${id}'`);
+    const readFlag = async () => JSON.parse(await sql(`select coalesce(data->>'_red_flag_v1','null') from heuresis_cards where id = '${id}'`));
+    const openFlags = async () => {
+      await openStudy(page);
+      await page.getByRole("button", { name: /^Red flags/ }).click();
+    };
+    const reloadFlags = async () => { await page.reload(); await openFlags(); };
+    const practice = async () => {
+      const session = page.getByRole("dialog", { name: "Recovery exercises" });
+      for (let step = 1; step <= 5; step += 1) {
+        await session.locator(".lrn-step").filter({ hasText: `Exercise ${step}/5` }).waitFor();
+        const choices = session.getByRole("group", { name: "Answers" });
+        if (await choices.isVisible()) await choices.getByRole("button").first().click();
+        else await session.getByRole("button", { name: "I don’t know" }).click();
+        await session.getByRole("button", { name: step === 5 ? "See result" : "Continue", exact: true }).click();
+      }
+      await session.getByRole("heading", { name: "Exercises complete" }).waitFor();
+      await session.locator(".lrn-summary").getByRole("button", { name: "Back to Red flags" }).click();
+    };
+    // Age the stored practice date so the test exercises the real next-day gate without changing auth clocks.
+    const makeRecallAvailable = async () => {
+      await sql(`update heuresis_cards set data = data || jsonb_build_object('_red_flag_v1',
+        jsonb_set((data->>'_red_flag_v1')::jsonb, '{practice,at}', to_jsonb('2000-01-01T10:00:00Z'::text))::text) where id = '${id}'`);
+      await reloadFlags();
+    };
+    const recall = async (answer, result) => {
+      await page.getByRole("button", { name: "Check recall" }).click();
+      const session = page.getByRole("dialog", { name: "Recall check" });
+      await session.getByRole("heading", { name: term }).waitFor();
+      await session.getByRole("textbox", { name: "Your answer" }).fill(answer);
+      await session.getByRole("button", { name: "Check", exact: true }).click();
+      await session.getByRole("button", { name: "See result" }).click();
+      await session.getByRole("heading", { name: result }).waitFor();
+      await session.locator(".lrn-summary").getByRole("button", { name: "Back to Red flags" }).click();
+    };
+
+    const popup = await context.newPage();
+    const selection = crypto.randomUUID();
+    await popup.addInitScript(({ pack, id, selection }) => localStorage.setItem(`heuresis.review.selection:${selection}`,
+      JSON.stringify({ packId: pack, cardIds: [id], createdAt: Date.now() })), { pack: GERMAN, id, selection });
+    await popup.goto(`${BASE}?cosmos=1&mode=review&pack=${GERMAN}&source=all&templates=${recognition}&selection=${selection}`);
+    await popup.getByRole("button", { name: "Reveal", exact: true }).click();
+    await popup.getByRole("button", { name: "Add red flag" }).click();
+    await popup.getByRole("button", { name: "Red flag added" }).waitFor();
+    check((await readFlag())?.templateId === recognition, "Review persists the flag and direction");
+    await popup.close();
+
+    await openFlags();
+    await page.getByRole("button", { name: "Start exercises" }).click();
+    await practice();
+    await page.getByText("Recall tomorrow", { exact: true }).waitFor();
+    check(await page.getByRole("button", { name: "Check recall" }).count() === 0, "first practice cannot clear the flag or recall on the same day");
+    await makeRecallAvailable();
+    await recall("nothing", "Red flag kept");
+    check(Boolean(await readFlag()) && !(await readFlag())?.practice, "a missed recall requires another practice round");
+
+    await page.getByRole("button", { name: "Edit card" }).click();
+    await page.getByRole("dialog", { name: "Modify card" }).getByLabel(/^English/).fill("development process");
+    await page.getByRole("button", { name: "Save and start exercises" }).click();
+    await practice();
+    check(await sql(`select data->>'meaning' from heuresis_cards where id = '${id}'`) === "development process", "the edit is saved before practice starts");
+    await makeRecallAvailable();
+    await recall("development process", "Red flag cleared");
+    check(await readFlag() === null, "correct later recall clears the flag");
+    check(await gradeCount(`and card_id = '${id}'`) === 0, "recovery does not record ordinary Review grades");
+    check(await sql(`select count(*) from heuresis_learn_rounds where card_id = '${id}'`) === "0", "recovery does not change ordinary Learn rounds");
+  },
+
   async "review → relearn, and repeated mistakes return a card to learn"(page, context) {
     // Two cards already in Review; one has been learned before (a ready round in cycle 1).
     await sql(`update heuresis_cards set data = data || jsonb_build_object('_sorted_at', now()::text), interest_rank = 3 where data->>'term' in ('以前', '以后')`);

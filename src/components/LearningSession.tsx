@@ -32,6 +32,7 @@ type Props = {
   onClose: () => void;
   /** Called whenever persisted Learning state changed, so counts elsewhere stay right. */
   onChanged: () => void;
+  flagSession?: { cardId: string; kind: "practice" | "recall"; plan: Exercise[]; onComplete: (correct: boolean) => Promise<void> };
 };
 
 type Entry = { card: CardWithStats; topic: LearnTopic; view: LearnCard; status: LearnStatus };
@@ -75,7 +76,7 @@ const message = (failure: unknown, fallback: string) =>
  * leaving or refreshing resumes at the same exercise. Review grades, statistics and
  * scheduling are never written from here.
  */
-export default function LearningSession({ topics, title, onClose, onChanged, allowedCardIds }: Props) {
+export default function LearningSession({ topics, title, onClose, onChanged, allowedCardIds, flagSession }: Props) {
   useAndroidStudyWakeLock(true);
   const releaseBackEntry = useAndroidOverlayBack("learn", () => leave());
   const [screen, setScreen] = useState<Screen>("loading");
@@ -116,6 +117,7 @@ export default function LearningSession({ topics, title, onClose, onChanged, all
   const [moved, setMoved] = useState<string[]>([]);
   const [finishedCards, setFinishedCards] = useState(0);
   const [startedIds, setStartedIds] = useState<string[]>([]);
+  const [flagResult, setFlagResult] = useState<boolean | null>(null);
 
   const overview = useRef<LearnOverview | null>(null);
   const lastRound = useRef(new Map<string, number>());
@@ -148,7 +150,7 @@ export default function LearningSession({ topics, title, onClose, onChanged, all
   const languageBadgeTone = sourceLanguage === "de" ? "violet" : languageTone(sourceLanguage);
   const chinese = Boolean(current && isChineseLearningCard(current.entry.view));
   // Tone recognition must never reveal the pronunciation being tested.
-  const pinyinVisible = chinese && showPinyin && exercise?.kind !== "choose-reading";
+  const pinyinVisible = flagSession?.kind !== "recall" && chinese && showPinyin && exercise?.kind !== "choose-reading";
   const readings = useMemo(() => {
     const result = new Map<string, string>();
     if (!current || !pinyinVisible) return result;
@@ -191,7 +193,7 @@ export default function LearningSession({ topics, title, onClose, onChanged, all
   const promptPinyin = exercise && exercise.format !== "build" && !subtitleHasReading ? readingFor(exercise.prompt.text) : "";
   const attempts = current?.round.attempts ?? [];
   const result = useMemo(() => roundResult(attempts, current?.round.baseScore), [attempts, current?.round.baseScore]);
-  const mode: Mode = practice ? "practice" : again ? "again" : "scored";
+  const mode: Mode = practice || flagSession ? "practice" : again ? "again" : "scored";
   const firstLearning = current ? firstLearnRound(current.round) : false;
   const available = learnQueue(entries).filter(entry => !blockedToday.current.has(entry.card.id));
   const firstPool = available.filter(isIntroduction);
@@ -307,6 +309,18 @@ export default function LearningSession({ topics, title, onClose, onChanged, all
     let cancelled = false;
     void (async () => {
       try {
+        if (flagSession) {
+          const topic = topics.find((item) => item.cards.some((card) => card.id === flagSession.cardId));
+          const card = topic?.cards.find((item) => item.id === flagSession.cardId);
+          if (!topic || !card || !flagSession.plan.length) throw new Error("This card could not be opened.");
+          const entry: Entry = { card, topic, view: toLearnCard(card, topic.pack, topic.language), status: "fresh" };
+          const round: LearnRound = { id: crypto.randomUUID(), cardId: card.id, cycle: 0, roundNumber: 1,
+            status: "active", plan: flagSession.plan, attempts: [] };
+          setCurrent({ entry, round, plan: flagSession.plan });
+          resetAnswer(flagSession.plan[0]);
+          setScreen("exercise");
+          return;
+        }
         const allowed = allowedCardIds ? new Set(allowedCardIds) : null;
         const all = topics.flatMap((topic) => topic.cards.filter(card => isLearnCard(card) && (!allowed || allowed.has(card.id))).map((card) => ({ card, topic, view: toLearnCard(card, topic.pack, topic.language) })));
         const usable = all.filter((item) => learnable(item.view));
@@ -357,11 +371,34 @@ export default function LearningSession({ topics, title, onClose, onChanged, all
     setScreen("summary");
   }
 
-  function submit(given: ExerciseInput) {
+  async function finishFlagSession(correct: boolean) {
+    if (!flagSession || answering.current) return false;
+    answering.current = true;
+    setSaving("saving"); setSaveProblem("");
+    try {
+      await flagSession.onComplete(correct);
+      setFlagResult(correct);
+      changed.current();
+      setSaving("idle");
+      return true;
+    } catch (failure) {
+      setSaving("failed");
+      setSaveProblem(message(failure, "Your flag progress could not be saved. Try again."));
+      return false;
+    } finally { answering.current = false; }
+  }
+
+  async function submit(given: ExerciseInput) {
     if (!current || !exercise || shown || answering.current) return;
     const verdict = checkExercise(exercise, given);
     const audio = learningFeedbackSpeech(current.entry.view, exercise);
     const playFeedback = () => { if (audio && readAutoPronunciation() && canSpeak(audio.locale)) speakReviewText(audio.text, audio.locale); };
+    if (flagSession) {
+      if (flagSession.kind === "recall" && !(await finishFlagSession(verdict.correct))) return;
+      setShown({ verdict, mode, points: 0, assisted: false });
+      if (flagSession.kind === "practice") playFeedback();
+      return;
+    }
     if (mode !== "scored") {
       // Practising the right answer after feedback helps, and never changes the score.
       if (verdict.correct) void markLearnCorrected(current.round.id, exercise.position).catch(() => undefined);
@@ -423,9 +460,19 @@ export default function LearningSession({ topics, title, onClose, onChanged, all
     }
   }
 
-  function proceed() {
+  async function proceed() {
     if (!current || !shown || correcting) return;
     stopReviewAudio();
+    if (flagSession) {
+      if (step + 1 < flagSession.plan.length) {
+        setStep(step + 1);
+        resetAnswer(flagSession.plan[step + 1]);
+        return;
+      }
+      if (flagSession.kind === "practice" && !(await finishFlagSession(true))) return;
+      setScreen("summary");
+      return;
+    }
     if (practice) {
       if (practice.at + 1 < practice.positions.length) {
         const next = { ...practice, at: practice.at + 1 };
@@ -500,6 +547,7 @@ export default function LearningSession({ topics, title, onClose, onChanged, all
   }
 
   function leave() {
+    if (flagSession && answering.current) return;
     if (outbox.current.length) void flush();
     releaseBackEntry();
     onClose();
@@ -508,7 +556,7 @@ export default function LearningSession({ topics, title, onClose, onChanged, all
   /* ------------------------------------------------------------ interaction */
 
   const gapCount = exercise?.format === "gaps" ? exercise.cells.filter((cell) => cell.gap).length : 0;
-  const canCheck = Boolean(exercise) && !shown && (
+  const canCheck = Boolean(exercise) && !shown && (!flagSession || saving !== "saving") && (
     exercise!.format === "build" ? tileIds.length > 0
       : exercise!.format === "gaps" ? gapFill.length === gapCount && gapFill.every(Boolean)
         : exercise!.format === "type" ? Boolean(text.trim())
@@ -634,7 +682,7 @@ export default function LearningSession({ topics, title, onClose, onChanged, all
   const startedCount = startedIds.length;
   // Cards already worked on in this session, plus those still waiting.
   const cardTotal = Math.max(startedCount + upcoming.filter((entry) => !startedIds.includes(entry.card.id)).length, 1);
-  const stepLabel = practice ? `Practice ${practice.at + 1} of ${practice.positions.length}` : `Exercise ${Math.min(step + 1, ROUND_SIZE)}/${ROUND_SIZE}`;
+  const stepLabel = practice ? `Practice ${practice.at + 1} of ${practice.positions.length}` : `Exercise ${step + 1}/${flagSession?.plan.length ?? ROUND_SIZE}`;
   const notSaved = saving === "failed";
 
   function segments() {
@@ -743,7 +791,7 @@ export default function LearningSession({ topics, title, onClose, onChanged, all
     const note = state.overridden ? "You accepted this answer as correct." : verdict.correct
       ? state.mode !== "scored" ? "Practice does not change your score." : state.assisted ? "A hinted answer earns no points." : ""
       : verdict.message;
-    const canRetry = !verdict.correct && item.format !== "choice";
+    const canRetry = !flagSession && !verdict.correct && item.format !== "choice";
     const audio = current ? learningFeedbackSpeech(current.entry.view, item) : null;
     const feedbackText = (value: string) => current && !showPinyin && item.kind !== "choose-reading" ? withoutLearningReading(value, current.entry.view) : value;
     return <div className={`lrn-feedback ${verdict.correct ? "is-right" : "is-wrong"}`} role="status" aria-live="polite">
@@ -761,8 +809,9 @@ export default function LearningSession({ topics, title, onClose, onChanged, all
           disabled={correcting || saving !== "idle" || outbox.current.length > 0} onClick={() => void acceptAsCorrect()}
           title="Accept your answer and correct the learning score">
           <CheckCircle2 size={16} aria-hidden="true" /> {correcting ? "Correcting…" : "I was right"}</button> : null}
-        <button type="button" ref={primary} className="lrn-primary" disabled={correcting || (!practice && (result.complete || mixing || dailyDone) && (saving === "saving" || notSaved))} onClick={proceed}>
-          {practice ? (practice.at + 1 < practice.positions.length ? "Next" : "Back to summary")
+        <button type="button" ref={primary} className="lrn-primary" disabled={correcting || (flagSession ? saving === "saving" : (!practice && (result.complete || mixing || dailyDone) && (saving === "saving" || notSaved)))} onClick={() => void proceed()}>
+          {flagSession ? (step + 1 < flagSession.plan.length ? "Continue" : saving === "saving" ? "Saving…" : "See result")
+            : practice ? (practice.at + 1 < practice.positions.length ? "Next" : "Back to summary")
             : result.ready || (result.complete && firstLearning) ? "See result" : mixing || dailyDone || result.complete ? "Next card" : "Continue"}
           <ArrowRight size={17} aria-hidden="true" />
         </button>
@@ -771,6 +820,16 @@ export default function LearningSession({ topics, title, onClose, onChanged, all
   }
 
   function renderSummary(done: Current) {
+    if (flagSession) {
+      const recall = flagSession.kind === "recall";
+      const recallTitle = flagResult ? "Red flag cleared" : "Red flag kept";
+      const recallMessage = flagResult ? "You recalled the card successfully." : "Practise again before the next recall check.";
+      return <div className="lrn-summary">
+        <h2 className="lrn-title">{recall ? recallTitle : "Exercises complete"}</h2>
+        <p className="lrn-note">{recall ? recallMessage : "Come back tomorrow or later for the recall check."}</p>
+        <button type="button" ref={primary} className="lrn-primary" onClick={leave}>Back to Red flags</button>
+      </div>;
+    }
     const mistakes = done.round.attempts.filter((attempt) => !attempt.correct || attempt.assisted);
     const wasMoved = moved.includes(done.entry.card.id);
     const needs: string[] = [];
@@ -847,18 +906,18 @@ export default function LearningSession({ topics, title, onClose, onChanged, all
 
   const inRound = Boolean(current) && (screen === "exercise" || screen === "summary");
 
-  return createPortal(<div ref={shell} className="lrn" role="dialog" aria-modal="true" aria-label="Learn" tabIndex={-1} onKeyDown={onKeyDown}>
+  return createPortal(<div ref={shell} className="lrn" role="dialog" aria-modal="true" aria-label={flagSession ? title : "Learn"} tabIndex={-1} onKeyDown={onKeyDown}>
     <header className="lrn-top">
-      <button type="button" className="lrn-exit" onClick={leave} aria-label="Exit Learn" title="Exit (Esc). Your progress is saved."><ArrowLeft size={19} /></button>
+      <button type="button" className="lrn-exit" onClick={leave} disabled={Boolean(flagSession && saving === "saving")} aria-label={flagSession ? "Back to Red flags" : "Exit Learn"} title={flagSession ? "Back to Red flags (Esc)" : "Exit (Esc). Your progress is saved."}><ArrowLeft size={19} /></button>
       <div className="lrn-context"><strong>{title}</strong>
-        {inRound ? <span>Card {Math.min(startedCount, cardTotal)} of {cardTotal}</span> : null}</div>
+        {inRound && !flagSession ? <span>Card {Math.min(startedCount, cardTotal)} of {cardTotal}</span> : null}</div>
       {inRound ? <div className={`lrn-status${gain ? " has-gain" : ""}`} aria-live="polite">
-        {screen === "exercise" ? <span className="lrn-step">{firstLearning || practice ? stepLabel : "Daily practice"}{exercise && !practice ? <i> · {exerciseLabel(exercise)}</i> : null}</span> : null}
-        {chinese && screen === "exercise" && exercise?.kind !== "choose-reading" ? <button type="button" className="lrn-pinyin-toggle" data-pinyin-toggle aria-pressed={showPinyin} aria-label="Show pinyin" title={showPinyin ? "Hide pinyin" : "Show pinyin"} onClick={togglePinyin}>Pinyin <span aria-hidden="true">{showPinyin ? "On" : "Off"}</span></button> : null}
-        <span className="lrn-phase">{firstLearning ? "First learning" : "Mixed learning"}</span>
-        <span className="lrn-points">{gain && shown ? <b key={attempts.length}>{gain > 0 ? "+" : ""}{gain} · </b> : null}{result.score}/{ROUND_MAX} <small>points</small></span>
+        {screen === "exercise" && flagSession?.kind !== "recall" ? <span className="lrn-step">{firstLearning || practice || flagSession ? stepLabel : "Daily practice"}{exercise && !practice ? <i> · {exerciseLabel(exercise)}</i> : null}</span> : null}
+        {flagSession?.kind !== "recall" && chinese && screen === "exercise" && exercise?.kind !== "choose-reading" ? <button type="button" className="lrn-pinyin-toggle" data-pinyin-toggle aria-pressed={showPinyin} aria-label="Show pinyin" title={showPinyin ? "Hide pinyin" : "Show pinyin"} onClick={togglePinyin}>Pinyin <span aria-hidden="true">{showPinyin ? "On" : "Off"}</span></button> : null}
+        {!flagSession ? <><span className="lrn-phase">{firstLearning ? "First learning" : "Mixed learning"}</span>
+          <span className="lrn-points">{gain && shown ? <b key={attempts.length}>{gain > 0 ? "+" : ""}{gain} · </b> : null}{result.score}/{ROUND_MAX} <small>points</small></span></> : null}
       </div> : null}
-      {inRound && firstLearning ? segments() : null}
+      {inRound && firstLearning && !flagSession ? segments() : null}
     </header>
 
     {screen === "select" ? <main className="lrn-stage is-summary">
@@ -884,7 +943,7 @@ export default function LearningSession({ topics, title, onClose, onChanged, all
     {screen === "exercise" && exercise ? <>
       <main className="lrn-stage" key={`${current?.round.id}:${exercise.position}:${mode}:${practice?.at ?? ""}`} data-format={exercise.format}
         data-result={shown ? (shown.verdict.correct ? "right" : "wrong") : undefined}>
-        {mode !== "scored" ? <p className="lrn-practice">Practice · no points</p> : null}
+        {mode !== "scored" && !flagSession ? <p className="lrn-practice">Practice · no points</p> : null}
         <div className="lrn-prompt-meta">
           <p className="lrn-ask">{exercise.prompt.ask}</p>
           {answerLanguageName && languageBadgeTone ? <span className="lrn-answer-language"
@@ -895,24 +954,24 @@ export default function LearningSession({ topics, title, onClose, onChanged, all
         <h2 className={`lrn-prompt${Array.from(exercise.prompt.text).length > 46 ? " is-long" : ""}${exercise.prompt.style === "case" ? " is-case" : ""}`} lang={exercise.prompt.lang}>{exercise.prompt.text}</h2>
         {promptPinyin ? <p className="lrn-pinyin lrn-prompt-pinyin" lang="zh-Latn">{promptPinyin}</p> : null}
         {promptSubtitle ? <p className="lrn-sub">{promptSubtitle}</p> : null}
-        {current?.entry.view.englishReference ? <p className="lrn-english-reference" lang="en">{current.entry.view.englishReference}</p> : null}
-        {!shown && current && ["choose-meaning", "example-meaning", "build-meaning", "type-meaning"].includes(exercise.kind) && (() => {
+        {flagSession?.kind !== "recall" && current?.entry.view.englishReference ? <p className="lrn-english-reference" lang="en">{current.entry.view.englishReference}</p> : null}
+        {flagSession?.kind !== "recall" && !shown && current && ["choose-meaning", "example-meaning", "build-meaning", "type-meaning"].includes(exercise.kind) && (() => {
           const audio = learningFeedbackSpeech(current.entry.view, exercise);
           return audio && canSpeak(audio.locale) ? <button type="button" data-pronunciation className="lrn-quiet lrn-pronunciation" aria-label="Hear prompt" title="Hear prompt" onClick={() => speakReviewText(audio.text, audio.locale)}><Volume2 size={17} aria-hidden="true" /></button> : null;
         })()}
         {renderAnswer(exercise)}
       </main>
       <footer className="lrn-bottom">
-        {notSaved ? <p className="lrn-alert" role="alert">{saveProblem} <button type="button" className="lrn-link" onClick={() => void flush()}>Save again</button></p> : null}
+        {notSaved ? <p className="lrn-alert" role="alert">{saveProblem} {!flagSession ? <button type="button" className="lrn-link" onClick={() => void flush()}>Save again</button> : null}</p> : null}
         {shown ? renderFeedback(exercise, shown)
           : exercise.format === "choice" ? <p className="lrn-keys">Choose an answer{exercise.choices.length <= 9 ? <span>, or press 1–{exercise.choices.length}</span> : null}</p>
             : exercise.format === "judge" && judging
               ? <div className="lrn-check is-judging">
                 <p className="lrn-keys">Be strict: tick only what you actually wrote.</p>
-                <button type="button" className="lrn-primary" onClick={() => check()}>Confirm</button>
+                <button type="button" className="lrn-primary" disabled={Boolean(flagSession && saving === "saving")} onClick={() => check()}>Confirm</button>
               </div>
               : <div className="lrn-check">
-                <button type="button" className="lrn-quiet" onClick={() => check(true)}>I don’t know</button>
+                <button type="button" className="lrn-quiet" disabled={Boolean(flagSession && saving === "saving")} onClick={() => check(true)}>I don’t know</button>
                 <button type="button" className="lrn-primary" disabled={!canCheck} onClick={() => check()}>{exercise.format === "judge" ? "Compare" : "Check"}</button>
               </div>}
       </footer>

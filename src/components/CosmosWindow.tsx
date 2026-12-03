@@ -1,5 +1,5 @@
 import { activeWallpaper, PageWallpaper } from "./PageWallpaper";
-import { ArrowLeftRight, Check, CircleHelp, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, Pencil, Pin, Play, Plus, SkipForward, Volume2, X } from "lucide-react";
+import { ArrowLeftRight, Check, CircleHelp, Flag, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, Pencil, Pin, Play, Plus, SkipForward, Volume2, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -10,6 +10,7 @@ import {
   listPacks,
   listTags,
   patchCardData,
+  RED_FLAG_KEY,
   type CardWithStats,
   type Collection,
   type FieldDef,
@@ -53,6 +54,7 @@ import { packCardProgress, reviewEligible, reviewEligibleForMode } from "../lib/
 import { formatGap, previewNext, stageOf, STAGE_INFO } from "../lib/knowledgeCurve";
 import { KIND_INFO, knowledgeKind } from "../lib/knowledgeKinds";
 import { enterLearning, inReview, readAcquisition, saveAcquisition, suggestRelearning } from "../lib/learningStage";
+import { flagForPractice, readRedFlag } from "../lib/redFlags";
 import { countReviewMethod, reviewMethodCounts, REVIEW_METHOD_COUNTS_KEY, REVIEW_LAST_METHOD_KEY } from "../lib/reviewMethodCounts";
 import { MORE_SIZE, readReviewMethod, writeReviewMethod, type ReviewMethod } from "../lib/reviewPrefs";
 import { isSuccess, RESULT_HINT, RESULT_LABEL, RESULT_ORDER } from "../lib/reviewResults";
@@ -1100,6 +1102,18 @@ export default function CosmosWindow() {
     } finally { setBusy(false); }
   }
 
+  async function flagCurrentCard() {
+    if (!card || busy || readRedFlag(card)) return;
+    setBusy(true); setNotice("");
+    try {
+      const saved = await flagForPractice(card.id, template?.id ?? null);
+      patchLocalCard(card.id, (entry) => ({ ...entry, data: { ...entry.data, [RED_FLAG_KEY]: saved.data[RED_FLAG_KEY] } }));
+      setNotice("Flagged. Find this card under Red flags in Study.");
+    } catch (failure) {
+      setNotice(failure instanceof Error ? failure.message : "Could not flag this card.");
+    } finally { setBusy(false); }
+  }
+
   function selectGrade(grade: StudyGrade) {
     if (busy || correctionOpen || gradedMistake) return;
     if (appliedQuestion && (!appliedVerdict || (appliedVerdict.correct && grade === "again")
@@ -1348,6 +1362,15 @@ export default function CosmosWindow() {
   const methodCounts = reviewMethodCounts(card, learningCounts[card.id]);
   const badges = tags.filter((tag) => tag.is_badge).sort((a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name));
   const context = relatedReview ? relatedContext.find((row) => row.target_card_id === card.id) ?? null : null;
+  const flagged = Boolean(readRedFlag(card));
+  const flagSuggested = Boolean(gradedMistake && suggestRelearning(events?.filter((event) => event.cardId === card.id) ?? null));
+  const flagAction = mode === "review" && revealed && card.retention === "learning" ? <button type="button"
+    className={redesignReview ? "review-icon cosmos-red-flag" : "cosmos-card-modify cosmos-red-flag"}
+    data-suggested={flagSuggested} aria-label={flagged ? "Red flag added" : "Add red flag"}
+    title={flagged ? "In Study → Red flags" : flagSuggested ? "Repeated misses. Add this card to Red flags" : "Add red flag"}
+    aria-pressed={flagged} disabled={busy || flagged} onClick={() => void flagCurrentCard()}>
+    <Flag size={15} aria-hidden="true" />
+  </button> : null;
   const currentBars = mode === "review" && !relatedReview
     ? packCardProgress(appliedPack, card, events?.filter((entry) => entry.cardId === card.id) ?? null,
       assessState(directionEvidence(card, null, events)).state, progressDirectionIds) : null;
@@ -1654,9 +1677,11 @@ export default function CosmosWindow() {
             onClick={() => { setLeftContextOpen(false); setDetailsOpen((value) => !value); }}>
             {detailsOpen ? <PanelRightClose size={16}/> : <PanelRightOpen size={16}/>} Details{detailsTotal ? <b>{detailsTotal}</b> : null}
           </button> : null}
+          {flagAction}
           {revealed ? <button type="button" className="review-icon" aria-label="Modify this card" title="Modify this card"
             disabled={busy} onClick={()=>setEditOpen(true)}><Pencil size={15}/></button> : null}
         </header> : null}
+        {!redesignReview ? flagAction : null}
         {mode === "review" && reviewLanguage && !redesignReview ? <span className="cosmos-review-language" aria-label={`Language: ${reviewLanguage}`} title={`${reviewLanguage} · ${pack.title}`}>{reviewLanguage}</span> : null}
         {mode === "sort" ? <button type="button" className="cosmos-details-toggle" disabled={!detailsAvailable} aria-expanded={detailsOpen && detailsAvailable}
           title={detailsAvailable ? (appliedPack ? "Key features, cases, what it is confused with, source and notes (D)" : "Examples, related words, parts, grammar, origin, facts and notes (D)") : "Available after you show the answer"}

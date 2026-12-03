@@ -1,0 +1,55 @@
+.red-flags {
+  margin: 0 0 16px;
+  border: 1px solid var(--ws-line);
+  border-radius: 10px;
+  background: var(--ws-surface);
+}
+.red-flags-toggle, .red-flags-content button { font: inherit; }
+.red-flags .red-flags-toggle {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 0;
+  background: transparent;
+  color: var(--ws-primary);
+  cursor: pointer;
+  text-align: left;
+}
+.red-flags-toggle svg:first-child { color: var(--c-cinnabar); }
+.red-flags-toggle svg:last-child { margin-left: auto; color: var(--ws-muted); }
+.red-flags-toggle[aria-expanded="true"] svg:last-child { transform: rotate(180deg); }
+.red-flags-toggle span, .red-flags-stage { color: var(--ws-muted); font-size: 12px; }
+.red-flags-content { padding: 0 14px; }
+.red-flags-content p { margin: 0; padding: 12px 0; color: var(--ws-text); font-size: 13px; }
+.red-flags-content ul { padding: 0; margin: 0; list-style: none; }
+.red-flags-content li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 0;
+  border-top: 1px solid var(--ws-line);
+}
+.red-flags-card { display: grid; gap: 4px; color: var(--ws-primary); overflow-wrap: anywhere; }
+.red-flags-card small { color: var(--ws-muted); }
+.red-flags-stage[data-stage="recall"] { color: var(--ws-good); }
+.red-flags-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.red-flags-actions button, .red-flags-content p button {
+  padding: 7px 10px;
+  border: 1px solid var(--ws-line);
+  border-radius: 5px;
+  background: transparent;
+  color: var(--ws-primary);
+  cursor: pointer;
+}
+.red-flags-actions .red-flags-primary { background: var(--ws-primary); color: var(--ws-on-primary); }
+.red-flags-actions button:disabled { opacity: .6; cursor: default; }
+.red-flags button:focus-visible { outline: 2px solid var(--ws-accent); outline-offset: 2px; }
+
+@media (max-width: 640px) {
+  .red-flags-content li { grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+  .red-flags-actions { grid-column: 1 / -1; }
+}
