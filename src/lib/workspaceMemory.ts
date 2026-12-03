@@ -5,7 +5,7 @@
  */
 import type { KnowledgeKind, NoteCategory } from "./knowledgeWorkspace";
 
-export type WorkspaceSection = "overview" | "study" | "notebook" | "mistakes" | "progress" | "reading" | "quotations" | "reference" | "queue";
+export type WorkspaceSection = "overview" | "study" | "notebook" | "mistakes" | "progress" | "reading" | "quotations" | "reference" | "queue" | "archive";
 export type ThemePreference = "system" | "light" | "dark";
 
 export type NotebookLocation = { topicId: string | null; docId: string | null; subjectId?: string | null };
@@ -68,7 +68,7 @@ export function readSection(): WorkspaceSection {
   try {
     const stored = localStorage.getItem(SECTION_KEY);
     if (stored === "quotations") return "reading"; // legacy Quotations destination is now inside Reading
-    return stored === "study" || stored === "notebook" || stored === "mistakes" || stored === "overview" || stored === "reading" || stored === "quotations" || stored === "reference" || stored === "queue" ? stored : "overview";
+    return stored === "study" || stored === "notebook" || stored === "mistakes" || stored === "overview" || stored === "reading" || stored === "quotations" || stored === "reference" || stored === "queue" || stored === "archive" ? stored : "overview";
   } catch { return "overview"; }
 }
 export function writeSection(section: WorkspaceSection) {

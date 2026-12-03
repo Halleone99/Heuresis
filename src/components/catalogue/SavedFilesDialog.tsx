@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { Download, FileUp, Search, Trash2 } from "lucide-react";
-import { deleteSavedFile, fetchSavedFile, listSavedFiles, uploadSavedFile, type SavedFile } from "../../lib/catalogue/files";
+import { Download, FileUp, Search, Trash2, FolderClosed } from "lucide-react";
+import { backupSavedFile, deleteSavedFile, fetchSavedFile, listSavedFiles, uploadSavedFile, type SavedFile } from "../../lib/catalogue/files";
 import { normaliseSearch } from "../../lib/catalogue/model";
 import { saveDownloadedFile } from "../../lib/catalogue/save";
 import { catalogueError } from "../../lib/catalogue/store";
@@ -8,7 +8,7 @@ import { useConfirm } from "../workspace/ui";
 import { useWorkspace } from "../workspace/WorkspaceContext";
 import { Dialog, formatDate } from "./parts";
 
-export function SavedFilesDialog({ userId, onClose }: { userId: string; onClose: () => void }) {
+export function SavedFilesDialog({ userId, onClose, embedded = false }: { userId: string; onClose: () => void; embedded?: boolean }) {
   const workspace = useWorkspace();
   const [confirmElement, confirm] = useConfirm();
   const input = useRef<HTMLInputElement>(null);
@@ -17,6 +17,32 @@ export function SavedFilesDialog({ userId, onClose }: { userId: string; onClose:
   const [retry, setRetry] = useState(0);
   const [busy, setBusy] = useState("");
   const [query, setQuery] = useState("");
+  const [folder, setFolder] = useState("");
+  const [folderFilter, setFolderFilter] = useState("");
+  const [preview, setPreview] = useState<{ file: SavedFile; url: string } | null>(null);
+  const [pending, setPending] = useState<string[]>([]);
+  useEffect(() => () => { if (preview) URL.revokeObjectURL(preview.url); }, [preview]);
+
+  async function backUp(file: SavedFile) {
+    setPending((paths) => [...paths, file.path]);
+    try {
+      const confirmed = await backupSavedFile(file.path);
+      if (confirmed) setFiles((items) => items?.map((item) => item.path === file.path ? { ...item, backed_up_at: confirmed } : item) ?? []);
+    } catch { /* primary copy remains intact; the badge offers retry */ }
+    finally { setPending((paths) => paths.filter((path) => path !== file.path)); }
+  }
+
+  async function openFile(file: SavedFile) {
+    if (!/\.pdf$/i.test(file.filename)) { await download(file); return; }
+    setError("");
+    setBusy("Opening PDF…");
+    try {
+      const blob = await fetchSavedFile(file.path);
+      if (await blob.slice(0, 5).text() !== "%PDF-") throw new Error("This file is not a valid PDF.");
+      setPreview({ file, url: URL.createObjectURL(new Blob([blob], { type: "application/pdf" })) });
+    } catch (cause) { setError(catalogueError(cause)); }
+    finally { setBusy(""); }
+  }
 
   useEffect(() => {
     let active = true;
@@ -35,8 +61,9 @@ export function SavedFilesDialog({ userId, onClose }: { userId: string; onClose:
     const failed: string[] = [];
     for (const file of selected) {
       try {
-        const saved = await uploadSavedFile(userId, file);
+        const saved = await uploadSavedFile(userId, file, folder.trim().slice(0, 120));
         setFiles((items) => [saved, ...(items ?? [])]);
+        void backUp(saved);
       } catch (cause) {
         failed.push(`${file.name} — ${catalogueError(cause)}`);
       }
@@ -44,6 +71,7 @@ export function SavedFilesDialog({ userId, onClose }: { userId: string; onClose:
     const savedCount = selected.length - failed.length;
     if (savedCount) {
       setQuery("");
+      setFolderFilter("");
       workspace.toast(savedCount === 1 ? "File saved." : `${savedCount} files saved.`);
     }
     setError(failed.join("\n"));
@@ -62,7 +90,7 @@ export function SavedFilesDialog({ userId, onClose }: { userId: string; onClose:
 
   async function remove(file: SavedFile) {
     if (!await confirm({
-      title: `Delete “${file.filename}”?`, body: "This will permanently remove the saved copy from the Catalogue.",
+      title: `Delete “${file.filename}”?`, body: "This removes the copy from the Catalogue. Any Google Drive backup is kept.",
       confirmLabel: "Delete file", danger: true,
     })) return;
     setError("");
@@ -76,8 +104,9 @@ export function SavedFilesDialog({ userId, onClose }: { userId: string; onClose:
   }
 
   const search = normaliseSearch(query);
-  const matches = files?.filter((file) => normaliseSearch(file.filename).includes(search)) ?? [];
-  return <Dialog wide title="Saved files" onClose={() => { if (!busy) onClose(); }}>
+  const folders = [...new Set((files ?? []).map((file) => file.folder ?? "").filter(Boolean))].sort();
+  const matches = files?.filter((file) => (!folderFilter || file.folder === folderFilter) && normaliseSearch(file.filename).includes(search)) ?? [];
+  const content = <>
     {confirmElement}
     <input ref={input} type="file" multiple hidden onChange={(event) => {
       const selected = Array.from(event.currentTarget.files ?? []);
@@ -92,20 +121,40 @@ export function SavedFilesDialog({ userId, onClose }: { userId: string; onClose:
         <FileUp size={15} aria-hidden="true" /> Add files
       </button>
     </div>
+    <div className="ct-row ct-files-toolbar">
+      <label className="ct-field"><span>Folder</span><select aria-label="Filter folders" value={folderFilter} onChange={(event) => { setFolderFilter(event.target.value); setFolder(event.target.value); }}>
+        <option value="">All files</option>{folders.map((name) => <option key={name}>{name}</option>)}
+      </select></label>
+      <label className="ct-field"><span>Upload to (optional)</span><input list="ct-file-folders" maxLength={120} value={folder} onChange={(event) => setFolder(event.target.value)} placeholder="New or existing folder" /></label>
+      <datalist id="ct-file-folders">{folders.map((name) => <option key={name} value={name} />)}</datalist>
+    </div>
+    {preview ? <div className="ct-files-preview">
+      <div className="ct-row"><strong>{preview.file.filename}</strong><button type="button" className="ws-button" onClick={() => setPreview(null)}>Back to files</button>
+      <button type="button" className="ws-button" onClick={() => void download(preview.file)}>Download PDF</button></div>
+      <iframe title={preview.file.filename} src={preview.url} style={{width: "100%", height: "55vh", border: 0}} />
+    </div> : null}
     {busy || (files === null && !error) ? <p className="ct-quiet" role="status">{busy || "Loading saved files…"}</p> : null}
     {error ? <p className="ct-error ct-files-error" role="alert">{error}</p> : null}
     {files === null && error ? <button type="button" className="ws-button" onClick={() => { setError(""); setRetry((value) => value + 1); }}>Try again</button> : null}
     {files !== null && matches.length === 0 ? <p className="ct-quiet" role="status">
       {files.length ? "No files match your search." : "Add PDFs, scans or other files you want to keep. Up to 25 MB per file."}
     </p> : null}
-    {matches.length ? <ul className="ct-deleted ct-files-list">
+    {!preview && matches.length ? <ul className="ct-deleted ct-files-list">
       {matches.map((file) => <li key={file.path}>
-        <span><strong>{file.filename}</strong><small>{formatDate(file.created_at)}</small></span>
+        <span><button type="button" className="ct-link" style={{textAlign:"left"}} disabled={Boolean(busy)} onClick={() => void openFile(file)}><strong>{file.filename}</strong></button>
+        <small>{file.folder ? <><FolderClosed size={11} /> {file.folder} · </> : null}{formatDate(file.created_at)}</small></span>
+        <button type="button" className="ws-icon-button" style={{opacity: file.backed_up_at ? 1 : .45}} disabled={Boolean(file.backed_up_at) || pending.includes(file.path)}
+          title={file.backed_up_at ? "Copied to Google Drive" : pending.includes(file.path) ? "Copying to Google Drive…" : "Not backed up · retry Google Drive"}
+          aria-label={file.backed_up_at ? "Copied to Google Drive" : pending.includes(file.path) ? "Copying to Google Drive" : "Retry Google Drive backup"}
+          onClick={() => void backUp(file)}>
+          <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path fill={file.backed_up_at ? "#34A853" : "currentColor"} d="M8 3H15L5 22L1 15Z"/><path fill={file.backed_up_at ? "#FBBC04" : "currentColor"} d="M8 3H15L23 16H16Z"/><path fill={file.backed_up_at ? "#4285F4" : "currentColor"} d="M1 16H23L19 22H5Z"/></svg>
+        </button>
         <button type="button" className="ws-icon-button" title="Download" aria-label={`Download ${file.filename}`} disabled={Boolean(busy)}
           onClick={() => void download(file)}><Download size={16} aria-hidden="true" /></button>
         <button type="button" className="ws-icon-button" title="Delete" aria-label={`Delete ${file.filename}`} disabled={Boolean(busy)}
           onClick={() => void remove(file)}><Trash2 size={16} aria-hidden="true" /></button>
       </li>)}
     </ul> : null}
-  </Dialog>;
+  </>;
+  return embedded ? <section className="ct-library"><header className="ct-masthead"><h1>Archive</h1></header>{content}</section> : <Dialog wide title="Saved files" onClose={() => { if (!busy) onClose(); }}>{content}</Dialog>;
 }

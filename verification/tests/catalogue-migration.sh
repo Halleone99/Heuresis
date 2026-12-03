@@ -77,10 +77,19 @@ as "$A" "insert into storage.objects(bucket_id, name, user_metadata) values ('he
 [ "$(as "$B" "delete from storage.objects where bucket_id = 'heuresis-catalogue-files' returning name")" = "" ] || fail "another person can delete a saved file"
 pass "saved files retain their names and stay in the owner's account"
 
+# Backup confirmation must be server-owned and scoped to the file's owner.
+$P -d "$DB" -c "insert into heuresis_catalogue_drive_receipts(path,user_id,drive_id,backed_up_at) values ('$A/document','$A','test-drive-id',now())" >/dev/null
+[ "$(as "$A" "select (backed_up_at is not null)::text from heuresis_catalogue_saved_files()")" = "true" ] || fail "owner cannot see backup confirmation"
+[ "$(as "$B" "select count(*) from heuresis_catalogue_drive_receipts")" = "0" ] || fail "other user can see backup receipts"
+if as "$A" "update heuresis_catalogue_drive_receipts set backed_up_at = null" >/dev/null 2>&1; then fail "client can forge backup status"; fi
+pass "backup receipts are private and server-confirmed"
+
 SUBJECT=aaaaaaaa-0000-4000-8000-000000000002
 as "$A" "insert into catalogue_subjects(id, name) values ('$SUBJECT', 'Existing collection')" >/dev/null
 as "$A" "update catalogue_articles set subject_id = '$SUBJECT'" >/dev/null
 article_before="$($P -d "$DB" -c 'select md5(a::text) from catalogue_articles a')"
+# Saved-file fixtures were intentionally added after the initial fingerprint.
+before="$(fingerprint)"
 $P -d "$DB" -1 -f "$DETAILS" >/dev/null || fail "the collection details migration failed"
 [ "$($P -d "$DB" -c 'select md5(a::text) from catalogue_articles a')" = "$article_before" ] || fail "an existing article changed"
 [ "$($P -d "$DB" -c "select name || '|' || description || '|' || (illustration is null)::text from catalogue_subjects")" = "Existing collection||true" ] || fail "existing collection defaults are incorrect"
