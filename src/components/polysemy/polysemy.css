@@ -1,0 +1,159 @@
+/* Polysemy: the multilingual vocabulary library. Uses the application's theme tokens
+   (--ws-*, --c-*) so it follows light/dark and the chosen palette, and the Catalogue's
+   typography (Libre Caslon display titles, EB Garamond for the words). Scoped to .py-root. */
+
+.py-root { --py-serif: "EB Garamond", "Heuresis Catalogue SC", var(--ws-serif); --py-cjk: "Heuresis Catalogue SC", var(--ws-serif); }
+.py-page { max-width: 1180px; margin: 0 auto; padding: 40px clamp(20px, 4vw, 58px) 96px; color: var(--ws-text); }
+.py-page.is-collection { max-width: 1360px; }
+.py-quiet { margin: 0; color: var(--ws-muted); font-size: 13px; line-height: 1.55; }
+.py-error { margin: 12px 0 0; color: var(--ws-bad); font-size: 13px; }
+.py-link { border: 0; background: none; padding: 0; color: var(--ws-accent); font: 500 13px var(--ws-sans); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.py-schema { display: flex; gap: 8px; align-items: flex-start; max-width: 560px; margin: 22px 0 14px; font: 14px/1.55 var(--ws-sans); color: var(--ws-text); }
+.py-schema svg { flex: none; color: var(--ws-warn); margin-top: 2px; }
+
+/* Buttons and menus, as in the Catalogue */
+.py-button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 38px; padding: 0 12px;
+  border: 1px solid var(--ws-line); border-radius: 4px; background: transparent; color: var(--ws-ink);
+  font: 500 13px var(--ws-sans); cursor: pointer; white-space: nowrap;
+}
+.py-button:hover, .py-button[aria-expanded="true"] { background: var(--ws-accent-soft); }
+.py-icon-button { display: inline-grid; place-items: center; width: 34px; height: 34px; border: 0; border-radius: 4px; background: transparent; color: var(--ws-muted); cursor: pointer; }
+.py-icon-button:hover, .py-icon-button[aria-expanded="true"] { background: var(--ws-accent-soft); color: var(--ws-ink); }
+.py-root :is(.py-button, .py-icon-button, .py-collection, .py-add, .py-rownum):focus-visible { outline: 2px solid var(--ws-accent); outline-offset: 2px; }
+.py-menu { position: relative; display: inline-flex; }
+.py-menu-list, .py-panel { position: absolute; top: calc(100% + 6px); right: 0; z-index: 90; border: 1px solid var(--ws-line); border-radius: 11px; background: var(--ws-surface); box-shadow: var(--ws-shadow-2); }
+.py-menu-list { min-width: 220px; max-width: calc(100vw - 16px); padding: 5px; }
+.py-menu-list button { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 32px; padding: 0 10px; border: 0; border-radius: 7px; background: none; color: var(--ws-text); font: 13px var(--ws-sans); text-align: left; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.py-menu-list button:hover:not(:disabled) { background: var(--ws-accent-soft); color: var(--ws-ink); }
+.py-menu-list button:disabled { opacity: .45; cursor: default; }
+.py-menu-list button.is-danger { color: var(--ws-bad); }
+.py-menu-list button svg { flex: none; }
+.py-menu-list hr { margin: 4px 6px; border: 0; border-top: 1px solid var(--ws-line); }
+.py-menu-heading { display: block; padding: 7px 10px 3px; color: var(--ws-muted); font: 500 12px var(--ws-sans); text-align: left; }
+
+/* The library: a ruled index of collections */
+.py-masthead { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 14px; padding-bottom: 23px; border-bottom: 1px solid var(--ws-line); }
+.py-masthead h1, .py-intro h1 { margin: 0; color: var(--ws-ink); font: 400 clamp(41px, 6vw, 68px)/1 var(--ws-display); letter-spacing: -.025em; overflow-wrap: anywhere; }
+.py-collections { margin: 0; padding: 0; list-style: none; }
+.py-collections li { display: flex; align-items: flex-start; gap: 8px; border-bottom: 1px solid var(--ws-line); }
+.py-collections li > .py-menu { margin-top: 26px; }
+.py-collection { display: grid; gap: 8px; flex: 1; min-width: 0; padding: 26px 4px 24px; border: 0; background: transparent; color: var(--ws-ink); text-align: left; cursor: pointer; }
+.py-collection strong { font: 400 clamp(28px, 3.2vw, 36px)/1.08 var(--ws-display); letter-spacing: -.012em; overflow-wrap: anywhere; transition: color .15s ease; }
+.py-collection:hover strong { color: var(--ws-accent); }
+.py-collection-description { max-width: 62ch; color: var(--ws-muted); font: 18px/1.45 var(--py-serif); overflow-wrap: anywhere; }
+.py-glimpse { max-width: 70ch; overflow: hidden; color: var(--ws-text); font: italic 18px/1.4 var(--py-serif); text-overflow: ellipsis; white-space: nowrap; opacity: .82; }
+.py-collection-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 9px; margin-top: 2px; color: var(--ws-muted); font: 500 12px/1.4 var(--ws-sans); }
+.py-empty { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; padding: 26px 0; }
+
+/* A collection */
+.py-crumbs { margin-bottom: 17px; }
+.py-crumbs button { display: inline-flex; align-items: center; gap: 6px; padding: 6px 8px 6px 4px; border: 0; border-radius: 8px; background: none; color: var(--ws-muted); font: 500 13px var(--ws-sans); cursor: pointer; }
+.py-crumbs button:hover { color: var(--ws-ink); background: var(--ws-accent-soft); }
+.py-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px 32px; padding: 4px 0 24px; border-bottom: 1px solid var(--ws-line); }
+.py-intro { display: grid; gap: 10px; flex: 1 1 260px; min-width: 0; }
+.py-intro h1 { font-size: clamp(38px, 5vw, 58px); }
+.py-intro h1:focus { outline: none; }
+.py-description { margin: 0; max-width: 62ch; color: var(--ws-muted); font: 19px/1.4 var(--py-serif); }
+.py-count { color: var(--ws-muted); font: 500 12px/1.4 var(--ws-sans); }
+.py-count em { font-style: normal; color: var(--ws-accent); }
+.py-actions { display: flex; align-items: center; gap: 6px; }
+
+/* Columns panel */
+.py-columns { position: relative; display: inline-flex; }
+.py-panel { width: min(360px, calc(100vw - 16px)); padding: 10px 14px 14px; }
+.py-panel h3 { margin: 16px 0 7px; color: var(--ws-muted); font: 500 12px var(--ws-sans); }
+.py-panel-list { margin: 0; padding: 0; list-style: none; }
+.py-panel-list li { display: flex; align-items: center; gap: 4px; min-height: 38px; border-bottom: 1px solid var(--ws-line); }
+.py-panel-list button { display: inline-grid; place-items: center; min-width: 28px; height: 28px; padding: 0 6px; border: 0; border-radius: 6px; background: none; color: var(--ws-muted); font: 500 12.5px var(--ws-sans); cursor: pointer; }
+.py-panel-list button:hover:not(:disabled) { background: var(--ws-accent-soft); color: var(--ws-ink); }
+.py-panel-list button:disabled { opacity: .3; cursor: default; }
+.py-panel-name { flex: 1; min-width: 0; color: var(--ws-ink); font: 14px var(--ws-sans); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.py-rename { flex: 1; min-width: 0; height: 30px; padding: 0 8px; border: 1px solid var(--ws-accent); border-radius: 6px; background: var(--ws-raised); color: var(--ws-ink); font: 14px var(--ws-sans); }
+.py-check { display: flex; gap: 8px; align-items: flex-start; margin-top: 12px; color: var(--ws-text); font: 13px/1.4 var(--ws-sans); }
+.py-check input { margin-top: 2px; accent-color: var(--ws-accent); }
+.py-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.py-chips button { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 11px; border: 1px solid var(--ws-line); border-radius: 999px; background: transparent; color: var(--ws-ink); font: 500 13px var(--ws-sans); cursor: pointer; }
+.py-chips button:hover { border-color: var(--ws-accent-line); background: var(--ws-accent-soft); }
+.py-new-column { display: flex; gap: 6px; margin-bottom: 10px; }
+.py-new-column input { flex: 1; min-width: 0; height: 34px; padding: 0 10px; border: 1px solid var(--ws-line); border-radius: 7px; background: var(--ws-raised); color: var(--ws-ink); font: 14px var(--ws-sans); }
+.py-new-column input:focus { border-color: var(--ws-accent); outline: none; }
+
+/* Dialog form */
+.py-dialog { width: min(520px, 100%); }
+.py-form { display: grid; gap: 14px; }
+.py-field { display: grid; gap: 5px; }
+.py-field > span { color: var(--ws-muted); font: 500 12.5px var(--ws-sans); }
+.py-field :is(input, select) { height: 40px; padding: 0 10px; border: 1px solid var(--ws-line); border-radius: 9px; background: var(--ws-raised); color: var(--ws-ink); font: 15px var(--ws-sans); }
+.py-field :is(input, select):focus { border-color: var(--ws-accent); outline: none; }
+.py-field select:disabled { color: var(--ws-muted); }
+.py-field-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+
+/* The table: one meaning per row, set like a printed index, without a frame */
+.py-sheet { margin-top: 10px; }
+.py-sheet.is-wide { overflow-x: auto; }
+.py-sheet.is-wide .py-table th { position: static; backdrop-filter: none; }
+.py-table { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; }
+.py-col-gutter { width: 64px; }
+.py-col-end { width: 46px; }
+.py-col-sense { width: 170px; }
+.py-table th {
+  position: sticky; top: 48px; z-index: 2; padding: 20px 16px 11px; border-bottom: 1px solid var(--ws-line-strong);
+  background: color-mix(in srgb, var(--ws-page) 90%, transparent); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  color: var(--ws-muted); font: 500 12.5px/1.2 var(--ws-sans); text-align: left; white-space: nowrap;
+}
+.py-th span { display: block; overflow: hidden; text-overflow: ellipsis; }
+.py-table td { padding: 0; border-bottom: 1px solid var(--ws-line); vertical-align: top; transition: background-color .12s ease; }
+.py-table tbody tr[data-row]:hover td { background: color-mix(in srgb, var(--ws-ink) 3%, transparent); }
+.py-cell { position: relative; }
+.py-input {
+  display: block; width: 100%; min-width: 0; padding: 15px 16px 13px; border: 0; outline: 0; background: transparent;
+  color: var(--ws-ink); font: 400 20px/1.3 var(--py-serif); text-overflow: ellipsis;
+}
+.py-cell.is-cjk .py-input { font-family: var(--py-cjk); font-size: 19px; }
+.py-cell.is-field .py-input { padding: 17px 12px 13px; color: var(--ws-text); font-size: 17px; }
+.py-cell.is-sense .py-input { color: var(--ws-accent); font-style: italic; font-size: 17px; padding-top: 17px; }
+.py-input::placeholder, .py-sub::placeholder { color: var(--ws-muted); opacity: .55; font-style: italic; }
+.py-sub {
+  display: block; width: 100%; min-width: 0; margin-top: -9px; padding: 0 16px 13px; border: 0; outline: 0; background: transparent;
+  color: var(--ws-muted); font: italic 15px/1.3 var(--py-serif);
+}
+.py-sub.is-reading { font-style: normal; letter-spacing: .01em; }
+.py-sub:placeholder-shown { height: 0; margin: 0; padding-top: 0; padding-bottom: 0; }
+.py-cell:focus-within .py-sub:placeholder-shown { height: auto; margin-top: -9px; padding-bottom: 13px; }
+.py-table tbody tr[data-row] td.py-cell:focus-within { background: var(--ws-accent-soft); box-shadow: inset 0 -2px 0 var(--ws-accent); }
+.py-table tbody tr.is-selected td { background: color-mix(in srgb, var(--ws-accent) 9%, transparent); }
+.py-table td.py-gutter { padding: 13px 8px 0 0; text-align: right; white-space: nowrap; }
+.py-rownum { min-width: 30px; height: 28px; padding: 0 6px; border: 0; border-radius: 6px; background: none; color: var(--ws-muted); font: 500 12px var(--ws-sans); font-variant-numeric: tabular-nums; cursor: pointer; opacity: .8; }
+.py-rownum:hover { background: var(--ws-accent-soft); color: var(--ws-ink); opacity: 1; }
+.py-table tr.is-selected .py-rownum { background: var(--ws-accent); color: var(--ws-on-primary, #fff); opacity: 1; }
+.py-handle { display: inline-block; width: 16px; color: var(--ws-muted); font-size: 13px; line-height: 28px; vertical-align: top; cursor: grab; opacity: 0; touch-action: none; user-select: none; }
+.py-table tr:hover .py-handle, .py-table tr:focus-within .py-handle { opacity: .6; }
+.py-table tr.is-dragging { opacity: .4; }
+.py-table tr.drop-before td { box-shadow: inset 0 2px 0 var(--ws-accent); }
+.py-table tr.drop-after td { box-shadow: inset 0 -2px 0 var(--ws-accent); }
+.py-table td.py-end { padding: 10px 2px 0; text-align: center; }
+.py-table td.py-end .py-icon-button { opacity: 0; }
+.py-table tr:hover .py-end .py-icon-button, .py-table tr:focus-within .py-end .py-icon-button, .py-end .py-icon-button[aria-expanded="true"] { opacity: 1; }
+.py-add-row td { border-bottom: 0; }
+.py-add-row td:last-child { padding: 12px 0 14px 4px; }
+.py-add { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 12px; border: 0; border-radius: 4px; background: none; color: var(--ws-muted); font: 500 13px var(--ws-sans); cursor: pointer; }
+.py-add:hover { background: var(--ws-accent-soft); color: var(--ws-ink); }
+.py-hint { margin-left: 8px; color: var(--ws-muted); font: 12.5px var(--ws-sans); opacity: .75; }
+
+@media (hover: none) {
+  .py-handle { opacity: .45; }
+  .py-table td.py-end .py-icon-button { opacity: .7; }
+}
+@media (max-width: 900px) {
+  .py-sheet { overflow-x: auto; }
+  .py-table th { position: static; backdrop-filter: none; }
+  .py-hint { display: none; }
+}
+@media (max-width: 640px) {
+  .py-page { padding-top: 26px; }
+  .py-field-pair { grid-template-columns: minmax(0, 1fr); }
+  .py-input { font-size: 18px; }
+  .py-sub { font-size: 16px; }
+  .py-button, .py-icon-button { min-height: 44px; min-width: 44px; }
+}
