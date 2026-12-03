@@ -12,7 +12,7 @@ PGHOST="${PGHOST:-/tmp}"; PGPORT="${PGPORT:-54329}"
 export PGOPTIONS="-c client_min_messages=warning"
 P="psql -h $PGHOST -p $PGPORT -U postgres -v ON_ERROR_STOP=1 -q -At"
 DB=heuresis_polysemy_migration
-POLYSEMY=../supabase/migrations/20261203230000_polysemy.sql
+POLYSEMY=../supabase/migrations/20261203224554_polysemy.sql
 V2=20261012090000_knowledge_workspace_v2.sql
 fail() { echo "✗ $1"; exit 1; }
 pass() { echo "  ✓ $1"; }

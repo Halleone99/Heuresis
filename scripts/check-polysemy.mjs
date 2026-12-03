@@ -81,7 +81,7 @@ const app = readFileSync("src/App.tsx", "utf8");
 assert.match(app, /import\("\.\/components\/polysemy\/PolysemySection"\)/, "Polysemy is loaded on first use");
 assert.doesNotMatch(app, /PolysemyPreview|prototypes\/polysemy\.html/, "the static preview is no longer embedded");
 assert.match(readFileSync("src/lib/localBackup.ts", "utf8"), /OPTIONAL_BACKUP_TABLES[^;]*"polysemy_entries"/, "Polysemy is in the PC backup");
-const migration = readFileSync("supabase/migrations/20261203230000_polysemy.sql", "utf8");
+const migration = readFileSync("supabase/migrations/20261203224554_polysemy.sql", "utf8");
 for (const table of ["polysemy_collections", "polysemy_entries", "polysemy_memberships", "polysemy_columns"]) {
   assert.match(migration, new RegExp(`create table if not exists public\\.${table}`), `${table} is created`);
   assert.match(migration, new RegExp(`alter table public\\.${table} enable row level security`), `${table} is owner-only`);
