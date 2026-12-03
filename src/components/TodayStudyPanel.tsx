@@ -1,4 +1,4 @@
-import { Check, ChevronDown, ChevronLeft, ChevronRight, Clock3, Layers3, Play, RotateCcw, Shuffle, TrendingUp } from "lucide-react";
+import { Check, ChevronDown, ChevronLeft, ChevronRight, Clock3, Flag, Layers3, Play, RotateCcw, Shuffle, TrendingUp } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Collection, PackWithType } from "../lib/heuresis";
 import type { ReviewOverview } from "../lib/reviewOverview";
@@ -32,6 +32,7 @@ type Props = {
   onResumeNew?: (packs: PackWithType[]) => void;
   onStartLearning: (packs: PackWithType[], scopeLabel: string, cardIds: string[]) => void;
   onStartReview: (count: number, scopedPacks: PackWithType[]) => void;
+  onRedFlags: () => void;
 };
 const MODE_KEY = "heuresis.study.mode.v1";
 const VIEW_KEY = "heuresis.study.statistics.v1";
@@ -70,7 +71,7 @@ function rangeLabel(from: Date, to: Date) {
 function weekName(date: Date) { return dayFormat.format(date).slice(0, 2); }
 
 export default function TodayStudyPanel({
-  collections, packs, overview, selection, onSelectionChange, launchRequest, dailyLimits, opening, error, onReview, onStartNew, onResumeNew, onStartLearning, onStartReview,
+  collections, packs, overview, selection, onSelectionChange, launchRequest, dailyLimits, opening, error, onReview, onStartNew, onResumeNew, onStartLearning, onStartReview, onRedFlags,
 }: Props) {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [menuCollectionId, setMenuCollectionId] = useState<string | null>(null);
@@ -87,6 +88,7 @@ export default function TodayStudyPanel({
   const pickerRef = useRef<HTMLDivElement>(null);
   const startRef = useRef<HTMLDivElement>(null);
   const handledLaunch = useRef<number | null>(null);
+  const reviewChosen = useRef(false);
   const panelRef = useRef<HTMLElement>(null);
 
   const selectedCollection = collections.find((c) => selection === "collection:" + c.id) ?? null;
@@ -133,7 +135,8 @@ export default function TodayStudyPanel({
   const days = useMemo(() => localWindow(offset), [offset]);
 
   function chooseMode(next: StudyMode) {
-    if (stageCounts[next] <= 0) return;
+    if (next !== "review" && stageCounts[next] <= 0) return;
+    reviewChosen.current = next === "review";
     setModeState(next);
     setAllStages(false);
     setSessionOpen(false);
@@ -145,7 +148,7 @@ export default function TodayStudyPanel({
   }
   useEffect(() => {
     if (!overview) return;
-    if (stageCounts[mode] > 0) return;
+    if (stageCounts[mode] > 0 || (mode === "review" && reviewChosen.current)) return;
     const next: StudyMode = stageCounts.review > 0 ? "review" : stageCounts.learn > 0 ? "learn" : stageCounts.new > 0 ? "new" : mode;
     if (next === mode) return; // Keep the completed stage visible when nothing is left today.
     setModeState(next);
@@ -409,7 +412,7 @@ export default function TodayStudyPanel({
 
       <div className="sh-stage-bar" role="radiogroup" aria-label="Choose what Start opens">
         {STAGES.map((stage) => <button type="button" key={stage} role="radio"
-          aria-checked={mode === stage} disabled={!overview || stageCounts[stage] === 0}
+          aria-checked={mode === stage} disabled={!overview || (stage !== "review" && stageCounts[stage] === 0)}
           className={"sh-stage tone-" + stage + (mode === stage ? " on" : "")}
           style={{ flexGrow: 1 }}
           onClick={() => chooseMode(stage)}>
@@ -419,6 +422,7 @@ export default function TodayStudyPanel({
         </button>)}
       </div>
       <div className="sh-start-area" ref={startRef}>
+        {mode === "review" ? <button className="sh-all" type="button" disabled={opening} onClick={() => { setSessionOpen(false); onRedFlags(); }}><Flag size={13} aria-hidden="true" /> Review red flags</button> : null}
         {extra || (complete && hasBacklog) ? <button className="sh-all" type="button" onClick={() => { setExtra(value => !value); setSessionOpen(false); }}>{extra ? "Daily queue" : "Study extra"}</button> : null}
         <button className="sh-start" type="button" title={startTitle + " · " + scopeLabel} onClick={launch} aria-expanded={mode !== "learn" ? sessionOpen : undefined}
           disabled={!overview || opening || stageCounts[mode] === 0}>
