@@ -94,4 +94,16 @@ assert.doesNotMatch(css, /--c-(cinnabar|amber|indigo|sage)/, "no per-language co
 assert.doesNotMatch(css, /:focus-within\s+\.py-sub/, "the grammar line's height is not tied to focus");
 assert.match(readFileSync("src/components/polysemy/PolysemyTable.tsx", "utf8"), /pointerup[\s\S]*data-editing|data-editing[\s\S]*pointerup/, "the grammar line closes only after a press ends");
 
+// The three designs: Polysemy draws every colour from its own tokens, never from the app's palette.
+const designs = readFileSync("src/components/polysemy/designs.css", "utf8");
+const designList = readFileSync("src/lib/polysemy/design.ts", "utf8");
+for (const id of ["manuscript", "lexicon", "nocturne"]) {
+  assert.match(designList, new RegExp(`id: "${id}"`), `${id} is offered in Settings`);
+  assert.match(designs, new RegExp(`html\\[data-py-design="${id}"\\], \\[data-py-preview="${id}"\\]`), `${id} defines its tokens for the page and the preview`);
+}
+assert.doesNotMatch(css, /var\(--ws-(accent|ink|text|muted|line|page|surface|raised|display|sans|serif)/, "Polysemy takes no colour or type from the app palette");
+assert.doesNotMatch(designs, /!important/, "the designs never use !important");
+assert.match(readFileSync("src/components/SettingsModal.tsx", "utf8"), /id: "polysemy", label: "Polysemy"/, "Settings has a Polysemy tab");
+assert.match(readFileSync("src/components/polysemy/PolysemySection.tsx", "utf8"), /dataset\.pyDesign = design/, "the chosen design is applied while Polysemy is open");
+
 console.log("Polysemy checks passed.");
