@@ -29,7 +29,7 @@ The app has five sections in a compact sidebar: **Overview, Study, Notebook, Mis
 
 **Catalogue:** a separate editorial studio for designed A4 articles and volumes, with PDF export. It never changes Notebook notes; *From Notebook* copies a note into a new draft. Apply `supabase/migrations/20261030090000_catalogue_publications.sql` (additive; new tables and a private image bucket only). Until it is applied the Catalogue says so and the rest of the app is unaffected. Details: `docs/CATALOGUE.md`.
 
-**Saved files:** open **Catalogue → Saved files** to upload and find PDFs and other documents. The files are available to the same account across devices, with a 25 MB limit per file. Apply `supabase/migrations/20261203164428_catalogue_saved_files.sql` to enable private storage.
+**Saved files:** open **Catalogue → Saved files** to upload and find PDFs and other documents. The files are available to the same account across devices, with a 25 MB limit per file. Apply `supabase/migrations/20261203164905_catalogue_saved_files.sql` to enable private storage.
 
 **Learn:** Study has three connected stages, **New → Learn → Review**, on the same card. Learn is a round of exactly five exercises per card (10 points each, 50 at most); a card is Ready for Review after reaching 100 cumulative points across learning rounds. Apply `supabase/migrations/20261110120000_heuresis_learn_rounds.sql` (additive; two new tables and their functions). Until it is applied Learn says so, and New and Review are unaffected. Details: `docs/LEARN.md`.
 
