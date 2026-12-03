@@ -1,0 +1,58 @@
+import { supabase } from "../supabase";
+
+export const CATALOGUE_FILES_BUCKET = "heuresis-catalogue-files";
+export const MAX_SAVED_FILE_SIZE = 25 * 1024 * 1024;
+
+export type SavedFile = {
+  path: string;
+  filename: string;
+  created_at: string;
+};
+
+function client() {
+  if (!supabase) throw new Error("Sign in to use Saved files.");
+  return supabase;
+}
+
+export async function listSavedFiles(): Promise<SavedFile[] | null> {
+  const pageSize = 200;
+  const files: SavedFile[] = [];
+  for (let offset = 0; ; offset += pageSize) {
+    const { data, error } = await client().rpc("heuresis_catalogue_saved_files")
+      .order("created_at", { ascending: false }).order("path")
+      .range(offset, offset + pageSize - 1);
+    if (error?.code === "PGRST202" && offset === 0) return null;
+    if (error) throw error;
+    const page = (data ?? []) as SavedFile[];
+    files.push(...page);
+    if (page.length < pageSize) return files;
+  }
+}
+
+export async function uploadSavedFile(userId: string, file: File): Promise<SavedFile> {
+  if (!file.size) throw new Error("The file is empty.");
+  if (file.size > MAX_SAVED_FILE_SIZE) throw new Error("The file exceeds 25 MB.");
+  const path = `${userId}/${crypto.randomUUID()}`;
+  const { error } = await client().storage.from(CATALOGUE_FILES_BUCKET).upload(path, file, {
+    metadata: { filename: file.name },
+    cacheControl: "0",
+    upsert: false,
+  });
+  if (error) throw error;
+  return { path, filename: file.name, created_at: new Date().toISOString() };
+}
+
+export async function fetchSavedFile(path: string): Promise<Blob> {
+  // A signed GET lets a slow download complete outside the app's short
+  // deadline for metadata reads, without making the object public.
+  const { data, error } = await client().storage.from(CATALOGUE_FILES_BUCKET).createSignedUrl(path, 60);
+  if (error) throw error;
+  const response = await fetch(data.signedUrl, { cache: "no-store" });
+  if (!response.ok) throw new Error("The file could not be downloaded.");
+  return response.blob();
+}
+
+export async function deleteSavedFile(path: string): Promise<void> {
+  const { error } = await client().storage.from(CATALOGUE_FILES_BUCKET).remove([path]);
+  if (error) throw error;
+}

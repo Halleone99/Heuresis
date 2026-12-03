@@ -108,7 +108,7 @@ jobs:
             }
 
             // The WebView has no download handler, so the Catalogue's "Export PDF" calls
-            // window.HeuresisAndroidFiles.savePdf(name, base64) (src/lib/catalogue/save.ts).
+            // window.HeuresisAndroidFiles.saveFile(name, mime, base64) (src/lib/catalogue/save.ts).
             override fun onWebViewCreate(webView: WebView) {
               super.onWebViewCreate(webView)
               webView.addJavascriptInterface(HeuresisFiles(), "HeuresisAndroidFiles")
@@ -212,25 +212,45 @@ jobs:
               // Older Android: the app's own Documents/Heuresis folder.
               // Returns where the file went, or "error:" and a reason.
               @JavascriptInterface
-              fun savePdf(name: String, base64: String): String {
+              fun savePdf(name: String, base64: String): String = saveFile(name, "application/pdf", base64)
+
+              @JavascriptInterface
+              fun saveFile(name: String, mime: String, base64: String): String {
                 return try {
                   val bytes = Base64.decode(base64, Base64.DEFAULT)
-                  val fileName = name.replace('/', ' ').trim().ifEmpty { "Heuresis.pdf" }
+                  val cleanedName = name.map { if (it.isISOControl() || it == '/' || it == '\\') ' ' else it }.joinToString("").trim()
+                  val fileName = if (cleanedName.isEmpty() || cleanedName == "." || cleanedName == "..") "Heuresis download" else cleanedName
                   if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     val values = ContentValues().apply {
                       put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
-                      put(MediaStore.MediaColumns.MIME_TYPE, "application/pdf")
+                      put(MediaStore.MediaColumns.MIME_TYPE, mime)
                       put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/Heuresis")
                     }
                     val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
                       ?: return "error:Android did not create the file."
-                    val stream = contentResolver.openOutputStream(uri) ?: return "error:Android did not open the file."
-                    stream.use { it.write(bytes) }
+                    try {
+                      val stream = contentResolver.openOutputStream(uri) ?: throw java.io.IOException("Android did not open the file.")
+                      stream.use { it.write(bytes) }
+                    } catch (error: Exception) {
+                      contentResolver.delete(uri, null, null)
+                      throw error
+                    }
                     "Downloads/Heuresis"
                   } else {
                     val folder = File(getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS), "Heuresis")
                     folder.mkdirs()
-                    File(folder, fileName).writeBytes(bytes)
+                    var target = File(folder, fileName)
+                    var copy = 2
+                    while (!target.createNewFile()) {
+                      val extensionAt = fileName.lastIndexOf('.').takeIf { it > 0 } ?: fileName.length
+                      target = File(folder, fileName.substring(0, extensionAt) + " (" + copy++ + ")" + fileName.substring(extensionAt))
+                    }
+                    try {
+                      target.writeBytes(bytes)
+                    } catch (error: Exception) {
+                      target.delete()
+                      throw error
+                    }
                     "the app's Documents/Heuresis folder"
                   }
                 } catch (error: Exception) {

@@ -16,7 +16,7 @@
 .ct-masthead { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 14px; padding-bottom: 23px; border-bottom: 1px solid var(--ws-line); }
 .ct-masthead h1, .ct-collection-intro h1, .ct-empty h1 { margin: 0; color: var(--ws-ink); font: 400 clamp(41px, 6vw, 68px)/1 var(--ct-serif); letter-spacing: -.025em; overflow-wrap: anywhere; }
 .ct-collection-intro h1:focus { outline: none; }
-.ct-masthead-actions { display: flex; flex: none; align-items: center; gap: 6px; }
+.ct-masthead-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .ct-create, .ct-view-switch button {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 38px; padding: 0 11px;
   border: 1px solid var(--ws-line); border-radius: 4px; background: transparent; color: var(--ws-ink);
@@ -213,6 +213,10 @@
 .ct-deleted li { display: flex; align-items: center; gap: 8px; padding: 10px 0; border-top: 1px solid var(--ws-line); }
 .ct-deleted li > span { flex: 1; display: grid; gap: 2px; }
 .ct-deleted small { color: var(--ws-muted); font-size: 12px; }
+.ct-files-toolbar { margin-bottom: 12px; }
+.ct-files-list li > span { min-width: 0; overflow-wrap: anywhere; }
+.ct-files-list .ws-icon-button { flex: none; min-height: 36px; min-width: 36px; }
+.ct-files-error { white-space: pre-line; overflow-wrap: anywhere; }
 .ct-volume-form { display: grid; grid-template-columns: 1fr 170px; gap: 22px; }
 .ct-row-fields { flex-wrap: nowrap; }
 .ct-row-fields .ct-field { flex: 1; }
