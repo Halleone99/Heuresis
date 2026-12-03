@@ -1,4 +1,3 @@
-import { ChevronDown, Flag } from "lucide-react";
 import { useEffect, useState, type ComponentProps } from "react";
 import { getCard, isDiscarded, listCards, listRedFlaggedCards, type CardWithStats, type Collection, type PackWithType } from "../lib/heuresis";
 import { buildRound, learnable, packLanguage, toLearnCard } from "../lib/learnExercises";
@@ -12,7 +11,6 @@ type Target = { card: CardWithStats; pack: PackWithType };
 type Session = Pick<ComponentProps<typeof LearningSession>, "topics" | "title" | "flagSession">;
 
 export default function RedFlagsPanel({ packs, collections, revision }: Props) {
-  const [open, setOpen] = useState(false);
   const [cards, setCards] = useState<CardWithStats[] | null>(null);
   const [edit, setEdit] = useState<Target | null>(null);
   const [session, setSession] = useState<Session | null>(null);
@@ -27,7 +25,6 @@ export default function RedFlagsPanel({ packs, collections, revision }: Props) {
   }).sort((a, b) => b.flag.flaggedAt.localeCompare(a.flag.flaggedAt));
 
   useEffect(() => {
-    if (!open) return;
     let active = true;
     void listRedFlaggedCards().then((items) => {
       if (active) setCards(items);
@@ -35,7 +32,7 @@ export default function RedFlagsPanel({ packs, collections, revision }: Props) {
       if (active) setError(failure instanceof Error ? failure.message : "Could not load red flags.");
     });
     return () => { active = false; };
-  }, [open, revision, reload]);
+  }, [revision, reload]);
 
   function refresh() { setReload((value) => value + 1); }
 
@@ -68,13 +65,7 @@ export default function RedFlagsPanel({ packs, collections, revision }: Props) {
   }
 
   return <section className="red-flags" aria-label="Red flags">
-    <button className="red-flags-toggle" type="button" aria-expanded={open} aria-controls="red-flags-list"
-      onClick={() => { setOpen(!open); setError(""); }}>
-      <Flag size={16} aria-hidden="true" /> <strong>Red flags</strong>
-      {open && targets.length > 0 ? <span>{targets.length}</span> : null}
-      <ChevronDown size={16} aria-hidden="true" />
-    </button>
-    {open ? <div id="red-flags-list" className="red-flags-content">
+    <div id="red-flags-list" className="red-flags-content">
       {error ? <p role="alert">{error} <button type="button" onClick={() => { setError(""); refresh(); }}>Refresh</button></p> : null}
       {opening ? <p role="status">Preparing exercises…</p> : null}
       {!cards && !error ? <p role="status">Loading red flags…</p> : null}
@@ -94,7 +85,7 @@ export default function RedFlagsPanel({ packs, collections, revision }: Props) {
           </div>
         </li>;
       })}</ul> : null}
-    </div> : null}
+    </div>
     {edit ? <ReviewCardEditor key={edit.card.id} card={edit.card} pack={edit.pack} saveLabel="Save and start exercises"
       onClose={() => setEdit(null)} onSaved={(card) => {
         setEdit(null);
