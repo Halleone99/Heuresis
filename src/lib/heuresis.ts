@@ -1,5 +1,4 @@
-import { supabase } from "./supabase";
-import { NETWORK_ONLY_HEADER } from "./offlineFetch";
+import { NETWORK_ONLY_HEADER, supabase } from "./supabase";
 import type { KnowledgeMode } from "./studyKnowledgeMode";
 
 export const CARD_PAGE_SIZE = 200;
