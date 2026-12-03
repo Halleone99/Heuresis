@@ -120,7 +120,10 @@
 }
 .py-sub.is-reading { font-style: normal; letter-spacing: .01em; }
 .py-sub:placeholder-shown { height: 0; margin: 0; padding-top: 0; padding-bottom: 0; }
-.py-cell:focus-within .py-sub:placeholder-shown { height: auto; margin-top: -9px; padding-bottom: 13px; }
+/* data-editing (set by the table) outlives focus until a press ends, so the row never shrinks under the pointer. */
+.py-cell[data-editing] .py-sub:placeholder-shown { height: auto; margin-top: -9px; padding-bottom: 13px; }
+/* The cell itself shows focus (tint and underline), so the inputs draw no outline of their own. */
+.py-table .py-cell .py-input:focus-visible, .py-table .py-cell .py-sub:focus-visible { outline: none; box-shadow: none; }
 .py-table tbody tr[data-row] td.py-cell:focus-within { background: var(--ws-accent-soft); box-shadow: inset 0 -2px 0 var(--ws-accent); }
 .py-table tbody tr.is-selected td { background: color-mix(in srgb, var(--ws-accent) 9%, transparent); }
 .py-table td.py-gutter { padding: 13px 8px 0 0; text-align: right; white-space: nowrap; }

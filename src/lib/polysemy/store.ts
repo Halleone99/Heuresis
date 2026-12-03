@@ -34,6 +34,9 @@ export function polysemyError(error: unknown): string {
   if (e.code === "23514") return "Some of the text is too long to save.";
   if (e.code === "42501") return "You do not have permission to change this item.";
   if (isMissingTable(e)) return "The Polysemy database update has not been applied yet.";
+  if ((e.code === "PGRST202" || e.code === "42883") && /polysemy_create_entry/.test(text)) {
+    return "New rows cannot be saved: the database is missing polysemy_create_entry. Apply the latest Polysemy migration.";
+  }
   if (/Failed to fetch|NetworkError|network timeout|offline/i.test(text)) return "Heuresis could not reach the server. Try again when you are online.";
   if (error instanceof Error) return error.message;
   return e.message || "Something went wrong.";

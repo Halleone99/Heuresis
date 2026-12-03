@@ -76,6 +76,42 @@ export function PolysemyTable({ collection, focusFirst, onFocused }: { collectio
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
+  // The empty grammar/pinyin line opens in the cell being edited. Closing it on blur would shorten the row
+  // between pointer-down and pointer-up, so a click aimed below it (New row, a row number, a row menu) would
+  // land on nothing. While a press is in progress the line stays open and closes just after the release.
+  useEffect(() => {
+    const element = table.current;
+    if (!element) return;
+    let pressing = false;
+    let waiting = new Set<HTMLElement>();
+    const cellOf = (node: EventTarget | null) => node instanceof Element ? node.closest<HTMLElement>("td.py-cell") : null;
+    const close = (cell: HTMLElement) => { if (!cell.contains(document.activeElement)) cell.removeAttribute("data-editing"); };
+    const onFocusIn = (event: FocusEvent) => cellOf(event.target)?.setAttribute("data-editing", "");
+    const onFocusOut = (event: FocusEvent) => {
+      const cell = cellOf(event.target);
+      if (!cell || cell.contains(event.relatedTarget as Node | null)) return;
+      if (pressing) waiting.add(cell); else close(cell);
+    };
+    const onDown = () => { pressing = true; };
+    const onUp = () => {
+      pressing = false;
+      const cells = waiting;
+      waiting = new Set();
+      if (cells.size) window.setTimeout(() => cells.forEach(close), 250);
+    };
+    element.addEventListener("focusin", onFocusIn);
+    element.addEventListener("focusout", onFocusOut);
+    document.addEventListener("pointerdown", onDown, true);
+    document.addEventListener("pointerup", onUp, true);
+    document.addEventListener("pointercancel", onUp, true);
+    return () => {
+      element.removeEventListener("focusin", onFocusIn);
+      element.removeEventListener("focusout", onFocusOut);
+      document.removeEventListener("pointerdown", onDown, true);
+      document.removeEventListener("pointerup", onUp, true);
+      document.removeEventListener("pointercancel", onUp, true);
+    };
+  }, []);
   const anchor = useRef<string | null>(null);
   const live = useRef({ rows, keys, selected, languages, poly });
   live.current = { rows, keys, selected, languages, poly };

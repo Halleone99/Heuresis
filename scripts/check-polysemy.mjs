@@ -90,5 +90,8 @@ assert.doesNotMatch(migration, /\b(drop table|alter table public\.(?!polysemy_)|
 const css = readFileSync("src/components/polysemy/polysemy.css", "utf8");
 assert.doesNotMatch(css, /!important/, "Polysemy styles never use !important");
 assert.doesNotMatch(css, /--c-(cinnabar|amber|indigo|sage)/, "no per-language colours");
+// A row must not change height when a cell loses focus, or clicks aimed below it land on nothing.
+assert.doesNotMatch(css, /:focus-within\s+\.py-sub/, "the grammar line's height is not tied to focus");
+assert.match(readFileSync("src/components/polysemy/PolysemyTable.tsx", "utf8"), /pointerup[\s\S]*data-editing|data-editing[\s\S]*pointerup/, "the grammar line closes only after a press ends");
 
 console.log("Polysemy checks passed.");
