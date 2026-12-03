@@ -1108,7 +1108,7 @@ export default function CosmosWindow() {
     try {
       const saved = await flagForPractice(card.id, template?.id ?? null);
       patchLocalCard(card.id, (entry) => ({ ...entry, data: { ...entry.data, [RED_FLAG_KEY]: saved.data[RED_FLAG_KEY] } }));
-      setNotice("Flagged. Find this card under Red flags in Study.");
+      setNotice("Flagged. In Study, choose Review → Review red flags.");
     } catch (failure) {
       setNotice(failure instanceof Error ? failure.message : "Could not flag this card.");
     } finally { setBusy(false); }
@@ -1367,7 +1367,7 @@ export default function CosmosWindow() {
   const flagAction = mode === "review" && revealed && card.retention === "learning" ? <button type="button"
     className={redesignReview ? "review-icon cosmos-red-flag" : "cosmos-card-modify cosmos-red-flag"}
     data-suggested={flagSuggested} aria-label={flagged ? "Red flag added" : "Add red flag"}
-    title={flagged ? "In Study → Red flags" : flagSuggested ? "Repeated misses. Add this card to Red flags" : "Add red flag"}
+    title={flagged ? "Study → Review → Review red flags" : flagSuggested ? "Repeated misses. Add this card to Red flags" : "Add red flag"}
     aria-pressed={flagged} disabled={busy || flagged} onClick={() => void flagCurrentCard()}>
     <Flag size={15} aria-hidden="true" />
   </button> : null;

@@ -533,7 +533,10 @@ const scenarios = {
     const readFlag = async () => JSON.parse(await sql(`select coalesce(data->>'_red_flag_v1','null') from heuresis_cards where id = '${id}'`));
     const openFlags = async () => {
       await openStudy(page);
-      await page.getByRole("button", { name: /^Red flags/ }).click();
+      check(await page.locator(".red-flags").count() === 0, "Study has no standalone red flags panel");
+      await page.locator(".sh-stage.tone-review").click();
+      await page.getByRole("button", { name: "Review red flags", exact: true }).click();
+      await page.getByRole("region", { name: "Red flags review" }).waitFor();
     };
     const reloadFlags = async () => { await page.reload(); await openFlags(); };
     const practice = async () => {
@@ -954,10 +957,12 @@ const scenarios = {
     check(explained && /database update/.test(await page.locator(".lrn-state").innerText()), "starting Learn explains it instead of failing");
     await page.screenshot({ path: `${shots}/60-before-migration.png` });
     await page.click('.lrn-state button:has-text("Return to Learn")');
-    // A zero-card Review stage is now disabled; it cannot be selected just
-    // to hide a Learn setup notice. Verify its independent count instead.
-    check(await stat(page, "Due now") === "0" && await page.locator(".sh-stage.tone-review").isDisabled(),
-      "Review remains empty and disabled without the Learning tables");
+    // Review remains selectable even with no due cards, to reach red-flag recovery.
+    check(await stat(page, "Due now") === "0" && await page.locator(".sh-stage.tone-review").isEnabled(),
+      "Review remains empty but offers access to red-flag recovery");
+    await page.locator(".sh-stage.tone-review").click();
+    check(await page.locator(".sh-start").isDisabled(), "Ordinary review cannot start with zero due cards");
+    check(await page.getByRole("button", { name: "Review red flags", exact: true }).isEnabled(), "Red-flag recovery remains accessible");
   },
 };
 
