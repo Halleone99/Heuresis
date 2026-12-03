@@ -8,6 +8,7 @@ export type SavedFile = {
   filename: string;
   created_at: string;
   folder?: string;
+  title?: string | null;
   backed_up_at?: string | null;
 };
 
@@ -63,4 +64,9 @@ export async function backupSavedFile(path: string): Promise<string | null> {
   const { data, error } = await client().functions.invoke("heuresis-drive-backup", { body: { path } });
   if (error || data?.status !== "backed_up" || typeof data.backed_up_at !== "string") return null;
   return data.backed_up_at;
+}
+
+export async function editSavedFile(path: string, title: string, folder: string): Promise<void> {
+  const { error } = await client().rpc("heuresis_edit_saved_file", { file_path: path, file_title: title, file_folder: folder });
+  if (error) throw error;
 }

@@ -2,7 +2,7 @@ import { activeWallpaper, PageWallpaper } from "./components/PageWallpaper";
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import {
-  ArchiveRestore, BookOpen, ChevronDown, FolderTree, GraduationCap, Home, Keyboard, LayoutDashboard, LibraryBig, Link2, LogOut, Maximize2,
+  ArchiveRestore, BookOpen, ChevronDown, Files, FolderTree, GraduationCap, Home, Keyboard, LayoutDashboard, LibraryBig, Link2, LogOut, Maximize2,
   Feather, HardDriveDownload, NotebookPen, PanelLeftClose, PanelLeftOpen, Radio, RefreshCw, Search, Settings2, Trash2, TriangleAlert, X,
 } from "lucide-react";
 import ArchiveModal from "./components/ArchiveModal";
@@ -77,7 +77,7 @@ const SECTIONS: Array<{ id: WorkspaceSection; label: string; icon: typeof Home; 
   { id: "reading", label: "Reading", icon: BookOpen, key: "5" },
   { id: "reference", label: "Catalogue", icon: LibraryBig, key: "6" },
   { id: "queue", label: "Captures", icon: Feather, key: "7" },
-  { id: "archive", label: "Archive", icon: HardDriveDownload, key: "8" },
+  { id: "archive", label: "Docs", icon: Files, key: "8" },
 ];
 
 /** A modal flow (a dialog, Review launcher, Sort, Settings…) owns the keyboard. */
@@ -804,7 +804,7 @@ function ShortcutsDialog({ onClose }: { onClose: () => void }) {
     [`${MOD_KEY} K  or  /`, "Search notes, Study cards and run commands"],
     [`${MOD_KEY} \\`, "Toggle full sidebar and icon rail"],
     [`${MOD_KEY} ⇧ \\`, "Focus mode: hide or restore the sidebar"],
-    ["Alt 1 – 8", "Overview · Study · Notebook · Mistake Log · Reading · Catalogue · Captures · Archive"],
+    ["Alt 1 – 8", "Overview · Study · Notebook · Mistake Log · Reading · Catalogue · Captures · Docs"],
     ["E", "Edit the open note"],
     ["Alt ←", "Back in the Notebook"],
     [`${MOD_KEY} B · I · ⇧H`, "Bold · italic · highlight while editing"],
