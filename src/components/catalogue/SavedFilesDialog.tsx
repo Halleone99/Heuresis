@@ -8,7 +8,7 @@ import { useConfirm } from "../workspace/ui";
 import { useWorkspace } from "../workspace/WorkspaceContext";
 import { Dialog, formatDate } from "./parts";
 
-export function SavedFilesDialog({ userId, onClose }: { userId: string; onClose: () => void }) {
+export function SavedFilesDialog({ userId, onClose, embedded = false }: { userId: string; onClose: () => void; embedded?: boolean }) {
   const workspace = useWorkspace();
   const [confirmElement, confirm] = useConfirm();
   const input = useRef<HTMLInputElement>(null);
@@ -106,7 +106,7 @@ export function SavedFilesDialog({ userId, onClose }: { userId: string; onClose:
   const search = normaliseSearch(query);
   const folders = [...new Set((files ?? []).map((file) => file.folder ?? "").filter(Boolean))].sort();
   const matches = files?.filter((file) => (!folderFilter || file.folder === folderFilter) && normaliseSearch(file.filename).includes(search)) ?? [];
-  return <Dialog wide title="Saved files" onClose={() => { if (!busy) onClose(); }}>
+  const content = <>
     {confirmElement}
     <input ref={input} type="file" multiple hidden onChange={(event) => {
       const selected = Array.from(event.currentTarget.files ?? []);
@@ -155,5 +155,6 @@ export function SavedFilesDialog({ userId, onClose }: { userId: string; onClose:
           onClick={() => void remove(file)}><Trash2 size={16} aria-hidden="true" /></button>
       </li>)}
     </ul> : null}
-  </Dialog>;
+  </>;
+  return embedded ? <section className="ct-library"><header className="ct-masthead"><h1>Archive</h1></header>{content}</section> : <Dialog wide title="Saved files" onClose={() => { if (!busy) onClose(); }}>{content}</Dialog>;
 }

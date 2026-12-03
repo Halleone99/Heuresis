@@ -54,9 +54,10 @@ import { synchroniseHeuresis } from "./lib/sync";
 import { readSection, writeSection, type WorkspaceSection } from "./lib/workspaceMemory";
 
 // Catalogue publications are an independent store and a large editor: load on first use.
+const ArchiveSection = lazy(() => import("./components/catalogue/ArchiveSection"));
 const CatalogueSection = lazy(() => import("./components/catalogue/CatalogueSection"));
 /** Sections whose content does not depend on the Notebook having loaded. */
-const NOTEBOOK_INDEPENDENT: WorkspaceSection[] = ["overview", "study", "reading", "quotations", "reference"];
+const NOTEBOOK_INDEPENDENT: WorkspaceSection[] = ["overview", "study", "reading", "quotations", "reference", "archive"];
 
 type View = "library" | "pack" | "catalogue" | "related" | "capture-inbox";
 type SidebarMode = "full" | "rail" | "hidden";
@@ -76,6 +77,7 @@ const SECTIONS: Array<{ id: WorkspaceSection; label: string; icon: typeof Home; 
   { id: "reading", label: "Reading", icon: BookOpen, key: "5" },
   { id: "reference", label: "Catalogue", icon: LibraryBig, key: "6" },
   { id: "queue", label: "Captures", icon: Feather, key: "7" },
+  { id: "archive", label: "Archive", icon: HardDriveDownload, key: "8" },
 ];
 
 /** A modal flow (a dialog, Review launcher, Sort, Settings…) owns the keyboard. */
@@ -509,7 +511,8 @@ function HeuresisShell({ session, section, setSection }: { session: Session; sec
       }
       if (event.altKey && !mod && /^Digit[1-8]$/.test(event.code)) {
         event.preventDefault();
-        navigateSection(SECTIONS[Number(event.code.slice(5)) - 1].id);
+        const target = SECTIONS.find((item) => item.key === event.code.slice(5));
+        if (target) navigateSection(target.id);
         return;
       }
       if (event.key === "?" && !mod) { event.preventDefault(); setShortcutsOpen(true); }
@@ -744,6 +747,7 @@ function HeuresisShell({ session, section, setSection }: { session: Session; sec
           {section === "mistakes" && !workspace.loading && !workspace.error ? <MistakeLog /> : null}
           {section === "queue" && !workspace.loading && !workspace.error ? <QQueuePage onCapture={() => openNotebookCapture("note")} /> : null}
           {(section === "reading" || section === "quotations") ? <ReadingView key={section} userId={session.user.id} initialArea={section === "quotations" ? "quotations" : "library"} /> : null}
+          {section === "archive" ? <Suspense fallback={<LoadingState variant="page" />}><ArchiveSection userId={session.user.id} /></Suspense> : null}
           {section === "reference" ? <Suspense fallback={<LoadingState variant="page" />}>
             <CatalogueSection userId={session.user.id} />
           </Suspense> : null}
@@ -801,7 +805,7 @@ function ShortcutsDialog({ onClose }: { onClose: () => void }) {
     [`${MOD_KEY} K  or  /`, "Search notes, Study cards and run commands"],
     [`${MOD_KEY} \\`, "Toggle full sidebar and icon rail"],
     [`${MOD_KEY} ⇧ \\`, "Focus mode: hide or restore the sidebar"],
-    ["Alt 1 – 7", "Overview · Study · Notebook · Mistake Log · Reading · Catalogue · Captures"],
+    ["Alt 1 – 8", "Overview · Study · Notebook · Mistake Log · Reading · Catalogue · Captures · Archive"],
     ["E", "Edit the open note"],
     ["Alt ←", "Back in the Notebook"],
     [`${MOD_KEY} B · I · ⇧H`, "Bold · italic · highlight while editing"],
