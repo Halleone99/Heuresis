@@ -7,6 +7,8 @@ export type SavedFile = {
   path: string;
   filename: string;
   created_at: string;
+  folder?: string;
+  backed_up_at?: string | null;
 };
 
 function client() {
@@ -29,17 +31,17 @@ export async function listSavedFiles(): Promise<SavedFile[] | null> {
   }
 }
 
-export async function uploadSavedFile(userId: string, file: File): Promise<SavedFile> {
+export async function uploadSavedFile(userId: string, file: File, folder = ""): Promise<SavedFile> {
   if (!file.size) throw new Error("The file is empty.");
   if (file.size > MAX_SAVED_FILE_SIZE) throw new Error("The file exceeds 25 MB.");
   const path = `${userId}/${crypto.randomUUID()}`;
   const { error } = await client().storage.from(CATALOGUE_FILES_BUCKET).upload(path, file, {
-    metadata: { filename: file.name },
+    metadata: { filename: file.name, ...(folder ? { folder } : {}) },
     cacheControl: "0",
     upsert: false,
   });
   if (error) throw error;
-  return { path, filename: file.name, created_at: new Date().toISOString() };
+  return { path, filename: file.name, folder, created_at: new Date().toISOString() };
 }
 
 export async function fetchSavedFile(path: string): Promise<Blob> {
@@ -55,4 +57,10 @@ export async function fetchSavedFile(path: string): Promise<Blob> {
 export async function deleteSavedFile(path: string): Promise<void> {
   const { error } = await client().storage.from(CATALOGUE_FILES_BUCKET).remove([path]);
   if (error) throw error;
+}
+
+export async function backupSavedFile(path: string): Promise<string | null> {
+  const { data, error } = await client().functions.invoke("heuresis-drive-backup", { body: { path } });
+  if (error || data?.status !== "backed_up" || typeof data.backed_up_at !== "string") return null;
+  return data.backed_up_at;
 }
