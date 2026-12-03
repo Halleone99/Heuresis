@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import {
   ArrowLeft, ArrowRight, BookMarked, BookOpen, ChevronRight, FileDown, FolderClosed, FolderPlus, ImagePlus,
   LayoutGrid, List, Pencil, Plus, RotateCcw, Search, Trash2, X,
@@ -249,8 +249,9 @@ function MoveFolderDialog({ article, onClose }: { article: CatalogueArticle; onC
   </Dialog>;
 }
 
-function ArticleEntry({ article, view, from, onDelete, onExport, onMove }: {
+function ArticleEntry({ article, view, from, onDelete, onExport, onMove, onDragStart, onDragEnd }: {
   article: CatalogueArticle; view: ArticleView; from: LibraryRoute; onDelete: () => void; onExport: () => void; onMove?: () => void;
+  onDragStart?: (event: DragEvent<HTMLButtonElement>) => void; onDragEnd?: () => void;
 }) {
   const catalogue = useCatalogue();
   const title = articleTitle(article);
@@ -261,7 +262,7 @@ function ArticleEntry({ article, view, from, onDelete, onExport, onMove }: {
   const labels = catalogue.labelFor(article);
 
   return <article className="ct-index-entry">
-    <button type="button" className="ct-index-open" onClick={draft ? edit : read} aria-label={`${draft ? "Edit draft" : "Read"} ${title}`}>
+    <button type="button" className="ct-index-open" draggable={Boolean(onDragStart)} onDragStart={onDragStart} onDragEnd={onDragEnd} onClick={draft ? edit : read} aria-label={`${draft ? "Edit draft" : "Read"} ${title}`}>
       {view === "grid" ? <span className="ct-index-cover" aria-hidden="true">
         {article.cover ? <ImageFrame image={article.cover} aspect={1 / Math.SQRT2} />
           : <PageThumb article={article} page={article.pages[0]} pageIndex={0} width={210} {...labels} />}
@@ -298,6 +299,9 @@ export function CatalogueLibrary({ route }: { route: LibraryRoute }) {
   const folder = folders.find((row) => row.id === folderId);
   const [folderDialog, setFolderDialog] = useState<{ folder: CatalogueFolder | null } | null>(null);
   const [moving, setMoving] = useState<CatalogueArticle | null>(null);
+  const draggedArticle = useRef<string | null>(null);
+  const movePending = useRef(false);
+  const [dropTarget, setDropTarget] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [collectionDialog, setCollectionDialog] = useState<{ subject: CatalogueSubject | null } | null>(null);
   const [creatingVolume, setCreatingVolume] = useState(false);
@@ -337,6 +341,58 @@ export function CatalogueLibrary({ route }: { route: LibraryRoute }) {
   const volumes = snapshot.volumes.filter((volume) => volume.subject_id === subjectId)
     .sort((a, b) => a.sort_order - b.sort_order || a.title.localeCompare(b.title));
   const landing = { view: "library" } as const;
+
+  // Use the same persisted article patch as the keyboard-accessible Move dialog.
+  // Only accept drags started by an article in this library instance.
+  function beginArticleDrag(event: DragEvent<HTMLButtonElement>, article: CatalogueArticle) {
+    if (movePending.current) { event.preventDefault(); return; }
+    draggedArticle.current = article.id;
+    event.dataTransfer.clearData();
+    event.dataTransfer.setData("application/x-heuresis-catalogue-article", article.id);
+    event.dataTransfer.effectAllowed = "move";
+  }
+
+  function endArticleDrag() {
+    draggedArticle.current = null;
+    setDropTarget(null);
+  }
+
+  function dropHandlers(destination: string | null) {
+    const key = destination ?? "section-root";
+    function eligible() {
+      const article = snapshot.articles.find((row) => row.id === draggedArticle.current);
+      return article && !movePending.current && article.subject_id === subjectId &&
+        (article.folder_id ?? null) !== destination ? article : null;
+    }
+    return {
+      onDragOver(event: DragEvent<HTMLElement>) {
+        if (!eligible()) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = "move";
+        setDropTarget(key);
+      },
+      onDragLeave(event: DragEvent<HTMLElement>) {
+        if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) return;
+        setDropTarget((current) => current === key ? null : current);
+      },
+      onDrop(event: DragEvent<HTMLElement>) {
+        const article = eligible();
+        if (!article || event.dataTransfer.getData("application/x-heuresis-catalogue-article") !== article.id) return;
+        event.preventDefault();
+        event.stopPropagation();
+        endArticleDrag();
+        movePending.current = true;
+        void (async () => {
+          try {
+            await catalogue.patchArticle(article, { folder_id: destination });
+            workspace.toast(destination ? "Article moved to folder." : "Article moved to collection.");
+          } catch (cause) {
+            workspace.toast(catalogueError(cause), { tone: "error" });
+          } finally { movePending.current = false; }
+        })();
+      },
+    };
+  }
 
   function changeView(next: ArticleView) {
     setView(next);
@@ -402,7 +458,7 @@ export function CatalogueLibrary({ route }: { route: LibraryRoute }) {
   </div>;
   const back = <nav className="ct-crumbs" aria-label="Catalogue navigation">
     <button type="button" onClick={() => catalogue.returnTo(landing)}><ArrowLeft size={15} /> Catalogue</button>
-    {folder && subject ? <><ChevronRight size={12} aria-hidden="true" /><button type="button" onClick={() => catalogue.returnTo({ view: "collection", id: subject.id })}>{subject.name}</button></> : null}
+    {folder && subject ? <><ChevronRight size={12} aria-hidden="true" /><button type="button" {...dropHandlers(null)} style={dropTarget === "section-root" ? { outline: "2px solid var(--ws-accent)", background: "var(--ws-accent-soft)" } : undefined} onClick={() => catalogue.returnTo({ view: "collection", id: subject.id })}>{subject.name}</button></> : null}
   </nav>;
   const credit = attributionLine((folder ? folder.illustration : subject?.illustration)?.attribution);
 
@@ -458,7 +514,8 @@ export function CatalogueLibrary({ route }: { route: LibraryRoute }) {
         <h2 id="ct-folders-title">Folders</h2>
         <ul className="ct-folder-grid">{folders.map((item) => {
           const total = snapshot.articles.filter((article) => article.folder_id === item.id && article.subject_id === subjectId).length;
-          return <li key={item.id} className="ct-folder-card">
+          return <li key={item.id} className="ct-folder-card" {...dropHandlers(item.id)}
+            style={dropTarget === item.id ? { outline: "2px solid var(--ws-accent)", outlineOffset: 3, boxShadow: "0 0 0 5px var(--ws-accent-soft)" } : undefined}>
             <button type="button" className="ct-folder-open" onClick={() => catalogue.navigate({ view: "collection", id: subject.id, folderId: item.id })}>
               <FolderArtwork illustration={item.illustration} symbol={item.symbol} />
               <span className="ct-folder-copy"><strong>{item.name}</strong><span className="ct-folder-foot"><small>{articleCount(total)}</small><ArrowRight size={17} aria-hidden="true" /></span></span>
@@ -489,7 +546,9 @@ export function CatalogueLibrary({ route }: { route: LibraryRoute }) {
         </div> : null}
         {matches.length ? <ul className={`ct-index-items ct-index-${view}`}>
           {matches.map((article) => <li key={article.id}><ArticleEntry article={article} view={view} from={route}
-            onDelete={() => void deleteArticle(article)} onExport={() => setExporting(article)} onMove={() => setMoving(article)} /></li>)}
+            onDelete={() => void deleteArticle(article)} onExport={() => setExporting(article)} onMove={() => setMoving(article)}
+            onDragStart={subject && (folder || folders.length) ? (event) => beginArticleDrag(event, article) : undefined}
+            onDragEnd={endArticleDrag} /></li>)}
         </ul> : <p className="ct-quiet ct-collection-empty" role="status">{search || status !== "all" ? "No articles match these filters." : folder ? "This folder is empty." : "No articles here yet."}</p>}
       </section>
       {!folder && volumes.length ? <section className="ct-collection-volumes" aria-labelledby="ct-volumes">
