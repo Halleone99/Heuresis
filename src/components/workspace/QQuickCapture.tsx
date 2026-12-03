@@ -131,11 +131,13 @@ export function QQuickCapture({ floating = false, onRequestClose }: {
     if (saving || (type === draft.type && handwriting === draft.handwriting)) return;
     if (draft.strokes.length && !handwriting) { setError("Save your drawing before switching to text."); return; }
     if (draft.id) { setError("Retry saving this capture before changing its type."); return; }
-    const content = draft.handwriting ? draft.text : quickQueueBody(draft.type, draft);
+    const pair = draft.type === "flashcard" ? [draft.front, draft.back] :
+      draft.type === "mistake" ? [draft.wrong, draft.correct] : [draft.text, ""];
+    const content = pair[1].trim() ? quickQueueBody(draft.type, draft) : pair[0];
     // Keep what was typed when switching tools, rather than hiding or discarding it.
     const next = { ...blank(), type, handwriting };
-    if (type === "flashcard") next.front = content;
-    else if (type === "mistake") next.wrong = content;
+    if (type === "flashcard") { next.front = pair[0]; next.back = pair[1]; }
+    else if (type === "mistake") { next.wrong = pair[0]; next.correct = pair[1]; }
     else next.text = content;
     setDraft(next); setError(""); setSaved(false);
   }
