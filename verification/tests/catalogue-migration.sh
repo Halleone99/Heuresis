@@ -88,6 +88,8 @@ SUBJECT=aaaaaaaa-0000-4000-8000-000000000002
 as "$A" "insert into catalogue_subjects(id, name) values ('$SUBJECT', 'Existing collection')" >/dev/null
 as "$A" "update catalogue_articles set subject_id = '$SUBJECT'" >/dev/null
 article_before="$($P -d "$DB" -c 'select md5(a::text) from catalogue_articles a')"
+# Saved-file fixtures were intentionally added after the initial fingerprint.
+before="$(fingerprint)"
 $P -d "$DB" -1 -f "$DETAILS" >/dev/null || fail "the collection details migration failed"
 [ "$($P -d "$DB" -c 'select md5(a::text) from catalogue_articles a')" = "$article_before" ] || fail "an existing article changed"
 [ "$($P -d "$DB" -c "select name || '|' || description || '|' || (illustration is null)::text from catalogue_subjects")" = "Existing collection||true" ] || fail "existing collection defaults are incorrect"
