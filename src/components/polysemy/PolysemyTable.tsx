@@ -15,10 +15,10 @@ type RowActions = {
   menu: (entryId: string) => PolyMenuItem[];
 };
 
-function LanguageCell({ entry, lang, edit }: { entry: PolyEntry; lang: PolyLang; edit: RowActions["edit"] }) {
+function LanguageCell({ entry, lang, lead, edit }: { entry: PolyEntry; lang: PolyLang; lead: boolean; edit: RowActions["edit"] }) {
   const word = entry.words[lang];
   const label = languageLabel(lang);
-  return <td className={`py-cell is-word ${lang === "zh" || lang === "ja" ? "is-cjk" : ""}`}>
+  return <td className={`py-cell is-word${lead ? " is-lead" : ""}${lang === "zh" || lang === "ja" ? " is-cjk" : ""}`}>
     <input className="py-input" data-entry={entry.id} data-key={`w:${lang}`} value={word?.text ?? ""} lang={lang} aria-label={label}
       autoComplete="off" spellCheck={false} onChange={(event) => edit(entry.id, `w:${lang}`, event.target.value)} />
     {lang === "zh" ? <input className="py-sub is-reading" data-entry={entry.id} data-key="r:zh" data-sub="1" tabIndex={-1} value={word?.reading ?? ""}
@@ -34,6 +34,7 @@ function LanguageCell({ entry, lang, edit }: { entry: PolyEntry; lang: PolyLang;
 const Row = memo(function Row({ entry, index, layout, sense, columns, selected, actions }: {
   entry: PolyEntry; index: number; layout: LayoutItem[]; sense: boolean; columns: Map<string, PolyColumn>; selected: boolean; actions: RowActions;
 }) {
+  const lead = layout.find((item) => "lang" in item);
   return <tr data-row={entry.id} className={selected ? "is-selected" : undefined}>
     <td className="py-gutter">
       <span className="py-handle" aria-hidden="true" onPointerDown={(event) => actions.startDrag(event, entry.id)}>⠿</span>
@@ -45,7 +46,7 @@ const Row = memo(function Row({ entry, index, layout, sense, columns, selected, 
         autoComplete="off" onChange={(event) => actions.edit(entry.id, "sense", event.target.value)} />
     </td> : null}
     {layout.map((item) => "lang" in item
-      ? <LanguageCell key={layoutId(item)} entry={entry} lang={item.lang} edit={actions.edit} />
+      ? <LanguageCell key={layoutId(item)} entry={entry} lang={item.lang} lead={item === lead} edit={actions.edit} />
       : <td key={layoutId(item)} className="py-cell is-field">
         <input className="py-input" data-entry={entry.id} data-key={`f:${item.column}`} value={entry.fields[item.column] ?? ""}
           aria-label={columns.get(item.column)?.name ?? "Column"} autoComplete="off"
@@ -75,6 +76,42 @@ export function PolysemyTable({ collection, focusFirst, onFocused }: { collectio
     const observer = new ResizeObserver(([entry]) => setSheetWidth(Math.round(entry.contentRect.width)));
     observer.observe(element);
     return () => observer.disconnect();
+  }, []);
+  // The empty grammar/pinyin line opens in the cell being edited. Closing it on blur would shorten the row
+  // between pointer-down and pointer-up, so a click aimed below it (New row, a row number, a row menu) would
+  // land on nothing. While a press is in progress the line stays open and closes just after the release.
+  useEffect(() => {
+    const element = table.current;
+    if (!element) return;
+    let pressing = false;
+    let waiting = new Set<HTMLElement>();
+    const cellOf = (node: EventTarget | null) => node instanceof Element ? node.closest<HTMLElement>("td.py-cell") : null;
+    const close = (cell: HTMLElement) => { if (!cell.contains(document.activeElement)) cell.removeAttribute("data-editing"); };
+    const onFocusIn = (event: FocusEvent) => cellOf(event.target)?.setAttribute("data-editing", "");
+    const onFocusOut = (event: FocusEvent) => {
+      const cell = cellOf(event.target);
+      if (!cell || cell.contains(event.relatedTarget as Node | null)) return;
+      if (pressing) waiting.add(cell); else close(cell);
+    };
+    const onDown = () => { pressing = true; };
+    const onUp = () => {
+      pressing = false;
+      const cells = waiting;
+      waiting = new Set();
+      if (cells.size) window.setTimeout(() => cells.forEach(close), 250);
+    };
+    element.addEventListener("focusin", onFocusIn);
+    element.addEventListener("focusout", onFocusOut);
+    document.addEventListener("pointerdown", onDown, true);
+    document.addEventListener("pointerup", onUp, true);
+    document.addEventListener("pointercancel", onUp, true);
+    return () => {
+      element.removeEventListener("focusin", onFocusIn);
+      element.removeEventListener("focusout", onFocusOut);
+      document.removeEventListener("pointerdown", onDown, true);
+      document.removeEventListener("pointerup", onUp, true);
+      document.removeEventListener("pointercancel", onUp, true);
+    };
   }, []);
   const anchor = useRef<string | null>(null);
   const live = useRef({ rows, keys, selected, languages, poly });
@@ -240,8 +277,8 @@ export function PolysemyTable({ collection, focusFirst, onFocused }: { collectio
         <th className="py-gutter" aria-label="Row" />
         {sense ? <th className="py-th is-sense"><span>Sense</span></th> : null}
         {layout.map((item) => "lang" in item
-          ? <th key={layoutId(item)} className="py-th"><span>{languageLabel(item.lang)}</span></th>
-          : <th key={layoutId(item)} className="py-th is-field"><span>{columns.get(item.column)?.name}</span></th>)}
+          ? <th key={layoutId(item)} className={`py-th${item === layout.find((first) => "lang" in first) ? " is-lead" : ""}`}><span title={languageLabel(item.lang)}>{languageLabel(item.lang)}</span></th>
+          : <th key={layoutId(item)} className="py-th is-field"><span title={columns.get(item.column)?.name}>{columns.get(item.column)?.name}</span></th>)}
         <th className="py-end" aria-label="Actions" />
       </tr></thead>
       <tbody onKeyDown={onKeyDown} onPaste={onPaste}>
@@ -249,7 +286,7 @@ export function PolysemyTable({ collection, focusFirst, onFocused }: { collectio
           columns={columns} selected={selected.has(entry.id)} actions={actions} />)}
         <tr className="py-add-row"><td className="py-gutter" /><td colSpan={layout.length + (sense ? 1 : 0) + 1}>
           <button type="button" className="py-add" onClick={() => addRowAfter(rows.length ? rows[rows.length - 1].entry.id : null)}><Plus size={14} /> New row</button>
-          <span className="py-hint">Enter starts the next row, Tab moves across, and several rows can be pasted at once.</span>
+          <span className="py-hint">Enter for the next row · Tab to move across · paste several rows at once</span>
         </td></tr>
       </tbody>
     </table>

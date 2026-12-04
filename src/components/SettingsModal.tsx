@@ -23,6 +23,7 @@ import CardColoursEditor from "./CardColoursEditor";
 import StructureSettings from "./StructureSettings";
 import { BUILD_COMMIT, buildPlatform } from "../lib/buildInfo";
 import { CAPTURE_OPTIONS, useCaptureOptions, writeCaptureOptions } from "../lib/quickCapturePrefs";
+import PolysemySettings from "./polysemy/PolysemySettings";
 
 type BackgroundApi = {
   imageUrl: string | null;
@@ -43,6 +44,7 @@ const SETTINGS_SECTIONS = [
   { id: "notes", label: "Notes" },
   { id: "capture", label: "Capture" },
   { id: "quotes", label: "Quotes" },
+  { id: "polysemy", label: "Polysemy" },
   { id: "audio", label: "Audio" },
   { id: "sorting", label: "Sorting" },
   { id: "cards", label: "Cards & directions" },
@@ -521,6 +523,7 @@ export default function SettingsModal({ userId, backgrounds, packs, collections,
           {tab === "notes" ? <NotesSettings /> : null}
           {tab === "capture" ? <CaptureSettings userId={userId} /> : null}
           {tab === "quotes" ? <QuotesSettings /> : null}
+          {tab === "polysemy" ? <PolysemySettings /> : null}
           {tab === "audio" ? <AudioSettings /> : null}
           {tab === "sorting" ? <SortingSettings /> : null}
           {tab === "cards" ? <StructureSettings packs={packs} collections={collections} onChanged={onDataChanged} /> : null}

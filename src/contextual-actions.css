@@ -246,9 +246,9 @@
   white-space: nowrap;
 }
 
-/* Explicit keyboard focus across the product. */
+/* Explicit keyboard focus across the product. Polysemy's table cells show focus themselves (tint and underline). */
 .heuresis-desktop button:focus-visible,
-.heuresis-desktop input:focus-visible,
+.heuresis-desktop input:not(.py-input):not(.py-sub):focus-visible,
 .heuresis-desktop textarea:focus-visible,
 .heuresis-desktop select:focus-visible,
 .heuresis-desktop summary:focus-visible {
