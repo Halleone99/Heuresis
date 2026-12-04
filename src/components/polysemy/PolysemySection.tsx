@@ -1,18 +1,17 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ArrowDown, ArrowLeft, ArrowUp, Columns3, Pencil, Plus, Trash2, TriangleAlert } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Columns3, Languages, Pencil, Plus, Trash2, TriangleAlert } from "lucide-react";
 import { registerCatalogueFonts } from "../../lib/catalogue/fonts";
 import {
   collectionLanguages, languageLabel, layoutId, LIMITS, POLY_LANGUAGES,
   type LayoutItem, type PolyCollection, type PolyLang,
 } from "../../lib/polysemy/model";
 import { polysemyError } from "../../lib/polysemy/store";
-import { usePolysemyDesign } from "../../lib/polysemy/design";
-import { useConfirm } from "../workspace/ui";
+import { usePolysemyHomeLayout, usePolysemyTableStyle } from "../../lib/polysemy/design";
+import { EmptyState, useConfirm } from "../workspace/ui";
 import { useWorkspace } from "../workspace/WorkspaceContext";
 import { PolysemyProvider, usePolysemy } from "./PolysemyData";
-import { PolysemyTable } from "./PolysemyTable";
+import { PolysemyTable, type TableHandle } from "./PolysemyTable";
 import { PolyDialog, PolyMenu, useAnchoredPanel } from "./parts";
-import "./designs.css";
 import "./polysemy.css";
 
 registerCatalogueFonts();
@@ -28,21 +27,14 @@ function readPair(): [PolyLang, PolyLang] {
 
 const entryCount = (count: number) => `${count} ${count === 1 ? "entry" : "entries"}`;
 
-function roman(value: number) {
-  const numerals: [number, string][] = [[1000, "m"], [900, "cm"], [500, "d"], [400, "cd"], [100, "c"], [90, "xc"], [50, "l"], [40, "xl"], [10, "x"], [9, "ix"], [5, "v"], [4, "iv"], [1, "i"]];
-  let rest = value, out = "";
-  for (const [size, letters] of numerals) while (rest >= size) { out += letters; rest -= size; }
-  return out;
-}
-
-/** The first words of a collection, so the index shows what each list holds. */
-function Glimpse({ collection }: { collection: PolyCollection }) {
+/** The first entry across the collection's languages ("Vermittlung · посредничество"), as a preview. */
+function Preview({ collection }: { collection: PolyCollection }) {
   const poly = usePolysemy();
   const languages = collectionLanguages(collection);
-  const words = [...new Set(poly.rowsOf(collection.id).map(({ entry }) => languages.map((lang) => entry.words[lang]?.text.trim()).find(Boolean))
-    .filter((word): word is string => Boolean(word)))];
-  if (!words.length) return null;
-  return <span className="py-glimpse">{words.slice(0, 6).join(", ")}{words.length > 6 ? "…" : ""}</span>;
+  const first = poly.rowsOf(collection.id).find(({ entry }) => languages.some((lang) => entry.words[lang]?.text.trim()));
+  if (!first) return null;
+  const words = languages.map((lang) => first.entry.words[lang]?.text.trim()).filter(Boolean).slice(0, 3);
+  return <span className="py-preview" lang={languages[0]}>{words.join(" · ")}</span>;
 }
 
 // ------------------------------------------------------------------------------ dialogs
@@ -79,28 +71,28 @@ function CollectionDialog({ collection, onClose, onCreated }: { collection: Poly
   </select>;
 
   return <PolyDialog title={collection ? "Edit collection" : "New collection"} onClose={() => { if (!busy) onClose(); }} actions={<>
-    <button type="button" className="py-button" disabled={busy} onClick={onClose}>Cancel</button>
-    <button type="submit" form="py-collection-form" className="py-button is-primary" disabled={!title.trim() || busy}>{collection ? "Save" : "Create collection"}</button>
+    <button type="button" className="ws-button" disabled={busy} onClick={onClose}>Cancel</button>
+    <button type="submit" form="py-collection-form" className="ws-button is-primary" disabled={!title.trim() || busy}>{collection ? "Save" : "Create collection"}</button>
   </>}>
     <form id="py-collection-form" className="py-form" onSubmit={(event) => { event.preventDefault(); void save(); }}>
-      <label className="py-field"><span>Title</span>
+      <label className="ws-field">Title
         <input autoFocus maxLength={LIMITS.title} value={title} placeholder="e.g. Communication & Reasoning" onChange={(event) => setTitle(event.target.value)} /></label>
-      <label className="py-field"><span>Description (optional)</span>
+      <label className="ws-field">Description (optional)
         <input maxLength={LIMITS.description} value={description} onChange={(event) => setDescription(event.target.value)} /></label>
       {collection ? null : <>
         <div className="py-field-pair">
-          <label className="py-field"><span>First language</span>{languageSelect(0)}</label>
-          <label className="py-field"><span>Second language</span>{languageSelect(1)}</label>
+          <label className="ws-field">First language{languageSelect(0)}</label>
+          <label className="ws-field">Second language{languageSelect(1)}</label>
         </div>
-        {poly.collections.length ? <label className="py-field"><span>Columns</span>
+        {poly.collections.length ? <label className="ws-field">Columns
           <select value={copyFrom} onChange={(event) => setCopyFrom(event.target.value)}>
             <option value="">These two languages</option>
             {poly.collections.map((item) => <option key={item.id} value={item.id}>The same columns as {item.title}</option>)}
           </select></label> : null}
-        <p className="py-quiet">More languages and your own columns can be added at any time.</p>
+        <p className="ws-muted ws-tiny">More languages and your own columns can be added at any time.</p>
       </>}
     </form>
-    {error ? <p className="py-error" role="alert">{error}</p> : null}
+    {error ? <p className="ws-field-error" role="alert">{error}</p> : null}
   </PolyDialog>;
 }
 
@@ -140,8 +132,8 @@ function ColumnsPanel({ collection }: { collection: PolyCollection }) {
   }
 
   return <div className="py-columns" ref={ref}>
-    <button type="button" className="py-button" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
-      <Columns3 size={15} /> Columns
+    <button type="button" className="ws-button is-small" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
+      <Columns3 size={14} /> Columns
     </button>
     {open ? <div ref={panel} className="py-panel" role="dialog" aria-label="Columns">
       <ul className="py-panel-list">
@@ -171,131 +163,189 @@ function ColumnsPanel({ collection }: { collection: PolyCollection }) {
       <h3>New column</h3>
       <form className="py-new-column" onSubmit={(event) => { event.preventDefault(); void addColumn(); }}>
         <input value={name} maxLength={LIMITS.column} placeholder="e.g. Präteritum, Plural, Theme" aria-label="New column name" onChange={(event) => setName(event.target.value)} />
-        <button type="submit" className="py-button is-primary" disabled={!name.trim()}>Add</button>
+        <button type="submit" className="ws-button is-small is-primary" disabled={!name.trim()}>Add</button>
       </form>
-      <p className="py-quiet">Hiding a column never deletes anything: the words stay on the entries.</p>
+      <p className="py-panel-note">Hiding a column never deletes anything: the words stay on the entries.</p>
     </div> : null}
   </div>;
 }
 
 // ------------------------------------------------------------------------------ pages
-function PolysemyHome({ onCreated }: { onCreated: (id: string) => void }) {
-  const poly = usePolysemy();
-  const [dialog, setDialog] = useState<{ collection: PolyCollection | null } | null>(null);
-  const [confirmElement, confirm] = useConfirm();
+type Dialog = { collection: PolyCollection | null } | null;
 
+/** Edit, reorder and delete, shared by every place a collection is listed. */
+function useCollectionActions() {
+  const poly = usePolysemy();
+  const [dialog, setDialog] = useState<Dialog>(null);
+  const [confirmElement, confirm] = useConfirm();
   async function remove(collection: PolyCollection) {
     const count = poly.countOf(collection.id);
     if (!await confirm({ title: `Delete “${collection.title}”?`, confirmLabel: "Delete collection", danger: true,
       body: count ? `Its ${entryCount(count)} are deleted with it, unless they also belong to another collection. You can undo this straight afterwards.` : undefined })) return;
     poly.deleteCollection(collection);
   }
+  const menu = (collection: PolyCollection) => {
+    const index = poly.collections.findIndex((item) => item.id === collection.id);
+    return [
+      { label: "Edit collection", icon: <Pencil size={14} />, run: () => setDialog({ collection }) },
+      { label: "Move up", icon: <ArrowUp size={14} />, disabled: index <= 0, run: () => poly.moveCollection(collection, -1) },
+      { label: "Move down", icon: <ArrowDown size={14} />, disabled: index === poly.collections.length - 1, run: () => poly.moveCollection(collection, 1) },
+      "divider" as const,
+      { label: "Delete collection", icon: <Trash2 size={14} />, danger: true, run: () => void remove(collection) },
+    ];
+  };
+  return { dialog, setDialog, confirmElement, menu };
+}
 
-  return <div className="py-page">
+function LanguageLine({ collection }: { collection: PolyCollection }) {
+  return <span className="py-languages">{collectionLanguages(collection).map(languageLabel).join(" · ")}</span>;
+}
+
+function HomeHeader({ onNew }: { onNew: () => void }) {
+  return <header className="py-masthead">
+    <div><h1>Polysemy</h1><p>Multilingual vocabulary collections</p></div>
+    <button type="button" className="ws-button" onClick={onNew}><Plus size={15} /> New collection</button>
+  </header>;
+}
+
+function NoCollections({ onNew }: { onNew: () => void }) {
+  return <EmptyState icon={<Languages size={20} />} title="No collections yet"
+    action={<div className="ws-empty-actions"><button type="button" className="ws-button is-primary" onClick={onNew}><Plus size={15} /> New collection</button></div>}>
+    A collection holds one meaning per row, in as many languages and columns as you need.
+  </EmptyState>;
+}
+
+/** Library and Index: the collections on their own page; a collection opens full width. */
+function PolysemyHome({ layout, onCreated }: { layout: "library" | "index"; onCreated: (id: string) => void }) {
+  const poly = usePolysemy();
+  const { dialog, setDialog, confirmElement, menu } = useCollectionActions();
+  const open = (collection: PolyCollection) => poly.navigate({ view: "collection", id: collection.id });
+  return <div className={`py-page is-home is-${layout}`}>
     {confirmElement}
     {dialog ? <CollectionDialog collection={dialog.collection} onClose={() => setDialog(null)}
       onCreated={(created) => { setDialog(null); onCreated(created.id); poly.navigate({ view: "collection", id: created.id }); }} /> : null}
-    <header className="py-masthead">
-      <h1>Polysemy</h1>
-      <button type="button" className="py-button is-primary" onClick={() => setDialog({ collection: null })}><Plus size={14} /> New collection</button>
-    </header>
-    {poly.collections.length ? <ol className="py-collections">
-      {poly.collections.map((collection, index) => <li key={collection.id}>
-        <button type="button" className="py-collection" onClick={() => poly.navigate({ view: "collection", id: collection.id })}>
-          <span className="py-num" data-roman={roman(index + 1)} aria-hidden="true">{index + 1}</span>
-          <span className="py-collection-body">
+    <HomeHeader onNew={() => setDialog({ collection: null })} />
+    {!poly.collections.length ? <NoCollections onNew={() => setDialog({ collection: null })} />
+      : layout === "library" ? <ul className="py-cards">
+        {poly.collections.map((collection) => <li key={collection.id} className="py-card">
+          <button type="button" className="py-card-open" onClick={() => open(collection)}>
+            <span className="py-mark" aria-hidden="true"><Languages size={17} /></span>
             <strong>{collection.title}</strong>
-            {collection.description ? <span className="py-collection-description">{collection.description}</span> : null}
-            <Glimpse collection={collection} />
-            <span className="py-collection-meta">{collectionLanguages(collection).map(languageLabel).join(" · ")}</span>
-          </span>
-          <span className="py-tally"><b>{poly.countOf(collection.id)}</b><small>{poly.countOf(collection.id) === 1 ? "entry" : "entries"}</small></span>
-        </button>
-        <PolyMenu label={`${collection.title} actions`} items={[
-          { label: "Edit", icon: <Pencil size={14} />, run: () => setDialog({ collection }) },
-          { label: "Move up", icon: <ArrowUp size={14} />, disabled: index === 0, run: () => poly.moveCollection(collection, -1) },
-          { label: "Move down", icon: <ArrowDown size={14} />, disabled: index === poly.collections.length - 1, run: () => poly.moveCollection(collection, 1) },
-          "divider",
-          { label: "Delete collection", icon: <Trash2 size={14} />, danger: true, run: () => void remove(collection) },
-        ]} />
-      </li>)}
-    </ol> : <div className="py-empty">
-      <p className="py-quiet">No collections yet.</p>
-      <button type="button" className="py-link" onClick={() => setDialog({ collection: null })}>Create a collection</button>
-    </div>}
+            <LanguageLine collection={collection} />
+            {collection.description ? <span className="py-description">{collection.description}</span> : null}
+            <Preview collection={collection} />
+            <span className="py-card-foot"><span>{entryCount(poly.countOf(collection.id))}</span><ArrowRight size={16} aria-hidden="true" /></span>
+          </button>
+          <PolyMenu className="py-card-menu" label={`${collection.title} actions`} items={() => menu(collection)} />
+        </li>)}
+      </ul>
+      : <div className="py-index" role="table" aria-label="Collections">
+        <div className="py-index-head" role="row">
+          <span role="columnheader">Collection</span><span role="columnheader">Languages</span><span role="columnheader" className="is-count">Entries</span><span aria-hidden="true" />
+        </div>
+        {poly.collections.map((collection) => <div key={collection.id} className="py-index-row" role="row">
+          <button type="button" className="py-index-open" role="cell" onClick={() => open(collection)}>
+            <span className="py-mark" aria-hidden="true"><Languages size={15} /></span>
+            <span className="py-index-copy"><strong>{collection.title}</strong>
+              {collection.description ? <span className="py-description">{collection.description}</span> : <Preview collection={collection} />}</span>
+          </button>
+          <span role="cell"><LanguageLine collection={collection} /></span>
+          <span role="cell" className="is-count">{poly.countOf(collection.id)}</span>
+          <span role="cell"><PolyMenu label={`${collection.title} actions`} items={() => menu(collection)} /></span>
+        </div>)}
+      </div>}
   </div>;
 }
 
-function PolysemyCollectionPage({ collection, focusFirst, onFocused }: { collection: PolyCollection; focusFirst: boolean; onFocused: () => void }) {
+function CollectionView({ collection, focusFirst, onFocused, back }: { collection: PolyCollection; focusFirst: boolean; onFocused: () => void; back: boolean }) {
   const poly = usePolysemy();
-  const [editing, setEditing] = useState(false);
-  const [confirmElement, confirm] = useConfirm();
+  const { dialog, setDialog, confirmElement, menu } = useCollectionActions();
   const heading = useRef<HTMLHeadingElement>(null);
+  const table = useRef<TableHandle | null>(null) as MutableRefObject<TableHandle | null>;
   const count = poly.countOf(collection.id);
-  const languages = collectionLanguages(collection).map(languageLabel);
   const typingFirst = useRef(focusFirst);
   // Opening a collection puts focus on its title, unless it was just created and opens ready for typing.
   useEffect(() => { if (!typingFirst.current) heading.current?.focus({ preventScroll: true }); }, [collection.id]);
 
-  async function remove() {
-    if (!await confirm({ title: `Delete “${collection.title}”?`, confirmLabel: "Delete collection", danger: true,
-      body: count ? `Its ${entryCount(count)} are deleted with it, unless they also belong to another collection. You can undo this straight afterwards.` : undefined })) return;
-    poly.deleteCollection(collection);
-  }
-
-  return <div className="py-page is-collection">
+  return <div className="py-collection-view">
     {confirmElement}
-    {editing ? <CollectionDialog collection={collection} onClose={() => setEditing(false)} /> : null}
-    <nav className="py-crumbs" aria-label="Polysemy navigation">
-      <button type="button" onClick={() => poly.navigate({ view: "home" })}><ArrowLeft size={14} /> Polysemy</button>
-    </nav>
+    {dialog ? <CollectionDialog collection={dialog.collection} onClose={() => setDialog(null)} /> : null}
     <header className="py-head">
-      <div className="py-intro">
-        <h1 ref={heading} tabIndex={-1}>{collection.title}</h1>
-        {collection.description ? <p className="py-description">{collection.description}</p> : null}
-        <span className="py-count">{entryCount(count)}{languages.length ? <span aria-hidden="true"> · </span> : null}{languages.join(", ")}<em className={poly.saving ? "is-on" : undefined} aria-live="polite">{poly.saving ? "Saving…" : ""}</em></span>
-      </div>
-      <div className="py-actions">
-        <ColumnsPanel collection={collection} />
-        <PolyMenu label="Collection actions" items={[
-          { label: "Edit collection", icon: <Pencil size={14} />, run: () => setEditing(true) },
-          "divider",
-          { label: "Delete collection", icon: <Trash2 size={14} />, danger: true, run: () => void remove() },
-        ]} />
+      {back ? <button type="button" className="py-back" onClick={() => poly.navigate({ view: "home" })}><ArrowLeft size={14} /> Polysemy</button> : null}
+      <div className="py-head-row">
+        <div className="py-intro">
+          <h1 ref={heading} tabIndex={-1}>{collection.title}</h1>
+          <p className="py-meta"><LanguageLine collection={collection} /><span>{entryCount(count)}</span>
+            <span className={`py-saving${poly.saving ? " is-on" : ""}`} aria-live="polite">{poly.saving ? "Saving…" : ""}</span></p>
+          {collection.description ? <p className="py-description">{collection.description}</p> : null}
+        </div>
+        <div className="py-actions">
+          <button type="button" className="ws-button is-small" onClick={() => table.current?.addRow()}><Plus size={14} /> New row</button>
+          <ColumnsPanel collection={collection} />
+          <PolyMenu label="Collection actions" items={() => menu(collection)} />
+        </div>
       </div>
     </header>
-    <PolysemyTable collection={collection} focusFirst={focusFirst} onFocused={onFocused} />
+    <PolysemyTable collection={collection} focusFirst={focusFirst} onFocused={onFocused} handle={table} />
+  </div>;
+}
+
+/** Workspace: the collections stay on the left and the open table fills the rest. */
+function PolysemyWorkspace({ focusFirst, onFocused, onCreated }: { focusFirst: string | null; onFocused: () => void; onCreated: (id: string) => void }) {
+  const poly = usePolysemy();
+  const { dialog, setDialog, confirmElement } = useCollectionActions();
+  const route = poly.route;
+  const active = (route.view === "collection" ? poly.collections.find((item) => item.id === route.id) : null) ?? poly.collections[0] ?? null;
+  return <div className="py-page is-workspace">
+    {confirmElement}
+    {dialog ? <CollectionDialog collection={dialog.collection} onClose={() => setDialog(null)}
+      onCreated={(created) => { setDialog(null); onCreated(created.id); poly.navigate({ view: "collection", id: created.id }); }} /> : null}
+    <nav className="py-nav" aria-label="Collections">
+      <div className="py-nav-head"><h2>Polysemy</h2>
+        <button type="button" className="ws-icon-button" aria-label="New collection" title="New collection" onClick={() => setDialog({ collection: null })}><Plus size={16} /></button></div>
+      <ul>
+        {poly.collections.map((collection) => <li key={collection.id}>
+          <button type="button" className={collection.id === active?.id ? "is-active" : undefined} aria-current={collection.id === active?.id ? "page" : undefined}
+            onClick={() => poly.navigate({ view: "collection", id: collection.id })}>
+            <span className="py-nav-copy"><strong>{collection.title}</strong><LanguageLine collection={collection} /></span>
+            <span className="py-nav-count">{poly.countOf(collection.id)}</span>
+          </button>
+        </li>)}
+      </ul>
+    </nav>
+    <div className="py-workspace-main">
+      {active ? <CollectionView key={active.id} collection={active} focusFirst={focusFirst === active.id} onFocused={onFocused} back={false} />
+        : <NoCollections onNew={() => setDialog({ collection: null })} />}
+    </div>
   </div>;
 }
 
 function PolysemyRoutes() {
   const poly = usePolysemy();
+  const layout = usePolysemyHomeLayout();
   const [focusFirst, setFocusFirst] = useState<string | null>(null);
   const onFocused = useCallback(() => setFocusFirst(null), []);
   if (poly.loading && !poly.schema) return <div className="ws-loading" role="status"><span className="ws-spinner" /> Opening Polysemy…</div>;
   if (poly.error && !poly.schema) return <div className="ws-error-panel" role="alert">
     <strong>Polysemy could not be loaded.</strong><span>{poly.error}</span>
-    <button type="button" className="py-button" onClick={() => void poly.reload()}>Try again</button>
+    <button type="button" className="ws-button" onClick={() => void poly.reload()}>Try again</button>
   </div>;
-  if (poly.schema === "missing") return <div className="py-page"><header className="py-masthead"><h1>Polysemy</h1></header>
+  if (poly.schema === "missing") return <div className="py-page is-home"><header className="py-masthead"><div><h1>Polysemy</h1></div></header>
     <p className="py-schema"><TriangleAlert size={16} /> Polysemy’s database tables do not exist yet. Apply <code>supabase/migrations/20261203224554_polysemy.sql</code> to your Supabase project, then try again. Nothing else in Heuresis is affected.</p>
-    <button type="button" className="py-button" onClick={() => void poly.reload()}>Check again</button>
+    <button type="button" className="ws-button" onClick={() => void poly.reload()}>Check again</button>
   </div>;
+  if (layout === "workspace") return <PolysemyWorkspace focusFirst={focusFirst} onFocused={onFocused} onCreated={setFocusFirst} />;
   const route = poly.route;
   const collection = route.view === "collection" ? poly.collections.find((item) => item.id === route.id) : null;
-  if (collection) return <PolysemyCollectionPage key={collection.id} collection={collection} focusFirst={focusFirst === collection.id} onFocused={onFocused} />;
+  if (collection) return <div className="py-page is-collection">
+    <CollectionView key={collection.id} collection={collection} focusFirst={focusFirst === collection.id} onFocused={onFocused} back />
+  </div>;
   // A collection created from the home page opens with its first row ready for typing.
-  return <PolysemyHome onCreated={setFocusFirst} />;
+  return <PolysemyHome layout={layout} onCreated={setFocusFirst} />;
 }
 
-/** Polysemy: a permanent multilingual vocabulary library, independent of Study and the Catalogue. */
+/** Polysemy: a permanent multilingual vocabulary library, drawn in Heuresis's own palette and controls. */
 export default function PolysemySection({ userId }: { userId: string }) {
-  const design = usePolysemyDesign();
-  // The design is set on the document, so the page's paper, dialogs and menus all take it.
-  useLayoutEffect(() => {
-    const root = document.documentElement;
-    root.dataset.pyDesign = design;
-    return () => { delete root.dataset.pyDesign; };
-  }, [design]);
-  return <PolysemyProvider userId={userId}><div className="py-root"><PolysemyRoutes /></div></PolysemyProvider>;
+  const tableStyle = usePolysemyTableStyle();
+  return <PolysemyProvider userId={userId}><div className="py-root" data-table-style={tableStyle}><PolysemyRoutes /></div></PolysemyProvider>;
 }

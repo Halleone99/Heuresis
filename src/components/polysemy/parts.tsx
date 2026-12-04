@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { MoreHorizontal, X } from "lucide-react";
 import { Portal, usePopover } from "../workspace/ui";
 
-/** A modal dialog in the application's own style; Escape and the backdrop close it. */
+/** The application's dialog (ws-dialog), unchanged; Escape and the backdrop close it. */
 export function PolyDialog({ title, onClose, children, actions }: { title: string; onClose: () => void; children: ReactNode; actions?: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -11,7 +11,7 @@ export function PolyDialog({ title, onClose, children, actions }: { title: strin
     return () => { if (previous && document.contains(previous)) previous.focus({ preventScroll: true }); };
   }, []);
   return <Portal><div className="ws-dialog-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-    <div ref={ref} className="ws-dialog py-dialog" role="dialog" aria-modal="true" aria-label={title}
+    <div ref={ref} className="ws-dialog" role="dialog" aria-modal="true" aria-label={title}
       onKeyDown={(event) => { if (event.key === "Escape" && !event.defaultPrevented) { event.preventDefault(); event.stopPropagation(); onClose(); } }}>
       <div className="ws-dialog-head"><h2>{title}</h2>
         <button type="button" className="ws-icon-button" aria-label="Close" onClick={onClose}><X size={16} /></button></div>
@@ -53,14 +53,41 @@ export function useAnchoredPanel(open: boolean, onClose: () => void) {
 
 export type PolyMenuItem = { label: string; icon?: ReactNode; run: () => void; danger?: boolean; disabled?: boolean } | { heading: string } | "divider";
 
+/**
+ * The application's menu (ws-menu-list) for Polysemy's rows and collections. It opens by click or,
+ * from the keyboard, Enter / the context-menu key; arrow keys move between its items and Escape
+ * returns to the trigger.
+ */
 export function PolyMenu({ label, items, className = "", tabbable = true }: { label: string; items: PolyMenuItem[] | (() => PolyMenuItem[]); className?: string; tabbable?: boolean }) {
   const [open, setOpen] = useState(false);
-  const close = useCallback(() => setOpen(false), []);
+  // Closing while focus is inside the menu (Escape, Tab) returns focus to the trigger.
+  const parts = useRef<{ ref: { current: HTMLDivElement | null }; panel: { current: HTMLDivElement | null } } | null>(null);
+  const close = useCallback(() => {
+    const inside = parts.current?.panel.current?.contains(document.activeElement);
+    setOpen(false);
+    if (inside) parts.current?.ref.current?.querySelector<HTMLElement>("[aria-haspopup]")?.focus({ preventScroll: true });
+  }, []);
   const { ref, panel } = useAnchoredPanel(open, close);
+  parts.current = { ref, panel };
+  useEffect(() => {
+    if (!open) return;
+    const frame = requestAnimationFrame(() => panel.current?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus({ preventScroll: true }));
+    return () => cancelAnimationFrame(frame);
+  }, [open, panel]);
+  const onMenuKey = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    const buttons = Array.from(panel.current?.querySelectorAll<HTMLButtonElement>("button:not(:disabled)") ?? []);
+    const at = buttons.indexOf(document.activeElement as HTMLButtonElement);
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      buttons[(at + (event.key === "ArrowDown" ? 1 : -1) + buttons.length) % buttons.length]?.focus();
+    } else if (event.key === "Tab") {
+      close();
+    }
+  };
   return <div className={`py-menu ${className}`} ref={ref}>
-    <button type="button" className="py-icon-button" aria-label={label} aria-haspopup="menu" aria-expanded={open} tabIndex={tabbable ? undefined : -1}
+    <button type="button" className="ws-icon-button py-menu-trigger" aria-label={label} aria-haspopup="menu" aria-expanded={open} tabIndex={tabbable ? undefined : -1}
       onClick={(event) => { event.stopPropagation(); setOpen((value) => !value); }}><MoreHorizontal size={16} /></button>
-    {open ? <div ref={panel} className="py-menu-list" role="menu">
+    {open ? <div ref={panel} className="ws-menu-list py-menu-list" role="menu" onKeyDown={onMenuKey}>
       {(typeof items === "function" ? items() : items).map((item, index) => item === "divider" ? <hr key={`d${index}`} />
         : "heading" in item ? <span key={`h${index}`} className="py-menu-heading">{item.heading}</span>
           : <button type="button" role="menuitem" key={`${index}-${item.label}`} disabled={item.disabled} className={item.danger ? "is-danger" : ""}
