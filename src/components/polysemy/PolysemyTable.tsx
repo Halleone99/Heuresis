@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type PointerEvent } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type MutableRefObject, type PointerEvent } from "react";
 import { ArrowRight, Plus, Trash2 } from "lucide-react";
 import { numberedPinyinToMarks } from "../../lib/answerCheck";
 import {
@@ -7,6 +7,11 @@ import {
 } from "../../lib/polysemy/model";
 import { usePolysemy } from "./PolysemyData";
 import { PolyMenu, type PolyMenuItem } from "./parts";
+
+/** Lets the collection header start a new row in the table. */
+export type TableHandle = { addRow: () => void };
+
+const longTitle = (text: string | undefined) => (text && text.length > 22 ? text : undefined);
 
 type RowActions = {
   edit: (entryId: string, key: CellKey, value: string) => void;
@@ -20,6 +25,7 @@ function LanguageCell({ entry, lang, lead, edit }: { entry: PolyEntry; lang: Pol
   const label = languageLabel(lang);
   return <td className={`py-cell is-word${lead ? " is-lead" : ""}${lang === "zh" || lang === "ja" ? " is-cjk" : ""}`}>
     <input className="py-input" data-entry={entry.id} data-key={`w:${lang}`} value={word?.text ?? ""} lang={lang} aria-label={label}
+      aria-keyshortcuts="Shift+Enter" title={longTitle(word?.text)}
       autoComplete="off" spellCheck={false} onChange={(event) => edit(entry.id, `w:${lang}`, event.target.value)} />
     {lang === "zh" ? <input className="py-sub is-reading" data-entry={entry.id} data-key="r:zh" data-sub="1" tabIndex={-1} value={word?.reading ?? ""}
       placeholder="pinyin" aria-label={`${label} pinyin`} autoComplete="off" spellCheck={false}
@@ -49,7 +55,7 @@ const Row = memo(function Row({ entry, index, layout, sense, columns, selected, 
       ? <LanguageCell key={layoutId(item)} entry={entry} lang={item.lang} lead={item === lead} edit={actions.edit} />
       : <td key={layoutId(item)} className="py-cell is-field">
         <input className="py-input" data-entry={entry.id} data-key={`f:${item.column}`} value={entry.fields[item.column] ?? ""}
-          aria-label={columns.get(item.column)?.name ?? "Column"} autoComplete="off"
+          aria-label={columns.get(item.column)?.name ?? "Column"} autoComplete="off" title={longTitle(entry.fields[item.column])}
           onChange={(event) => actions.edit(entry.id, `f:${item.column}`, event.target.value)} />
       </td>)}
     <td className="py-end"><PolyMenu label="Entry actions" items={() => actions.menu(entry.id)} tabbable={false} /></td>
@@ -57,7 +63,9 @@ const Row = memo(function Row({ entry, index, layout, sense, columns, selected, 
 });
 
 /** The collection's table: one meaning per row, edited in place like a spreadsheet. */
-export function PolysemyTable({ collection, focusFirst, onFocused }: { collection: PolyCollection; focusFirst?: boolean; onFocused?: () => void }) {
+export function PolysemyTable({ collection, focusFirst, onFocused, handle }: {
+  collection: PolyCollection; focusFirst?: boolean; onFocused?: () => void; handle?: MutableRefObject<TableHandle | null>;
+}) {
   const poly = usePolysemy();
   const rows = poly.rowsOf(collection.id);
   const columns = useMemo(() => new Map(poly.columns.map((column) => [column.id, column])), [poly.columns]);
@@ -76,6 +84,24 @@ export function PolysemyTable({ collection, focusFirst, onFocused }: { collectio
     const observer = new ResizeObserver(([entry]) => setSheetWidth(Math.round(entry.contentRect.width)));
     observer.observe(element);
     return () => observer.disconnect();
+  }, []);
+  // The table scrolls inside its own frame, both ways, so the column header stays in view even when
+  // extra columns scroll sideways. The frame ends just above the window's bottom (and the tablet bar).
+  useEffect(() => {
+    const element = sheet.current;
+    if (!element) return;
+    const fit = () => {
+      const top = element.getBoundingClientRect().top + window.scrollY;
+      const bar = document.querySelector<HTMLElement>(".mobile-workspace-nav");
+      const barHeight = bar && getComputedStyle(bar).display !== "none" ? bar.getBoundingClientRect().height : 0;
+      element.style.maxHeight = `${Math.max(320, Math.floor(window.innerHeight - top - barHeight - 20))}px`;
+    };
+    fit();
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(fit);
+    const head = element.closest(".py-collection-view")?.querySelector(".py-head");
+    if (head) observer?.observe(head);
+    window.addEventListener("resize", fit);
+    return () => { observer?.disconnect(); window.removeEventListener("resize", fit); };
   }, []);
   // The empty grammar/pinyin line opens in the cell being edited. Closing it on blur would shorten the row
   // between pointer-down and pointer-up, so a click aimed below it (New row, a row number, a row menu) would
@@ -129,6 +155,11 @@ export function PolysemyTable({ collection, focusFirst, onFocused }: { collectio
     const id = live.current.poly.addRow(collection.id, afterId);
     setFocus({ entryId: id, key: live.current.keys[0] });
   }, [collection.id]);
+  useEffect(() => {
+    if (!handle) return;
+    handle.current = { addRow: () => { const order = live.current.rows; addRowAfter(order.length ? order[order.length - 1].entry.id : null); } };
+    return () => { handle.current = null; };
+  }, [addRowAfter, handle]);
 
   useEffect(() => {
     if (!focusFirst) return;
@@ -212,16 +243,34 @@ export function PolysemyTable({ collection, focusFirst, onFocused }: { collectio
   function onKeyDown(event: KeyboardEvent<HTMLTableSectionElement>) {
     const input = event.target as HTMLInputElement;
     if (!(input instanceof HTMLInputElement) || !input.dataset.key) return;
+    // While an input method is composing (Chinese pinyin, Japanese…), every key belongs to it.
+    if (event.nativeEvent.isComposing || event.keyCode === 229) return;
     const { rows: order, keys: cells } = live.current;
     const entryId = input.dataset.entry!;
     const rowIndex = order.findIndex((row) => row.entry.id === entryId);
     const main = !input.dataset.sub;
-    const cellIndex = main ? cells.indexOf(input.dataset.key as CellKey) : 0;
+    const lines = Array.from(input.closest("td")?.querySelectorAll<HTMLInputElement>("input") ?? []);
+    const line = lines.indexOf(input);
+    const cellKey = (lines[0]?.dataset.key ?? input.dataset.key) as CellKey;
+    const cellIndex = cells.indexOf(cellKey);
+    const toLine = (index: number) => { const target = lines[index]; if (target) { target.focus(); target.select(); } };
     const go = (row: number, cell: number) => {
       const target = order[row];
       if (target) setFocus({ entryId: target.entry.id, key: cells[Math.max(0, Math.min(cell, cells.length - 1))] });
     };
     if (event.key === "Escape") { input.blur(); return; }
+    // The row's menu (move, delete) from the keyboard, as in any application.
+    if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
+      event.preventDefault();
+      input.closest("tr")?.querySelector<HTMLButtonElement>(".py-end [aria-haspopup]")?.click();
+      return;
+    }
+    // Shift+Enter steps through a word's lines: the word, its pinyin (Chinese), its grammar note.
+    if (event.key === "Enter" && event.shiftKey) {
+      event.preventDefault();
+      if (lines.length > 1) toLine((line + 1) % lines.length);
+      return;
+    }
     if (event.altKey && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
       event.preventDefault();
       poly.reorderRow(collection.id, entryId, rowIndex + (event.key === "ArrowUp" ? -1 : 1));
@@ -234,7 +283,11 @@ export function PolysemyTable({ collection, focusFirst, onFocused }: { collectio
       else if (!isBlank(order[rowIndex].entry)) addRowAfter(entryId);
       return;
     }
-    if (!main) return;
+    if (!main) {
+      if (event.key === "ArrowUp") { event.preventDefault(); toLine(line - 1); }
+      else if (event.key === "ArrowDown") { event.preventDefault(); if (line < lines.length - 1) toLine(line + 1); else go(rowIndex + 1, cellIndex); }
+      return;
+    }
     if (event.key === "ArrowDown") { event.preventDefault(); go(rowIndex + 1, cellIndex); }
     else if (event.key === "ArrowUp") { event.preventDefault(); go(rowIndex - 1, cellIndex); }
     else if (event.key === "ArrowLeft" && input.selectionStart === 0 && input.selectionEnd === 0) {
@@ -260,17 +313,30 @@ export function PolysemyTable({ collection, focusFirst, onFocused }: { collectio
     setFocus({ entryId: lastId, key: input.dataset.key as CellKey });
   }
 
-  // Words get more room than the person's own (usually shorter) columns.
-  const weight = layout.reduce((sum, item) => sum + ("lang" in item ? 1.35 : 1), 0) || 1;
+  // Each column is at least as wide as its longest entry needs (words in the serif, your own columns in
+  // the smaller sans); room left over is shared in the same proportions. When the window is narrower than
+  // the columns need, the table scrolls sideways instead of cutting words short.
+  // Measured when rows are added or columns change, not on every keystroke, so columns never shift while typing.
+  const needs = useMemo(() => layout.map((item) => {
+    const lang = "lang" in item;
+    const label = lang ? languageLabel(item.lang) : columns.get(item.column)?.name ?? "";
+    const entries = live.current.rows.map(({ entry }) => entry);
+    const text = Math.max(0, ...entries.map((entry) => (lang ? entry.words[item.lang]?.text : entry.fields[item.column])?.length ?? 0));
+    const note = lang ? Math.max(0, ...entries.map((entry) => Math.max(entry.words[item.lang]?.grammar?.length ?? 0, entry.words[item.lang]?.reading?.length ?? 0))) : 0;
+    const need = Math.max(text * (lang ? 9.3 : 7.4), note * 6.6, label.length * 8.6) + 30;
+    return Math.ceil(Math.min(lang ? 320 : 260, Math.max(lang ? 120 : 92, need)));
+  }), [layout, rows.length, collection.id, columns]); // eslint-disable-line react-hooks/exhaustive-deps
   const fixed = 64 + 46 + (sense ? 170 : 0);
-  const minWidth = fixed + layout.reduce((sum, item) => sum + ("lang" in item ? 150 : 110), 0);
-  const unit = sheetWidth ? (Math.max(sheetWidth, minWidth) - fixed) / weight : 0;
-  return <div ref={sheet} className={`py-sheet ${minWidth > sheetWidth && sheetWidth ? "is-wide" : ""}`}>
+  const minWidth = fixed + needs.reduce((sum, value) => sum + value, 0);
+  const spare = Math.max(0, sheetWidth - 2 - minWidth);
+  const total = needs.reduce((sum, value) => sum + value, 0) || 1;
+  const widths = needs.map((value) => Math.floor(value + spare * value / total));
+  return <div ref={sheet} className="py-sheet">
     <table ref={table} className="py-table" style={{ minWidth }}>
       <colgroup>
         <col className="py-col-gutter" />
         {sense ? <col className="py-col-sense" /> : null}
-        {layout.map((item) => <col key={layoutId(item)} style={unit ? { width: Math.floor(unit * ("lang" in item ? 1.35 : 1)) } : undefined} />)}
+        {layout.map((item, index) => <col key={layoutId(item)} style={sheetWidth ? { width: widths[index] } : undefined} />)}
         <col className="py-col-end" />
       </colgroup>
       <thead><tr>
@@ -286,7 +352,7 @@ export function PolysemyTable({ collection, focusFirst, onFocused }: { collectio
           columns={columns} selected={selected.has(entry.id)} actions={actions} />)}
         <tr className="py-add-row"><td className="py-gutter" /><td colSpan={layout.length + (sense ? 1 : 0) + 1}>
           <button type="button" className="py-add" onClick={() => addRowAfter(rows.length ? rows[rows.length - 1].entry.id : null)}><Plus size={14} /> New row</button>
-          <span className="py-hint">Enter for the next row · Tab to move across · paste several rows at once</span>
+          <span className="py-hint">Enter: next row · Tab: next column · Shift+Enter: grammar note · several rows can be pasted at once</span>
         </td></tr>
       </tbody>
     </table>

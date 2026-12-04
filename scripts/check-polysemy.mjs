@@ -94,16 +94,27 @@ assert.doesNotMatch(css, /--c-(cinnabar|amber|indigo|sage)/, "no per-language co
 assert.doesNotMatch(css, /:focus-within\s+\.py-sub/, "the grammar line's height is not tied to focus");
 assert.match(readFileSync("src/components/polysemy/PolysemyTable.tsx", "utf8"), /pointerup[\s\S]*data-editing|data-editing[\s\S]*pointerup/, "the grammar line closes only after a press ends");
 
-// The three designs: Polysemy draws every colour from its own tokens, never from the app's palette.
-const designs = readFileSync("src/components/polysemy/designs.css", "utf8");
-const designList = readFileSync("src/lib/polysemy/design.ts", "utf8");
-for (const id of ["manuscript", "lexicon", "nocturne"]) {
-  assert.match(designList, new RegExp(`id: "${id}"`), `${id} is offered in Settings`);
-  assert.match(designs, new RegExp(`html\\[data-py-design="${id}"\\], \\[data-py-preview="${id}"\\]`), `${id} defines its tokens for the page and the preview`);
+// Native to Heuresis: every colour comes from the application's palette (--ws-*). Polysemy defines no
+// palette of its own, never styles the document, and its table styles change type and rules only.
+const settingsCss = readFileSync("src/components/polysemy/settings.css", "utf8");
+const section = readFileSync("src/components/polysemy/PolysemySection.tsx", "utf8");
+const preferences = readFileSync("src/lib/polysemy/design.ts", "utf8");
+for (const sheet of [css, settingsCss]) {
+  assert.doesNotMatch(sheet, /#[0-9a-f]{3,8}\b|rgba?\(/i, "no hard-coded colours: the palette decides");
+  assert.doesNotMatch(sheet, /--py-(paper|ink|accent|sheet|text|muted|rule)/, "no Polysemy palette tokens");
+  assert.doesNotMatch(sheet, /html\[data-py|:root\[data-py/, "nothing applied to the whole document");
+  assert.doesNotMatch(sheet, /!important/, "no !important");
 }
-assert.doesNotMatch(css, /var\(--ws-(accent|ink|text|muted|line|page|surface|raised|display|sans|serif)/, "Polysemy takes no colour or type from the app palette");
-assert.doesNotMatch(designs, /!important/, "the designs never use !important");
+assert.match(css, /var\(--ws-accent\)/, "the accent is the application's");
+assert.doesNotMatch(section, /documentElement|dataset\.pyDesign/, "the section never styles the document");
+assert.doesNotMatch(readFileSync("src/components/polysemy/parts.tsx", "utf8"), /py-dialog/, "dialogs are the application's own");
+for (const id of ["standard", "manuscript", "lexicon"]) assert.match(preferences, new RegExp(`id: "${id}"`), `table style ${id}`);
+for (const id of ["library", "index", "workspace"]) assert.match(preferences, new RegExp(`id: "${id}"`), `collections layout ${id}`);
+assert.match(preferences, /"standard"\)/, "the standard table is the default, and a saved Nocturne falls back to it");
 assert.match(readFileSync("src/components/SettingsModal.tsx", "utf8"), /id: "polysemy", label: "Polysemy"/, "Settings has a Polysemy tab");
-assert.match(readFileSync("src/components/polysemy/PolysemySection.tsx", "utf8"), /dataset\.pyDesign = design/, "the chosen design is applied while Polysemy is open");
+const table = readFileSync("src/components/polysemy/PolysemyTable.tsx", "utf8");
+assert.match(table, /isComposing \|\| event\.keyCode === 229\) return;/, "keys belong to an input method while it composes");
+assert.match(table, /event\.key === "ContextMenu"/, "the row menu opens from the keyboard");
+assert.match(table, /event\.key === "Enter" && event\.shiftKey/, "Shift+Enter reaches the grammar and pinyin lines");
 
 console.log("Polysemy checks passed.");
