@@ -25,7 +25,12 @@ assert.match(panel, /onSelectionChange\(value\)/);
 assert.doesNotMatch(panel, /const \[selection, setSelection\] = useState\("all"\)/);
 assert.doesNotMatch(panel, /onMouseEnter=\{\(\) => setHover/);
 assert.doesNotMatch(panel, /hoverCollection|hoverPacks|const delta/);
-assert.match(panel, /sh-picker-pane" \+ \(!menuCollection \? " one" : ""\)/);
+// Collections are chosen on a rail (All, a remembered hide/show toggle, one symbol per collection).
+assert.match(panel, /className="sh-rail"/);
+assert.match(panel, /RAIL_KEY = "heuresis\.study\.rail\.v1"/);
+// Start opens one popup titled by the chosen stage, with decks, filters and size.
+assert.match(panel, /"sh-session-pop sh-launch tone-" \+ mode/);
+assert.match(panel, /onStartReview\(sessionSize, withCards, idsByPack\)/);
 assert.match(panel, /sh-week-captions/);
 assert.match(panel, /Previous 7 days/);
 assert.match(panel, /Last 7 days/);
