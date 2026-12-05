@@ -1,9 +1,9 @@
 import { activeWallpaper, PageWallpaper } from "./components/PageWallpaper";
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import {
-  ArchiveRestore, BookOpen, ChevronDown, Files, FolderTree, GraduationCap, Home, Keyboard, LayoutDashboard, LibraryBig, Link2, LogOut, Maximize2, Languages,
-  Feather, HardDriveDownload, NotebookPen, PanelLeftClose, PanelLeftOpen, Radio, RefreshCw, Search, Settings2, Trash2, TriangleAlert, X,
+  ArchiveRestore, BookOpen, ChevronDown, FolderTree, Home, Keyboard, Link2, LogOut, Maximize2,
+  HardDriveDownload, PanelLeftClose, PanelLeftOpen, Radio, RefreshCw, Search, Settings2, Trash2, TriangleAlert, X,
 } from "lucide-react";
 import ArchiveModal from "./components/ArchiveModal";
 import AuthGate from "./components/AuthGate";
@@ -52,6 +52,8 @@ import { readSectionScroll, writeSectionScroll, type SectionScrollState } from "
 import { supabase } from "./lib/supabase";
 import { synchroniseHeuresis } from "./lib/sync";
 import { readSection, writeSection, type WorkspaceSection } from "./lib/workspaceMemory";
+import SectionIcon, { iconFamily, type SectionIconId } from "./components/SectionIcon";
+import { useAppearance } from "./lib/theme";
 
 // Catalogue publications are an independent store and a large editor: load on first use.
 const ArchiveSection = lazy(() => import("./components/catalogue/ArchiveSection"));
@@ -71,17 +73,30 @@ function readSidebarMode(userId: string): SidebarMode {
   } catch { return "rail"; }
 }
 
-const SECTIONS: Array<{ id: WorkspaceSection; label: string; icon: typeof Home; key: string }> = [
-  { id: "overview", label: "Overview", icon: LayoutDashboard, key: "1" },
-  { id: "study", label: "Study", icon: GraduationCap, key: "2" },
-  { id: "notebook", label: "Notebook", icon: NotebookPen, key: "3" },
-  { id: "mistakes", label: "Mistake Log", icon: TriangleAlert, key: "4" },
-  { id: "reading", label: "Reading", icon: BookOpen, key: "5" },
-  { id: "reference", label: "Catalogue", icon: LibraryBig, key: "6" },
-  { id: "queue", label: "Captures", icon: Feather, key: "7" },
-  { id: "archive", label: "Docs", icon: Files, key: "8" },
-  { id: "polysemy", label: "Polysemy", icon: Languages, key: "9" },
+type SectionGroup = "orientation" | "comprehension" | "development" | "preservation" | "collection";
+type SectionEntry = { id: WorkspaceSection & SectionIconId; label: string; group: SectionGroup; key: string };
+/** Ordered by how knowledge moves through Heuresis; Alt+1…9 follow this order. */
+const SECTIONS: SectionEntry[] = [
+  { id: "overview", label: "Overview", group: "orientation", key: "1" },
+  { id: "study", label: "Study", group: "comprehension", key: "2" },
+  { id: "polysemy", label: "Polysemy", group: "comprehension", key: "3" },
+  { id: "mistakes", label: "Mistake Log", group: "comprehension", key: "4" },
+  { id: "reading", label: "Reading", group: "development", key: "5" },
+  { id: "notebook", label: "Notebook", group: "development", key: "6" },
+  { id: "reference", label: "Catalogue", group: "preservation", key: "7" },
+  { id: "archive", label: "Docs", group: "preservation", key: "8" },
+  { id: "queue", label: "Captures", group: "collection", key: "9" },
 ];
+const SECTION_GROUPS: Record<SectionGroup, { label: string; numeral: string }> = {
+  orientation: { label: "Orientation", numeral: "i" },
+  comprehension: { label: "Comprehension", numeral: "ii" },
+  development: { label: "Development", numeral: "iii" },
+  preservation: { label: "Preservation", numeral: "iv" },
+  collection: { label: "Collection", numeral: "v" },
+};
+/** Captures sits at the foot of the sidebar, beside the Quick Capture button. */
+const MAIN_SECTIONS = SECTIONS.filter((item) => item.group !== "collection");
+const FOOT_SECTIONS = SECTIONS.filter((item) => item.group === "collection");
 
 /** A modal flow (a dialog, Review launcher, Sort, Settings…) owns the keyboard. */
 function modalOpen() {
@@ -205,6 +220,7 @@ function HeuresisShell({ session, section, setSection }: { session: Session; sec
   const [topicPreferredCollectionId, setTopicPreferredCollectionId] = useState<string | null>(null);
   const [syncState, setSyncState] = useState(getOfflineSyncState());
   const [sidebarMode, setSidebarMode] = useState<SidebarMode>(() => readSidebarMode(session.user.id));
+  const { sidebarStyle } = useAppearance();
   const [narrowWindow, setNarrowWindow] = useState(() => window.innerWidth <= 1100);
   const [narrowExpanded, setNarrowExpanded] = useState(false);
   const previousSidebarMode = useRef<"full" | "rail">("full");
@@ -458,6 +474,24 @@ function HeuresisShell({ session, section, setSection }: { session: Session; sec
   function navigateSection(target: WorkspaceSection) {
     if (target === "study") openLibrary();
     workspace.goTo(target);
+  }
+
+  const sectionFamily = iconFamily(sidebarStyle);
+  function sectionGroupHead(group: SectionGroup) {
+    return <span className="hw-group-head" data-group={group} aria-hidden="true">
+      <span className="hw-group-name"><i>{SECTION_GROUPS[group].numeral}</i>{SECTION_GROUPS[group].label}</span>
+    </span>;
+  }
+  function sectionButton({ id, label, group, key }: SectionEntry) {
+    const current = section === id || (section === "quotations" && id === "reading");
+    return <button key={id} type="button" className={current ? "active" : ""} aria-current={current ? "page" : undefined}
+      data-section-id={id} data-group={group} onClick={() => navigateSection(id)} title={`${label} (Alt+${key})`}>
+      <SectionIcon id={id} family={sectionFamily} />
+      <span className="hw-section-label">{label}</span>
+      {id === "queue" && qCount > 0
+        ? <span className="q-nav-badge">{qCount}</span>
+        : <span className="hw-section-key" aria-hidden="true">{`0${key}`}</span>}
+    </button>;
   }
 
   const paletteCommands: PaletteCommand[] = [
@@ -718,11 +752,11 @@ function HeuresisShell({ session, section, setSection }: { session: Session; sec
       {notice ? <div className="desktop-notice" role="status"><span>{notice}</span><button onClick={() => setNotice("")} aria-label="Dismiss">×</button></div> : null}
       <div className="heuresis-workspace-layout">
         <aside className="heuresis-section-sidebar" aria-label="Sections">
-          <nav className="hw-sections">
-            {SECTIONS.map(({ id, label, icon: Icon, key }) => <button key={id} type="button" className={section === id || (section === "quotations" && id === "reading") ? "active" : ""} aria-current={section === id || (section === "quotations" && id === "reading") ? "page" : undefined}
-              onClick={() => navigateSection(id)} title={`${label} (Alt+${key})`}>
-              {id === "queue" ? <span className="capture-mark" aria-hidden="true">C</span> : <Icon size={16}/>}<span>{label}</span>{id === "queue" && qCount > 0 ? <span className="q-nav-badge">{qCount}</span> : null}
-            </button>)}
+          <nav className="hw-sections" aria-label="Heuresis sections">
+            {MAIN_SECTIONS.map((item, index) => <Fragment key={item.id}>
+              {index === 0 || MAIN_SECTIONS[index - 1].group !== item.group ? sectionGroupHead(item.group) : null}
+              {sectionButton(item)}
+            </Fragment>)}
           </nav>
           {section === "notebook" && !workspace.loading && !workspace.error ? <NotebookSidebarTree /> : null}
           {workspace.currentLesson ? <div className="hw-lesson">
@@ -730,11 +764,17 @@ function HeuresisShell({ session, section, setSection }: { session: Session; sec
             <button type="button" className="hw-lesson-title" onClick={() => workspace.openDocument(workspace.currentLesson!.id)} title="Open the lesson page">{entryTitle(workspace.currentLesson)}</button>
             <button type="button" className="hw-lesson-end" onClick={() => workspace.endLesson()} aria-label="End lesson" title="End lesson — captures stop attaching to it"><X size={13} /></button>
           </div> : null}
+          <nav className="hw-sections hw-sections-foot" aria-label="Collection">
+            {sectionGroupHead("collection")}
+            {FOOT_SECTIONS.map(sectionButton)}
+          </nav>
           <div className="hw-sidebar-capture-position">
             <button type="button" className="hw-sidebar-capture" onClick={() => openNotebookCapture("note")}
               title={`Quick Capture (${MOD_KEY}+Shift+N)`}
               aria-label="Open Quick Capture">
-              <Feather size={27} strokeWidth={1.8} aria-hidden="true" />
+              <SectionIcon id="quill" family={sectionFamily} size={27} />
+              <span className="hw-capture-label" aria-hidden="true">Capture</span>
+              <span className="hw-capture-keys" aria-hidden="true">{MOD_KEY} ⇧ N</span>
             </button>
           </div>
         </aside>
@@ -767,15 +807,15 @@ function HeuresisShell({ session, section, setSection }: { session: Session; sec
       </div>
       <nav className="mobile-workspace-nav" aria-label="Heuresis sections">
         <div className="q-mobile-scroll">
-          {SECTIONS.filter((item) => item.id !== "queue").map(({ id, label, icon: Icon }) => <button type="button" key={id}
+          {SECTIONS.filter((item) => item.id !== "queue").map(({ id, label }) => <button type="button" key={id}
             aria-current={section === id || (section === "quotations" && id === "reading") ? "page" : undefined} className={section === id || (section === "quotations" && id === "reading") ? "is-active" : ""}
             onClick={() => navigateSection(id)}>
-            <Icon size={20} aria-hidden="true" /><span>{label === "Mistake Log" ? "Mistakes" : label}</span>
+            <SectionIcon id={id} family={sectionFamily} size={20} /><span>{label === "Mistake Log" ? "Mistakes" : label}</span>
           </button>)}
         </div>
         <button type="button" className={`q-mobile-pinned ${section === "queue" ? "is-active" : ""}`}
           aria-current={section === "queue" ? "page" : undefined} onClick={() => navigateSection("queue")}>
-          <span className="capture-mark" aria-hidden="true">C</span><span>Captures</span>
+          <SectionIcon id="queue" family={sectionFamily} size={20} /><span>Captures</span>
           {qCount > 0 ? <b className="q-nav-badge">{qCount}</b> : null}
         </button>
       </nav>
