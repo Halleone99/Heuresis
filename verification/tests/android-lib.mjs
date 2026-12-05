@@ -148,13 +148,14 @@ export async function openTopicByTouch(page, title = "HSK 2 — Time") {
   // The redesigned Study desk exposes a collection, not a direct topic button.
   const deskTopic = page.locator(".study-desk-topic").filter({ hasText: title });
   if (!(await deskTopic.count())) {
-    await page.locator(".sh-picker-trigger").tap();
-    const collections = page.locator(".sh-pane-subject[data-menu-collection]");
+    // Collections sit on the Study rail; choosing one shows its topics on the desk.
+    if (!(await page.locator(".sh-rail-pill").count()) || !(await page.locator(".sh-rail-pill").first().isVisible())) await page.locator(".sh-rail-toggle").tap();
+    const collections = page.locator(".sh-rail-pill");
     let found = false;
     for (let i = 0, n = await collections.count(); i < n; i += 1) {
       await collections.nth(i).tap();
-      const topic = page.locator(".sh-pane-topic").filter({ hasText: title });
-      if (await topic.count()) { await topic.first().tap(); found = true; break; }
+      await page.waitForTimeout(400);
+      if (await deskTopic.count()) { found = true; break; }
     }
     if (!found) throw new Error(`Study topic not found: ${title}`);
     await deskTopic.waitFor();

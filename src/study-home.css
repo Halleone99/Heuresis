@@ -290,7 +290,9 @@
 .sh-top-v2 .sh-rail{grid-area:rail}
 .sh-top-v2 .sh-start-area{grid-area:start;display:flex;align-items:center;gap:8px}
 .sh-top-v2 .sh-stage-bar{grid-area:stages;gap:4px}
-.sh-rail{display:flex;align-items:center;gap:6px;min-width:0}
+.sh-rail{position:relative;display:flex;align-items:center;gap:6px;min-width:0}
+.sh-rail .sh-topic-pane{left:0;top:calc(100% + 8px);width:min(300px,calc(100vw - 40px));grid-template-columns:minmax(0,1fr)}
+.sh-topic-pane .sh-pane-right{padding:5px;max-height:min(60vh,420px);overflow:auto}
 .sh-rail-all{flex:none;display:inline-flex;align-items:center;gap:7px;height:38px;padding:0 15px 0 12px;border:1px solid var(--ws-line);border-radius:999px;background:transparent;color:var(--ws-text);font-size:12.5px;font-weight:650;transition:background .18s,border-color .18s,color .18s}
 .sh-rail-toggle{flex:none;display:grid;place-items:center;width:18px;height:34px;margin:0 -2px;border:0;border-radius:6px;background:transparent;color:var(--ws-muted);opacity:.55;transition:opacity .18s}
 .sh-rail-toggle:hover,.sh-rail-toggle:focus-visible{opacity:1}

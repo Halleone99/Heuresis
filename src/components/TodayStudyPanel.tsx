@@ -271,6 +271,8 @@ export default function TodayStudyPanel({
   }
   const allDecksOn = !deckIds || popPacks.every((pack) => deckIds.includes(pack.id));
   const activeCollectionId = selectedCollection?.id ?? selectedPack?.collection_id ?? null;
+  const topicCollection = collections.find((c) => c.id === (menuCollectionId ?? activeCollectionId)) ?? null;
+  const topicPacks = topicCollection ? packs.filter((p) => p.collection_id === topicCollection.id) : [];
   function toggleRail() {
     setRailOpen((open) => {
       try { localStorage.setItem(RAIL_KEY, open ? "closed" : "open"); } catch { /* only a preference */ }
@@ -517,7 +519,7 @@ export default function TodayStudyPanel({
 
   return <section className="study-home" aria-label="Study" ref={panelRef}>
     <div className="sh-top sh-top-v2">
-      <div className="sh-rail" role="group" aria-label="Choose collection">
+      <div className="sh-rail" role="group" aria-label="Choose collection" ref={pickerRef}>
         <button type="button" className={"sh-rail-all" + (selection === "all" ? " on" : "")} aria-pressed={selection === "all"}
           onClick={() => chooseScope("all")}><Sparkle size={13} aria-hidden="true" /><span>All</span></button>
         <button type="button" className="sh-rail-toggle" aria-expanded={railOpen}
@@ -528,10 +530,25 @@ export default function TodayStudyPanel({
             <button type="button" key={collection.id} title={collection.title} aria-label={collection.title}
               aria-pressed={collection.id === activeCollectionId}
               className={"sh-rail-pill" + (collection.id === activeCollectionId ? " on" : "")}
-              onClick={() => chooseScope("collection:" + collection.id)}>
+              onClick={() => {
+                // A second click on the chosen collection opens its topics, to study one topic only.
+                if (collection.id === activeCollectionId) { setMenuCollectionId(collection.id); setPickerOpen((open) => !open); }
+                else chooseScope("collection:" + collection.id);
+              }}>
               <span aria-hidden="true">{collection.glyph || collection.title.slice(0, 1)}</span>
             </button>)}
         </div>
+        {pickerOpen && topicCollection ? <div className="sh-picker-pane one sh-topic-pane" role="dialog" aria-label={"Topics in " + topicCollection.title}>
+          <div className="sh-pane-right">
+            <button type="button" className={"sh-pane-topic" + (selection === "collection:" + topicCollection.id ? " current" : "")}
+              onClick={() => chooseScope("collection:" + topicCollection.id)}>
+              <span>All of {topicCollection.title}</span><small>{topicPacks.reduce((n, p) => n + p.card_count, 0)}</small>
+            </button>
+            {topicPacks.map((pack) => <button type="button" key={pack.id} className={"sh-pane-topic" + (selection === "topic:" + pack.id ? " current" : "")}
+              onClick={() => chooseScope("topic:" + pack.id)}><span>{pack.title}</span><small>{pack.card_count}</small></button>)}
+            {!topicPacks.length ? <p className="sh-empty-topics">No topics yet</p> : null}
+          </div>
+        </div> : null}
         {selectedPack ? <span className="sh-rail-topic" title={scopeLabel}><span>{selectedPack.title}</span>
           <button type="button" aria-label={"Study all of " + (parent?.title ?? "this collection")}
             onClick={() => chooseScope("collection:" + selectedPack.collection_id)}><X size={11} aria-hidden="true" /></button></span> : null}

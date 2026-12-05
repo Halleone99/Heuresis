@@ -100,20 +100,19 @@ const scenarios = {
       `Library shows the current topic total, including the two newly added cards (“${libraryRow}”)`);
 
     const study = page.locator(".study-home");
-    await study.getByRole("button", { name: "Choose subject and topic" }).click();
-    await study.getByRole("button", { name: /Chinese/ }).click();
-    await study.getByRole("button", { name: /^All of Chinese/ }).click();
+    // Collections sit on a rail; the Chinese pill studies the whole collection.
+    await study.locator('.sh-rail-pill[aria-label="Chinese"]').click();
     await study.getByRole("radio", { name: /^New/ }).click();
-    await study.getByRole("button", { name: "Start", exact: true }).click();
-    const picker = study.getByRole("dialog", { name: "Choose number of cards" });
-    const amount = picker.getByRole("spinbutton", { name: "Number of cards" });
-    const slider = picker.getByRole("slider", { name: "Session size" });
-    check(await slider.getAttribute("max") === "3", "New includes the unsorted cards from both Chinese topics");
+    await study.locator(".sh-start").click();
+    const picker = study.getByRole("dialog", { name: "New session" });
+    const amount = picker.getByRole("spinbutton", { name: "Cards" });
+    const all = picker.getByRole("button", { name: "All 3" });
+    check(await all.count() === 1, "New includes the unsorted cards from both Chinese topics");
     await amount.fill("2");
-    check(await slider.inputValue() === "2" && await picker.getByRole("button", { name: "Start 2" }).isEnabled(),
-      "typing a quantity updates the slider and the start button");
-    await slider.press("End");
-    check(await amount.inputValue() === "3", "the slider reaches all three New cards");
+    check(await picker.getByRole("button", { name: "Start 2 cards" }).isEnabled(),
+      "typing a quantity updates the start button");
+    await all.click();
+    check(await amount.inputValue() === "3", "All reaches all three New cards");
     const random = picker.getByRole("button", { name: "Random" });
     await random.press("Enter");
     check(await random.getAttribute("aria-pressed") === "true", "Random can be selected by keyboard before starting");
@@ -122,7 +121,7 @@ const scenarios = {
     await currentCard.waitFor();
     const first = await currentCard.getAttribute("data-card-id");
     await page.getByRole("button", { name: "Close New cards" }).click();
-    await study.getByRole("button", { name: "Start", exact: true }).click();
+    await study.locator(".sh-start").click();
     await picker.getByRole("button", { name: "Resume previous session" }).click();
     await currentCard.waitFor();
     check(await currentCard.getAttribute("data-card-id") === first, "a mixed-topic New session resumes its shuffled order");
