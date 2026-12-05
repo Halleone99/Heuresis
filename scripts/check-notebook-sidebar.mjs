@@ -5,8 +5,8 @@ const sidebar=readFileSync("src/components/workspace/NotebookSidebarTree.tsx","u
 const app=readFileSync("src/App.tsx","utf8");
 const css=readFileSync("src/components/workspace/workspace.css","utf8");
 const notebook=readFileSync("src/components/workspace/NotebookView.tsx","utf8");
-assert.match(app, /section === "notebook" && !workspace\.loading && !workspace\.error \? <NotebookSidebarTree \/>/,
-  "Global sidebar should show language/topic navigation only in Notebook");
+assert.doesNotMatch(app, /NotebookSidebarTree/,
+  "Global sidebar must not include the Notebook subject/topic tree");
 assert.match(app, /SECTIONS\.map/,
   "Existing five-section navigation stays intact");
 assert.match(sidebar, /snapshot\.subjects/);
@@ -37,14 +37,11 @@ assert.match(notebook, /<NotebookSidebarTree drawer onNavigate=\{navigate\}/,
 assert.match(css, /@media \(min-width: 901px\) \{[\s\S]*?\.heuresis-desktop\[data-section="notebook"\] \.nb-rail,[\s\S]*?display: none !important;/);
 assert.match(css, /@media \(max-width: 900px\) \{\s*\.hw-notebook-tree \{ display: none !important; \}/);
 assert.match(css, /\.heuresis-desktop\[data-sidebar="rail"\] \.hw-notebook-tree \{ display: none; \}/);
-// On desktop, hover reveals both navigation labels and the Notebook topic tree;
-// keyboard-visible focus must provide the same access without a mouse.
+// The compact global navigation rail still expands on hover or keyboard focus.
 assert.ok(css.includes(".heuresis-section-sidebar:is(:hover, :has(:focus-visible))"),
   "Hover or keyboard focus opens the compact navigation rail");
-assert.ok(css.includes(".heuresis-section-sidebar:is(:hover, :has(:focus-visible)) .hw-notebook-tree"),
-  "Hover or keyboard focus reveals the Notebook topic tree");
 assert.ok(notebook.includes("lastRevealedTopicId.current === visibleTopicId"),
   "Only a changed navigation destination reveals the selected topic");
 assert.ok(notebook.includes("if (!missing.length) return current;"),
   "Refreshes cannot rebuild the expanded folder list");
-console.log("Notebook main sidebar and move-first tree removal contracts passed.");
+console.log("Clean global sidebar, Notebook drawer and move-first tree removal contracts passed.");

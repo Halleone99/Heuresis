@@ -21,7 +21,6 @@ import TopicModal from "./components/TopicModal";
 import { MistakeLog } from "./components/workspace/MistakeLog";
 import { NotebookView } from "./components/workspace/NotebookView";
 import { DetachedNoteWorkspace } from "./components/workspace/DetachedNoteWorkspace";
-import { NotebookSidebarTree } from "./components/workspace/NotebookSidebarTree";
 import { OverviewView } from "./components/workspace/OverviewView";
 import { ReadingView } from "./components/workspace/ReadingView";
 import { QQuickCapture } from "./components/workspace/QQuickCapture";
@@ -758,7 +757,6 @@ function HeuresisShell({ session, section, setSection }: { session: Session; sec
               {sectionButton(item)}
             </Fragment>)}
           </nav>
-          {section === "notebook" && !workspace.loading && !workspace.error ? <NotebookSidebarTree /> : null}
           {workspace.currentLesson ? <div className="hw-lesson">
             <span className="hw-lesson-label"><Radio size={12} /> In lesson</span>
             <button type="button" className="hw-lesson-title" onClick={() => workspace.openDocument(workspace.currentLesson!.id)} title="Open the lesson page">{entryTitle(workspace.currentLesson)}</button>
