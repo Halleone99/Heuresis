@@ -576,7 +576,7 @@ export default function TodayStudyPanel({
             </button>)}
           </div> : null}
 
-          <div className="sh-launch-row">
+          {!redMode ? <div className="sh-launch-row">
             <span className="sh-launch-label">Decks</span>
             {popPacks.length ? <PillSlider label="Decks" watch={popPacks.map((pack) => pack.id).join("|") + "/" + (deckIds ?? []).join("|")}>
               {popPacks.length > 1 ? <button type="button" className={"sh-pill all" + (allDecksOn ? " on" : "")} aria-pressed={allDecksOn}
@@ -586,8 +586,8 @@ export default function TodayStudyPanel({
                   className={"sh-pill" + (on ? " on" : "")} onClick={() => toggleDeck(pack.id)}>
                   {selection === "all" && glyph ? <span className="sh-pill-glyph" aria-hidden="true">{glyph}</span> : null}{pack.title}
                 </button>; })}
-            </PillSlider> : <span className="sh-launch-empty">{redMode ? "No red-flagged cards here" : "Nothing to study here"}</span>}
-          </div>
+            </PillSlider> : <span className="sh-launch-empty">Nothing to study here</span>}
+          </div> : null}
 
           <div className="sh-launch-row">
             <span className="sh-launch-label">Filter</span>
@@ -596,7 +596,7 @@ export default function TodayStudyPanel({
                 {REVIEW_FLAGS.map((flag) => { const on = flags.includes(flag.id); const Icon = flag.id === "favourite" ? Star : flag.id === "important" ? CircleAlert : flag.id === "missed" ? RotateCcw : Flag;
                   return <button type="button" key={flag.id} className={"sh-flag" + (on ? " on" : "") + (flag.id === "red" ? " red" : "")}
                     aria-pressed={on} aria-label={flag.label} title={flag.label}
-                    onClick={() => setFlags((list) => toggleIn(list, flag.id))}>
+                    onClick={() => setFlags((list) => flag.id === "red" ? (list.includes("red") ? [] : ["red"]) : toggleIn(list.filter((item) => item !== "red"), flag.id))}>
                     <Icon size={14} aria-hidden="true" fill={flag.id === "favourite" && on ? "currentColor" : "none"} />{on ? <span>{flag.label}</span> : null}
                   </button>; })}
               </div><i className="sh-filter-sep" /></> : null}
@@ -608,7 +608,7 @@ export default function TodayStudyPanel({
                 {hiddenTags > 0 ? <button type="button" className="sh-tag more" onClick={() => setTagSearch(true)}>+{countText(hiddenTags)}</button> : null}
                 {!tagList.length ? <span className="sh-launch-empty">No tags</span> : null}
                 {query && !otherTags.length ? <span className="sh-launch-empty">No tag matches “{tagQuery.trim()}”</span> : null}
-              </PillSlider> : <span className="sh-launch-empty">Red flags open their own review</span>}
+              </PillSlider> : <span className="sh-launch-empty">Red flags open their own review across all collections</span>}
               {!redMode && tagList.length ? <button type="button" className={"sh-tag-search-toggle" + (tagSearch ? " on" : "")} aria-label="Search tags"
                 aria-pressed={tagSearch} onClick={() => { setTagSearch((open) => !open); setTagQuery(""); }}><Search size={14} aria-hidden="true" /></button> : null}
             </div>
@@ -630,9 +630,9 @@ export default function TodayStudyPanel({
               options={[{ value: "topic", label: "Topic order" }, { value: "random", label: "Random", icon: <Shuffle size={13} aria-hidden="true" /> }]} /> : null}
           </div> : null}
 
-          <button className="sh-session-confirm" type="submit" disabled={opening || (redMode ? !maximum : !validSize)}>
+          <button className="sh-session-confirm" type="submit" disabled={opening || (!redMode && !validSize)}>
             <Play size={12} fill="currentColor" aria-hidden="true" />
-            {redMode ? (maximum ? "Review red flags · " + countText(maximum) : "No red flags")
+            {redMode ? "Open red flags review"
               : validSize ? "Start " + countText(sessionSize) + (sessionSize === 1 ? " card" : " cards") : maximum ? "Start" : "Nothing selected"}
           </button>
           {mode === "new" && onResumeNew && (extra || backlog.new <= dailyCounts.new) ? <button className="sh-session-resume" type="button" disabled={opening}
@@ -747,7 +747,7 @@ export default function TodayStudyPanel({
       {view === "quality" ? <div className="sh-quality-grid">{quality}</div> : null}
     </div>
     {error && (mode === "new" || mode === "learn") ? <p className="sh-notice" role="alert">{error}</p> : null}
-    {mode === "learn" && overview?.learnAvailable === false && !error
+    {overview?.learnAvailable === false && !error
       ? <p className="sh-notice" role="status">{LEARN_SETUP_MESSAGE}</p> : null}
     {overview ? <p className="sh-notice" role="status">{complete && !extra ? "Daily queue complete for this selection. " : ""}Collection backlog · {countText(newReady)} new · {countText(learnCards)} learning · {countText(ready)} due for review</p> : null}
     {overview?.incomplete ? <p className="sh-notice" role="status">Some topic counts are unavailable.</p> : null}
