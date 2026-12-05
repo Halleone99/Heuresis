@@ -308,7 +308,7 @@
 }
 
 .appearance-design-options {
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   margin: 10px 0 13px;
 }
 
@@ -376,30 +376,35 @@
 [data-design-preview="refined"] .design-preview-activity { grid-row: 3; }
 [data-design-preview="refined"] .design-preview-content strong { font: 600 12px/1 "Noto Serif", Georgia, serif; }
 
-[data-design-preview="aperture"] {
-  grid-template: 7px 7px minmax(0, 1fr) / minmax(0, 1fr);
-  gap: 3px;
-}
-[data-design-preview="aperture"] :is(.design-preview-header, .design-preview-rail) { border-radius: 6px; background: var(--ws-raised); }
-[data-design-preview="aperture"] :is(.design-preview-header b, .design-preview-rail i) { background: var(--ws-accent); }
-[data-design-preview="aperture"] .design-preview-rail { flex-direction: row; justify-content: center; padding: 2px 9px; }
-[data-design-preview="aperture"] .design-preview-rail i { width: 11%; }
-[data-design-preview="aperture"] .design-preview-content { grid-column: 1; grid-row: 3; grid-template-rows: 10px minmax(0, 1fr) minmax(0, 1fr); }
-[data-design-preview="aperture"] .design-preview-collections i { flex: 1; border-radius: 5px; }
+/* Nocturne: one night plane, lit rounded panels, stage-coloured bars. */
+[data-design-preview="nocturne"] { border-color: transparent; border-radius: 9px; }
+[data-design-preview="nocturne"] :is(.design-preview-header, .design-preview-rail) { background: var(--ws-page); }
+[data-design-preview="nocturne"] .design-preview-header { border-bottom: 1px solid var(--ws-line); border-radius: 0; }
+[data-design-preview="nocturne"] .design-preview-rail i:nth-child(2) { border-radius: 2px; background: var(--ws-accent); }
+[data-design-preview="nocturne"] :is(.design-preview-activity, .design-preview-collections i) { border-radius: 6px; background: var(--ws-surface); }
+[data-design-preview="nocturne"] .design-preview-activity i { border-radius: 2px 2px 0 0; opacity: 1; background: var(--ws-stage-review); }
+[data-design-preview="nocturne"] .design-preview-activity i:first-child { background: var(--ws-stage-new); }
+[data-design-preview="nocturne"] .design-preview-activity i:last-child { background: var(--ws-stage-learn); }
+[data-design-preview="nocturne"] .design-preview-collections i:first-child { box-shadow: none; background: var(--ws-card); }
+[data-design-preview="nocturne"] .design-preview-content strong { font: 400 12px/1 "Libre Caslon Display", Georgia, serif; }
 
-[data-design-preview="forma"] .design-preview-content { grid-template: 12px minmax(0, 1fr) / 1.25fr 1fr; }
-[data-design-preview="forma"] .design-preview-content strong { grid-column: 1 / -1; }
-[data-design-preview="forma"] .design-preview-collections { flex-direction: column; }
-[data-design-preview="forma"] :is(.design-preview-collections i, .design-preview-activity) { border-radius: 0; }
-
-[data-design-preview="studio"] { grid-template-columns: minmax(0, 1fr) 13%; }
-[data-design-preview="studio"] .design-preview-rail { grid-column: 2; }
-[data-design-preview="studio"] .design-preview-content { grid-column: 1; width: 73%; justify-self: center; }
-[data-design-preview="studio"] .design-preview-content strong { text-align: center; }
-[data-design-preview="studio"] .design-preview-collections { flex-direction: column; }
-:is([data-design-preview="aperture"], [data-design-preview="forma"], [data-design-preview="studio"]) .design-preview-content strong {
-  font-family: var(--ws-sans);
+/* Ledger: brown paper, heavy rules over square panels. */
+[data-design-preview="ledger"] { border-radius: 0; }
+[data-design-preview="ledger"] .design-preview-header { border-radius: 0; background: var(--ws-page); border-bottom: 2px solid var(--ws-ink); }
+[data-design-preview="ledger"] .design-preview-header i { border-radius: 50%; background: var(--ws-ink); }
+[data-design-preview="ledger"] .design-preview-rail { border-radius: 0; background: #e9dac6; }
+[data-design-preview="ledger"] .design-preview-rail i:nth-child(2) { background: var(--ws-accent); }
+[data-design-preview="ledger"] :is(.design-preview-activity, .design-preview-collections i) {
+  border-radius: 0; border-width: 2px 0 0; border-color: var(--ws-ink); background: var(--ws-surface);
 }
+[data-design-preview="ledger"] .design-preview-activity i { border-radius: 0; opacity: 1; background: var(--ws-stage-review); }
+[data-design-preview="ledger"] .design-preview-activity i:first-child { background: var(--ws-stage-new); }
+[data-design-preview="ledger"] .design-preview-activity i:last-child { background: var(--ws-stage-learn); }
+[data-design-preview="ledger"] .design-preview-collections i:first-child { box-shadow: none; background: transparent; }
+[data-design-preview="ledger"] .design-preview-content strong { font: 400 12px/1 "Libre Caslon Display", Georgia, serif; }
+
+.appearance-own-colours { display: block; }
+.appearance-own-colours p { margin: 6px 0 0; color: var(--ws-muted); font-size: 12.5px; line-height: 1.45; }
 
 .settings-disclosure { border-top: 1px solid var(--ws-line); }
 .settings-disclosure > summary,
@@ -558,7 +563,7 @@
 .pb-setting-line { display: grid; gap: 5px; font-size: 12px; }
 
 @media (min-width: 621px) and (max-width: 830px) {
-  .appearance-design-options { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .appearance-design-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (max-width: 620px) {

@@ -3,9 +3,9 @@
   --sh-serif:"Iowan Old Style","Palatino Linotype",Georgia,serif;
   --sh-sans:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
   --sb-line:var(--ws-accent);
-  --sh-new:var(--ws-accent);
-  --sh-learn:var(--c-sage);
-  --sh-review:var(--c-review);
+  --sh-new:var(--ws-stage-new,var(--ws-accent));
+  --sh-learn:var(--ws-stage-learn,var(--c-sage));
+  --sh-review:var(--ws-stage-review,var(--c-review));
   position:relative;min-width:0;margin:8px 0 24px;padding:19px clamp(16px,2vw,27px) 17px;
   background:linear-gradient(180deg,color-mix(in srgb,var(--ws-raised) 57%,var(--ws-surface)),
     var(--ws-surface) 60%);border:1px solid var(--ws-line);
@@ -224,7 +224,7 @@
 .study-home .sh-week-captions span{border-top:1px solid var(--ws-line-strong);padding:7px 4px 0}
 .study-home .sh-chart-legend{margin-bottom:7px}
 
-.library-desk.study-desk{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);align-items:start;gap:20px;margin-top:26px;--desk-new:var(--ws-accent);--desk-learn:var(--c-sage);--desk-review:var(--c-review)}
+.library-desk.study-desk{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);align-items:start;gap:20px;margin-top:26px;--desk-new:var(--ws-stage-new,var(--ws-accent));--desk-learn:var(--ws-stage-learn,var(--c-sage));--desk-review:var(--ws-stage-review,var(--c-review))}
 .study-desk-feature{position:relative;min-width:0;isolation:isolate;overflow:hidden;min-height:300px;padding:26px 28px;border:1px solid var(--ws-line-strong);border-radius:18px;background:var(--ws-raised);backdrop-filter:blur(12px)}
 .study-desk-ghost{position:absolute;z-index:-1;top:-50px;right:25px;pointer-events:none;font:400 260px/1 Georgia,serif;color:var(--ws-ink);opacity:.035}
 .study-desk-eyebrow{display:block;margin:0 0 14px;color:var(--ws-muted);font:700 10px/1.2 Inter,"Segoe UI",sans-serif;letter-spacing:.17em;text-transform:uppercase}

@@ -7,7 +7,7 @@ import { DEFAULT_BACKGROUND_SETTINGS, PAGE_BACKGROUND_CHOICES, type BackgroundPa
 import { dimPercent, dimToLegacySettings } from "../lib/backgroundDim";
 import { BACKGROUND_PRESETS, createBackgroundPresetImage, presetSwatch, type BackgroundPreset } from "../lib/backgroundPresets";
 import type { Collection, PackWithType } from "../lib/heuresis";
-import { DESIGNS, PALETTES, useAppearance } from "../lib/theme";
+import { DESIGNS, PALETTES, designTheme, useAppearance } from "../lib/theme";
 import { useOverviewStyle } from "../lib/overviewStyle";
 import { DAILY_STAGES, dailyStudyTargets, readDailyStudy, saveDailyStudy, updateStudyShare } from "../lib/dailyStudy";
 import {
@@ -63,6 +63,8 @@ type Props = {
 function AppearanceSettings() {
   const { mode, palette, design, chooseMode, choosePalette, chooseDesign } = useAppearance();
   const { style: overviewStyle, chooseStyle: chooseOverviewStyle } = useOverviewStyle();
+  const ownColours = designTheme(design);
+  const designLabel = DESIGNS.find((option) => option.id === design)?.label ?? "This design";
 
   return <section className="appearance-settings" aria-label="Appearance preferences">
     <div className="appearance-designs">
@@ -70,7 +72,8 @@ function AppearanceSettings() {
       <div className="appearance-design-options" role="group" aria-label="Design style">
         {DESIGNS.map((option) => <button key={option.id} className="appearance-palette appearance-design" type="button"
           aria-label={option.label} aria-describedby={"design-detail-" + option.id} aria-pressed={design === option.id} onClick={() => chooseDesign(option.id)}>
-          <span className="appearance-design-preview" data-design-preview={option.id} aria-hidden="true">
+          <span className="appearance-design-preview" data-design-preview={option.id}
+            data-palette-preview={designTheme(option.id) ? undefined : palette} aria-hidden="true">
             <span className="design-preview-header"><i /><b /><b /></span>
             <span className="design-preview-rail"><i /><i /><i /></span>
             <span className="design-preview-content"><strong>Study</strong><span className="design-preview-activity"><i /><i /><i /></span><span className="design-preview-collections"><i /><i /></span></span>
@@ -80,22 +83,27 @@ function AppearanceSettings() {
         </button>)}
       </div>
     </div>
-    <div className="settings-theme-head">
+    {ownColours ? <div className="settings-theme-head appearance-own-colours">
       <h3>Colour theme</h3>
-      <SegmentedChoice label="Colour mode" className="appearance-mode" value={mode} onChange={chooseMode}
-        options={[{ value: "system", label: "Auto" }, { value: "light", label: "Light" }, { value: "dark", label: "Dark" }]} />
-    </div>
-    <div className="appearance-palettes" role="group" aria-label="Theme">
-      {PALETTES.map((option) => <button key={option.id} className="appearance-palette" type="button"
-        aria-label={option.label} aria-pressed={palette === option.id} onClick={() => choosePalette(option.id)}>
-        <span className="appearance-palette-swatch" data-palette-preview={option.id} aria-hidden="true">
-          <span className="appearance-palette-chrome" />
-          <span className="appearance-palette-card"><i>Aa</i><b /><em /><span /></span>
-        </span>
-        <strong>{option.label}{palette === option.id ? <Check size={14} aria-hidden="true" /> : null}</strong>
-        <span className="appearance-palette-detail">{option.detail}</span>
-      </button>)}
-    </div>
+      <p>{designLabel} has its own colours and is always {ownColours.mode}. Choose Classic or Refined to pick a colour theme.</p>
+    </div> : <>
+      <div className="settings-theme-head">
+        <h3>Colour theme</h3>
+        <SegmentedChoice label="Colour mode" className="appearance-mode" value={mode} onChange={chooseMode}
+          options={[{ value: "system", label: "Auto" }, { value: "light", label: "Light" }, { value: "dark", label: "Dark" }]} />
+      </div>
+      <div className="appearance-palettes" role="group" aria-label="Theme">
+        {PALETTES.map((option) => <button key={option.id} className="appearance-palette" type="button"
+          aria-label={option.label} aria-pressed={palette === option.id} onClick={() => choosePalette(option.id)}>
+          <span className="appearance-palette-swatch" data-palette-preview={option.id} aria-hidden="true">
+            <span className="appearance-palette-chrome" />
+            <span className="appearance-palette-card"><i>Aa</i><b /><em /><span /></span>
+          </span>
+          <strong>{option.label}{palette === option.id ? <Check size={14} aria-hidden="true" /> : null}</strong>
+          <span className="appearance-palette-detail">{option.detail}</span>
+        </button>)}
+      </div>
+    </>}
     <div className="settings-row">
       <div className="settings-row-label"><strong>Overview layout</strong></div>
       <SegmentedChoice label="Overview layout" className="appearance-mode" value={overviewStyle} onChange={chooseOverviewStyle}

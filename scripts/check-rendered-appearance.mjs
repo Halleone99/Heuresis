@@ -18,8 +18,10 @@ const css = [
   ...cssImports("src/components/SortModal.tsx", "src/components"),
   ...imports,
 ].map(file => readFileSync(file, "utf8")).join("\n");
-const palettes = ["slate", "forest", "sepia", "neutral", "editorial", "atelier", "aegean", "marigold"];
+const palettes = ["slate", "neutral"];
 const modes = ["light", "dark"];
+// Designs with their own colours: [design, palette, mode, card radius, Study panel radius].
+const ownColourDesigns = [["nocturne", "nocturne", "dark", "18px", "24px"], ["ledger", "ledger", "light", "0px", "0px"]];
 const answerBadges = ["violet", "cinnabar", "indigo", "sage", "amber", "burgundy", "slate"].map(tone =>
   `<span class="lrn-answer-language" style="--lrn-language-tone: var(--c-${tone})" data-tone="${tone}">Answer language</span>`,
 ).join("");
@@ -145,8 +147,10 @@ const browser = await chromium.launch({ headless: true, executablePath: process.
 try {
   const page = await browser.newPage({ viewport: { width: 1440, height: 880 }, reducedMotion: "reduce" });
   mkdirSync("test-output/appearance", { recursive: true });
-  for (const palette of palettes) for (const mode of modes) {
-    await page.setContent(`<!doctype html><html data-theme="${mode}" data-palette="${palette}"><head><meta charset="UTF-8"><style>${css}</style></head><body>${fixtures}</body></html>`);
+  const looks = [...palettes.flatMap((palette) => modes.map((mode) => [palette, mode, "classic"])),
+    ...ownColourDesigns.map(([design, palette, mode]) => [palette, mode, design])];
+  for (const [palette, mode, design] of looks) {
+    await page.setContent(`<!doctype html><html data-theme="${mode}" data-palette="${palette}" data-design="${design}"><head><meta charset="UTF-8"><style>${css}</style></head><body>${fixtures}</body></html>`);
     await page.evaluate(() => document.fonts.ready.then(() => true));
     for (const id of ["mark", "nav", "nav-active", "search", "card", "capture", "account", "sync-disabled", "disabled-capture", "disabled-primary", "disabled-browse"]) {
       const result = await page.evaluate((id) => {
@@ -187,8 +191,8 @@ try {
     assert.ok(contrast(parse(placeholder.fg), placeholderBackground) >= 4.5, `${palette}/${mode}: capture placeholder too faint`);
     await page.screenshot({ path: `test-output/appearance/${palette}-${mode}.png`, fullPage: true });
   }
-  for (const palette of palettes) for (const mode of modes) {
-    await page.setContent(`<!doctype html><html data-theme="${mode}" data-palette="${palette}"><head><style>${css}</style></head><body><div class="lrn"><main class="lrn-stage"><div class="lrn-prompt-meta">${answerBadges}</div></main></div></body></html>`);
+  for (const [palette, mode, design] of looks) {
+    await page.setContent(`<!doctype html><html data-theme="${mode}" data-palette="${palette}" data-design="${design}"><head><style>${css}</style></head><body><div class="lrn"><main class="lrn-stage"><div class="lrn-prompt-meta">${answerBadges}</div></main></div></body></html>`);
     const face = parse(await page.locator(".lrn").evaluate(el => getComputedStyle(el).backgroundColor));
     const badges = await page.locator(".lrn-answer-language").evaluateAll(elements => elements.map(el => {
       const style = getComputedStyle(el);
@@ -209,25 +213,25 @@ try {
       assert.deepEqual(parse(background), expected, `${palette}/${mode} ${card} uses its theme surface`);
     }
   }
-  for (const mode of modes) for (const palette of ["aegean", "marigold"]) {
-    for (const [design, cardRadius] of [["aperture", "20px"], ["forma", "7px"], ["studio", "12px"]]) {
-      await page.setContent(`<!doctype html><html data-theme="${mode}" data-palette="${palette}" data-design="${design}"><head><style>${css}</style></head><body>${interfaceFixtures}</body></html>`);
-      for (const id of ["design-study", "design-note", "design-catalogue"]) {
-        assert.equal(await page.locator("#" + id).evaluate(el => getComputedStyle(el).borderRadius), cardRadius,
-          `${design}/${mode} ${id} uses the workspace design`);
-      }
-      assert.match(await page.locator("#design-title").evaluate(el => getComputedStyle(el).fontFamily), /^Inter/);
-      const nav = await page.locator("#design-nav").evaluate(el => {
-        const header = getComputedStyle(el.parentElement);
-        return {
-          ink: getComputedStyle(el).color,
-          surface: getComputedStyle(el).backgroundColor,
-          header: header.backgroundColor,
-        };
-      });
-      const background = composite(parse(nav.surface), parse(nav.header));
-      assert.ok(contrast(parse(nav.ink), background) >= 4.5, `${design}/${palette}/${mode} navigation contrast`);
+  for (const [design, palette, mode, cardRadius, panelRadius] of ownColourDesigns) {
+    await page.setContent(`<!doctype html><html data-theme="${mode}" data-palette="${palette}" data-design="${design}"><head><style>${css}</style></head><body>${interfaceFixtures}</body></html>`);
+    for (const id of ["design-note", "design-catalogue"]) {
+      assert.equal(await page.locator("#" + id).evaluate(el => getComputedStyle(el).borderRadius), cardRadius,
+        `${design} ${id} uses the design's card shape`);
     }
+    assert.equal(await page.locator("#design-study").evaluate(el => getComputedStyle(el).borderTopLeftRadius), panelRadius,
+      `${design} Study panel uses the design's panel shape`);
+    for (const id of ["design-nav", "design-side"]) {
+      const result = await page.locator("#" + id).evaluate(el => {
+        const layers = [];
+        for (let current = el; current; current = current.parentElement) layers.push(getComputedStyle(current).backgroundColor);
+        return { ink: getComputedStyle(el).color, layers: layers.reverse() };
+      });
+      let background = [255, 255, 255, 1];
+      for (const layer of result.layers) { const next = parse(layer); if (next[3] > 0) background = composite(next, background); }
+      assert.ok(contrast(parse(result.ink), background) >= 4.5, `${design} ${id} navigation contrast`);
+    }
+    await page.screenshot({ path: `test-output/appearance/design-${design}.png`, fullPage: true });
   }
   for (const mode of modes) {
     const wallpaper = new Set();
@@ -239,10 +243,10 @@ try {
     assert.equal(wallpaper.size, 1, `${mode} theme changes leave the photo and its veil alone`);
   }
 
-  await page.setContent(`<!doctype html><html data-theme="dark" data-palette="forest"><head><style>${css}</style></head><body>${interfaceFixtures}</body></html>`);
+  await page.setContent(`<!doctype html><html data-theme="dark" data-palette="neutral"><head><style>${css}</style></head><body>${interfaceFixtures}</body></html>`);
   const faces = await page.locator(".study-home, .study-desk-feature, .study-desk-mini")
     .evaluateAll(elements => elements.map(el => getComputedStyle(el).backgroundColor));
-  assert.equal(new Set(faces).size, 3, "Forest has distinct dashboard, lead card and tile surfaces");
+  assert.equal(new Set(faces).size, 3, "Neutral has distinct dashboard, lead card and tile surfaces");
 
   const shell = () => page.evaluate(() => {
     const sidebar = document.querySelector(".heuresis-section-sidebar").getBoundingClientRect();
@@ -253,17 +257,12 @@ try {
     return { sidebarLeft: sidebar.left, sidebarTop: sidebar.top, contentLeft: content.left,
       contentTop: content.top, chartRight: chart.right, deskLeft: desk.left, deskWidth: desk.width, leadWidth: lead.width };
   });
-  const setDesign = value => page.locator("html").evaluate((root, id) => { root.dataset.design = id; }, value);
-  const checks = [
-    ["aperture", metrics => metrics.sidebarTop < metrics.contentTop, "places navigation above Study"],
-    ["forma", metrics => metrics.chartRight <= metrics.deskLeft, "splits Study into two columns"],
-    ["studio", metrics => metrics.sidebarLeft > metrics.contentLeft, "puts navigation on the right"],
-  ];
-  for (const [design, checkLayout, description] of checks) {
-    await setDesign(design);
+  // Every design keeps the Classic structure: sidebar on the left, Study panel above the collections.
+  for (const [design, palette, mode] of [["classic", "slate", "dark"], ["refined", "slate", "dark"], ...ownColourDesigns]) {
+    await page.setContent(`<!doctype html><html data-theme="${mode}" data-palette="${palette}" data-design="${design}"><head><style>${css}</style></head><body>${interfaceFixtures}</body></html>`);
     const metrics = await shell();
-    assert.ok(checkLayout(metrics), `${design} ${description}`);
-    assert.equal(metrics.leadWidth, metrics.deskWidth, `${design} uses the available width for the lead collection`);
+    assert.ok(metrics.sidebarLeft < metrics.contentLeft, `${design} keeps navigation on the left`);
+    assert.ok(metrics.sidebarTop >= metrics.contentTop - 1, `${design} keeps navigation beside the content`);
   }
   await page.setContent(`<!doctype html><html data-theme="dark" data-palette="slate"><head><style>${css}</style></head><body>${classicDetailsFixture}</body></html>`);
   for (const width of [1768, 1440, 1261, 1180, 981, 980, 760, 480]) {
@@ -293,7 +292,7 @@ try {
       await page.getByRole("button", { name }).click({ trial: true, timeout: 3000 });
     }
   }
-  console.log("Rendered Chrome: 16 palette/mode combinations, Learn language badge contrast, Study 2.1 card surfaces and Undo layout, Classic Details layout, wallpaper fidelity and workspace layouts passed. Screenshots saved.");
+  console.log("Rendered Chrome: 4 palette/mode combinations, Nocturne and Ledger, Learn language badge contrast, Study 2.1 card surfaces and Undo layout, Classic Details layout, wallpaper fidelity and workspace layouts passed. Screenshots saved.");
 } finally {
   await browser.close();
 }
