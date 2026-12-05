@@ -7,7 +7,8 @@ import { DEFAULT_BACKGROUND_SETTINGS, PAGE_BACKGROUND_CHOICES, type BackgroundPa
 import { dimPercent, dimToLegacySettings } from "../lib/backgroundDim";
 import { BACKGROUND_PRESETS, createBackgroundPresetImage, presetSwatch, type BackgroundPreset } from "../lib/backgroundPresets";
 import type { Collection, PackWithType } from "../lib/heuresis";
-import { DESIGNS, PALETTES, designTheme, useAppearance } from "../lib/theme";
+import { DESIGNS, PALETTES, SIDEBAR_STYLES, designTheme, useAppearance } from "../lib/theme";
+import SectionIcon, { iconFamily, type SectionIconId } from "./SectionIcon";
 import { useOverviewStyle } from "../lib/overviewStyle";
 import { DAILY_STAGES, dailyStudyTargets, readDailyStudy, saveDailyStudy, updateStudyShare } from "../lib/dailyStudy";
 import {
@@ -60,8 +61,10 @@ type Props = {
   onClose: () => void;
 };
 
+const PREVIEW_GROUPS: SectionIconId[][] = [["overview"], ["study", "polysemy", "mistakes"], ["reading"]];
+
 function AppearanceSettings() {
-  const { mode, palette, design, chooseMode, choosePalette, chooseDesign } = useAppearance();
+  const { mode, palette, design, sidebarStyle, chooseMode, choosePalette, chooseDesign, chooseSidebarStyle } = useAppearance();
   const { style: overviewStyle, chooseStyle: chooseOverviewStyle } = useOverviewStyle();
   const ownColours = designTheme(design);
   const designLabel = DESIGNS.find((option) => option.id === design)?.label ?? "This design";
@@ -80,6 +83,25 @@ function AppearanceSettings() {
           </span>
           <strong>{option.label}{design === option.id ? <Check size={14} aria-hidden="true" /> : null}</strong>
           <span className="appearance-palette-detail" id={"design-detail-" + option.id}>{option.detail}</span>
+        </button>)}
+      </div>
+    </div>
+    <div className="appearance-designs appearance-sidebar-styles">
+      <h3>Sidebar</h3>
+      {ownColours ? <p className="appearance-sidebar-note">{designLabel} draws its own sidebar. Choose Classic or Refined to use one of these sidebar styles.</p> : null}
+      <div className="appearance-design-options appearance-sidebar-options" role="group" aria-label="Sidebar style" hidden={Boolean(ownColours)}>
+        {SIDEBAR_STYLES.map((option) => <button key={option.id} className="appearance-palette appearance-design" type="button"
+          aria-label={option.label} aria-describedby={"sidebar-detail-" + option.id} aria-pressed={sidebarStyle === option.id} onClick={() => chooseSidebarStyle(option.id)}>
+          <span className="sidebar-style-preview" data-sidebar-preview={option.id} aria-hidden="true">
+            {PREVIEW_GROUPS.map((group, index) => <span key={index} className="sidebar-preview-group">
+              <span className="sidebar-preview-head" />
+              {group.map((id) => <span key={id} className={id === "study" ? "sidebar-preview-item is-active" : "sidebar-preview-item"}>
+                <SectionIcon id={id} family={iconFamily(option.id)} size={11} /><b />
+              </span>)}
+            </span>)}
+          </span>
+          <strong>{option.label}{sidebarStyle === option.id ? <Check size={14} aria-hidden="true" /> : null}</strong>
+          <span className="appearance-palette-detail" id={"sidebar-detail-" + option.id}>{option.detail}</span>
         </button>)}
       </div>
     </div>

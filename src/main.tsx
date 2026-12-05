@@ -91,6 +91,8 @@ import "./theme/refined.css";
 import "./theme/designs.css";
 import "./theme/wallpaper.css";
 import "./components/workspace/notes-v2.css";
+// Sidebar styles (Settings → Appearance → Sidebar) own the section sidebar.
+import "./theme/sidebar-styles.css";
 import "./theme/chrome.css";
 import { BootScreen } from "./components/ui/LoadingState";
 

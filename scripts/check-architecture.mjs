@@ -69,7 +69,7 @@ if (search.includes('.eq("role", "main")') || !search.includes('role: "main" | "
 
 // --- Heuresis is a knowledge library, not a productivity dashboard. ---
 const sectionIds = [...app.matchAll(/\{ id: "(overview|study|notebook|mistakes|reading|quotations|reference)", label:/g)].map((match) => match[1]);
-if (sectionIds.join(",") !== "overview,study,notebook,mistakes,reading,reference") {
+if (sectionIds.join(",") !== "overview,study,mistakes,reading,notebook,reference") {
   throw new Error("Heuresis sidebar should keep Reading as the single entrance to books, authors and quotations.");
 }
 const reading = readFileSync(new URL("../src/components/workspace/ReadingView.tsx", import.meta.url), "utf8");

@@ -1,0 +1,414 @@
+/* Sidebar styles — December 2026 sidebar study.
+   Three treatments chosen in Settings → Appearance → Sidebar, stored as
+   html[data-sidebar-style]: library (default) · instrument · athenaeum.
+   They share one order, the custom SectionIcon families and the Captures foot.
+   They apply to the Classic and Refined designs; Nocturne and Ledger draw their own
+   sidebar (as they do their own colours), so these rules step aside there. */
+
+/* ---------------------------------------------------------------------------
+   Structure shared by every style and every design
+   --------------------------------------------------------------------------- */
+.hw-group-head,
+.hw-section-key,
+.hw-capture-label,
+.hw-capture-keys { display: none; }
+
+.hw-section-icon {
+  flex: 0 0 auto;
+  stroke-width: var(--hw-icon-stroke, 1.35);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.hw-section-icon[data-family="instrument"] { stroke-linecap: butt; stroke-linejoin: miter; }
+.mobile-workspace-nav .hw-section-icon { --hw-icon-stroke: 1.4; }
+.mobile-workspace-nav .hw-section-icon[data-family="instrument"] { --hw-icon-stroke: 1.2; }
+
+/* Captures stands at the foot, directly above Quick Capture. */
+.heuresis-desktop .hw-sections-foot { margin-top: auto; }
+.heuresis-desktop .hw-sections-foot + .hw-sidebar-capture-position { margin-top: 0; }
+.hw-sections button > :is(.hw-section-key, .q-nav-badge) { flex: 0 0 auto; }
+
+/* ---------------------------------------------------------------------------
+   Common to the three styles
+   --------------------------------------------------------------------------- */
+:root[data-theme][data-sidebar-style]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar] .heuresis-section-sidebar .hw-sections {
+  position: relative;
+  gap: 0;
+}
+:root[data-theme][data-sidebar-style]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar] .heuresis-section-sidebar .hw-sections button {
+  padding: var(--hw-item-pad, 0 13px);
+  box-shadow: none;
+  transition: background-color .14s ease, color .14s ease;
+}
+:root[data-theme][data-sidebar-style]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar] .heuresis-section-sidebar .hw-sections button .hw-section-icon {
+  transition: color .14s ease;
+}
+:root[data-theme][data-sidebar-style]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar] .heuresis-section-sidebar .hw-sections button > .hw-section-key {
+  display: var(--hw-key-display, none);
+}
+:root[data-theme][data-sidebar-style]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar] .heuresis-section-sidebar .hw-group-name {
+  display: var(--hw-group-name-display, none);
+}
+:root[data-theme][data-sidebar-style]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar] .heuresis-section-sidebar .hw-sidebar-capture .hw-section-icon {
+  width: 24px;
+  height: 24px;
+  --hw-icon-stroke: 1.3;
+}
+
+/* =========================================================================
+   A — The Scholarly Library
+   ========================================================================= */
+:root[data-theme][data-sidebar-style="library"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar] .heuresis-section-sidebar {
+  --hw-item-pad: 0 13px;
+  background: linear-gradient(180deg, #171b21 0%, #14181d 100%);
+  border-right-color: rgba(255,255,255,.07);
+}
+:root[data-theme][data-sidebar-style="library"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar] .heuresis-section-sidebar .hw-sections { gap: 2px; }
+:root[data-theme][data-sidebar-style="library"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar] .heuresis-section-sidebar .hw-group-head {
+  display: block;
+  height: 1px;
+  margin: 7px 14px;
+  background: rgba(233,223,204,.075);
+}
+:root[data-theme][data-sidebar-style="library"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar] .heuresis-section-sidebar .hw-sections:not(.hw-sections-foot) > .hw-group-head:first-child { display: none; }
+:root[data-theme][data-sidebar-style="library"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar] .heuresis-section-sidebar .hw-sections-foot > .hw-group-head:first-child { margin-top: 0; }
+:root[data-theme][data-sidebar-style="library"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar] .heuresis-section-sidebar .hw-sections button {
+  min-height: 40px;
+  gap: 13px;
+  border-radius: 8px;
+  background: transparent;
+  color: #aab3bd;
+  font: 400 13.5px/1 var(--ws-sans);
+}
+:root[data-theme][data-sidebar-style="library"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar] .heuresis-section-sidebar .hw-sections button .hw-section-icon {
+  width: 19px; height: 19px; color: #8b96a2; --hw-icon-stroke: 1.35;
+}
+:root[data-theme][data-sidebar-style="library"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar] .heuresis-section-sidebar .hw-sections button:not(.active):hover {
+  background: rgba(255,255,255,.045); color: #e6e8ea;
+}
+:root[data-theme][data-sidebar-style="library"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar] .heuresis-section-sidebar .hw-sections button:not(.active):hover .hw-section-icon { color: #d4d9de; }
+:root[data-theme][data-sidebar-style="library"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar] .heuresis-section-sidebar .hw-sections button.active {
+  background: rgba(233,223,204,.075);
+  color: #f4efe5;
+  font-weight: 500;
+}
+:root[data-theme][data-sidebar-style="library"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar] .heuresis-section-sidebar .hw-sections button.active::before {
+  content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 2px; border-radius: 2px; background: #e9dfcc;
+}
+:root[data-theme][data-sidebar-style="library"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar] .heuresis-section-sidebar .hw-sections button.active .hw-section-icon { color: #e9dfcc; }
+:root[data-theme][data-sidebar-style="library"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar] .heuresis-section-sidebar .hw-sections button:focus-visible {
+  outline: none; box-shadow: inset 0 0 0 1.5px rgba(233,223,204,.55);
+}
+:root[data-theme][data-sidebar-style="library"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar] .heuresis-section-sidebar .q-nav-badge {
+  padding: 3px 7px; border-radius: 9px; background: rgba(233,223,204,.1); color: #d9cfbd;
+  font: 500 11px/1 var(--ws-sans); font-variant-numeric: tabular-nums;
+}
+:root[data-theme][data-sidebar-style="library"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar] .heuresis-section-sidebar .hw-sidebar-capture {
+  width: 54px; height: 54px;
+  border-color: rgba(233,223,204,.32);
+  background: linear-gradient(155deg, #222830, #191d23);
+  color: #efe7d8;
+  box-shadow: 0 6px 16px rgba(0,0,0,.32), inset 0 1px 0 rgba(255,255,255,.06);
+}
+:root[data-theme][data-sidebar-style="library"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar] .heuresis-section-sidebar .hw-sidebar-capture:hover {
+  border-color: rgba(233,223,204,.6);
+  box-shadow: 0 8px 20px rgba(0,0,0,.36), 0 0 18px rgba(233,223,204,.08);
+}
+
+/* =========================================================================
+   B — The Intellectual Instrument
+   ========================================================================= */
+:root[data-theme][data-sidebar-style="instrument"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar] .heuresis-section-sidebar {
+  --hw-item-pad: 0 2px 0 0;
+  --hw-key-display: block;
+  padding-left: 18px;
+  background: rgba(15,19,24,.64);
+  backdrop-filter: blur(22px) saturate(1.15);
+  -webkit-backdrop-filter: blur(22px) saturate(1.15);
+  border-right-color: rgba(255,255,255,.08);
+}
+/* Without a background image the glass would read as grey: make it nearly solid. */
+:root[data-theme][data-sidebar-style="instrument"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop:not([data-custom-background])[data-sidebar] .heuresis-section-sidebar {
+  background: rgba(17,21,26,.95);
+}
+:root[data-theme][data-sidebar-style="instrument"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop .desktop-chrome {
+  background: rgba(14,18,23,.72) !important;
+  backdrop-filter: blur(22px) saturate(1.2);
+  border-bottom-color: rgba(255,255,255,.08);
+}
+:root[data-theme][data-sidebar-style="instrument"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop:not([data-custom-background]) .desktop-chrome {
+  background: rgba(14,18,23,.96) !important;
+}
+:root[data-theme][data-sidebar-style="instrument"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop .desktop-wordmark-name {
+  font: 500 12.5px/1 var(--ws-sans);
+  letter-spacing: .16em;
+  text-transform: uppercase;
+}
+/* The scale: one hairline down the column, one tick per group. */
+:root[data-theme][data-sidebar-style="instrument"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar] .heuresis-section-sidebar .hw-sections { padding-left: 16px; }
+:root[data-theme][data-sidebar-style="instrument"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar] .heuresis-section-sidebar .hw-sections::before {
+  content: ""; position: absolute; left: 3px; top: 6px; bottom: 6px; width: 1px; background: rgba(255,255,255,.11);
+}
+:root[data-theme][data-sidebar-style="instrument"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar] .heuresis-section-sidebar .hw-group-head {
+  display: block; position: relative; height: 20px;
+}
+:root[data-theme][data-sidebar-style="instrument"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar] .heuresis-section-sidebar .hw-group-head:first-child { height: 0; }
+:root[data-theme][data-sidebar-style="instrument"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar] .heuresis-section-sidebar .hw-group-head::after {
+  content: ""; position: absolute; left: -13px; bottom: -17px; width: 7px; height: 1px; background: rgba(255,255,255,.32);
+}
+:root[data-theme][data-sidebar-style="instrument"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar] .heuresis-section-sidebar .hw-sections button {
+  min-height: 34px;
+  gap: 12px;
+  border-radius: 0;
+  background: transparent;
+  color: rgba(236,233,226,.64);
+  font: 400 13px/1 var(--ws-sans);
+  letter-spacing: .005em;
+}
+:root[data-theme][data-sidebar-style="instrument"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar] .heuresis-section-sidebar .hw-sections button .hw-section-icon {
+  width: 17px; height: 17px; color: rgba(236,233,226,.6); --hw-icon-stroke: 1.1;
+}
+:root[data-theme][data-sidebar-style="instrument"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar] .heuresis-section-sidebar .hw-sections button > .hw-section-key {
+  font: 400 10px/1 "DM Mono", ui-monospace, monospace;
+  letter-spacing: .04em;
+  color: rgba(236,233,226,.26);
+  transition: color .14s ease;
+}
+:root[data-theme][data-sidebar-style="instrument"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar] .heuresis-section-sidebar .hw-sections button::before {
+  content: ""; position: absolute; left: -13.5px; top: 9px; bottom: 9px; width: 2px;
+  background: #f4f2ec; opacity: 0; transform: scaleY(.3); transition: opacity .14s ease, transform .14s ease;
+}
+:root[data-theme][data-sidebar-style="instrument"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar] .heuresis-section-sidebar .hw-sections button:hover { background: transparent; color: #f4f2ec; }
+:root[data-theme][data-sidebar-style="instrument"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar] .heuresis-section-sidebar .hw-sections button:hover .hw-section-icon { color: #f4f2ec; }
+:root[data-theme][data-sidebar-style="instrument"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar] .heuresis-section-sidebar .hw-sections button:hover > .hw-section-key { color: rgba(236,233,226,.6); }
+:root[data-theme][data-sidebar-style="instrument"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar] .heuresis-section-sidebar .hw-sections button:hover::before { opacity: .35; transform: scaleY(.6); }
+:root[data-theme][data-sidebar-style="instrument"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar] .heuresis-section-sidebar .hw-sections button.active { background: transparent; color: #fbfaf7; font-weight: 500; }
+:root[data-theme][data-sidebar-style="instrument"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar] .heuresis-section-sidebar .hw-sections button.active .hw-section-icon { color: #fbfaf7; }
+:root[data-theme][data-sidebar-style="instrument"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar] .heuresis-section-sidebar .hw-sections button.active > .hw-section-key { color: #d8c9a6; }
+:root[data-theme][data-sidebar-style="instrument"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar] .heuresis-section-sidebar .hw-sections button.active::before { opacity: 1; transform: none; }
+:root[data-theme][data-sidebar-style="instrument"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar] .heuresis-section-sidebar .hw-sections button:focus-visible { outline: none; }
+:root[data-theme][data-sidebar-style="instrument"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar] .heuresis-section-sidebar .hw-sections button:focus-visible > .hw-section-label {
+  text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 1px;
+}
+:root[data-theme][data-sidebar-style="instrument"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar] .heuresis-section-sidebar .q-nav-badge {
+  padding: 0; background: transparent; color: #d8c9a6; font: 400 10.5px/1 "DM Mono", ui-monospace, monospace;
+}
+/* Capture becomes an instrument key spanning the column. */
+:root[data-theme][data-sidebar-style="instrument"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar] .heuresis-section-sidebar .hw-sidebar-capture-position {
+  justify-content: stretch; padding: 4px 0 4px;
+}
+:root[data-theme][data-sidebar-style="instrument"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar] .heuresis-section-sidebar .hw-sidebar-capture {
+  display: flex; align-items: center; gap: 11px;
+  width: 100%; height: 38px; padding: 0 11px;
+  border: 1px solid rgba(255,255,255,.17); border-radius: 3px;
+  background: rgba(255,255,255,.03); color: #f1efe9; box-shadow: none;
+}
+:root[data-theme][data-sidebar-style="instrument"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar] .heuresis-section-sidebar .hw-sidebar-capture:hover {
+  transform: none; background: rgba(255,255,255,.08); border-color: rgba(255,255,255,.32); box-shadow: none;
+}
+:root[data-theme][data-sidebar-style="instrument"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar] .heuresis-section-sidebar .hw-sidebar-capture .hw-section-icon {
+  width: 16px; height: 16px; --hw-icon-stroke: 1.1;
+}
+:root[data-theme][data-sidebar-style="instrument"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar] .heuresis-section-sidebar .hw-capture-label {
+  display: block; flex: 1; text-align: left; font: 500 11.5px/1 var(--ws-sans); letter-spacing: .1em; text-transform: uppercase;
+}
+:root[data-theme][data-sidebar-style="instrument"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar] .heuresis-section-sidebar .hw-capture-keys {
+  display: block; font: 400 10px/1 "DM Mono", ui-monospace, monospace; color: rgba(236,233,226,.45); white-space: nowrap;
+}
+
+/* =========================================================================
+   C — The Private Athenaeum
+   ========================================================================= */
+:root[data-theme][data-sidebar-style="athenaeum"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar] .heuresis-section-sidebar {
+  --hw-item-pad: 0 12px 0 22px;
+  --hw-group-name-display: inline;
+  border-right-color: rgba(201,171,110,.22);
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 .9 0 0 0 0 .8 0 0 0 .05 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E"),
+    radial-gradient(120% 60% at 0% 0%, rgba(140,40,52,.35), transparent 60%),
+    linear-gradient(180deg, #3a0b14 0%, #2c0810 55%, #1f060b 100%);
+}
+:root[data-theme][data-sidebar-style="athenaeum"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop .desktop-chrome {
+  background: #18050a !important;
+  border-bottom-color: rgba(201,171,110,.26);
+}
+:root[data-theme][data-sidebar-style="athenaeum"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop .desktop-wordmark-name {
+  font: 400 20px/1 "Libre Caslon Display", Georgia, serif;
+  letter-spacing: .01em;
+  color: #f1e6d2;
+}
+:root[data-theme][data-sidebar-style="athenaeum"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar] .heuresis-section-sidebar .hw-sections { gap: 1px; }
+/* Group names set within doubled gilt rules, like the raised bands of a bound spine. */
+:root[data-theme][data-sidebar-style="athenaeum"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar] .heuresis-section-sidebar .hw-group-head {
+  display: flex; align-items: center; gap: 9px; height: 22px; margin: 9px 4px 2px; color: rgba(201,171,110,.72);
+}
+:root[data-theme][data-sidebar-style="athenaeum"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar] .heuresis-section-sidebar .hw-group-head:first-child { margin-top: 0; }
+:root[data-theme][data-sidebar-style="athenaeum"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar] .heuresis-section-sidebar .hw-group-head::before,
+:root[data-theme][data-sidebar-style="athenaeum"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar] .heuresis-section-sidebar .hw-group-head::after {
+  content: ""; flex: 1; height: 3px;
+  border-top: 1px solid rgba(201,171,110,.3); border-bottom: 1px solid rgba(201,171,110,.18);
+}
+:root[data-theme][data-sidebar-style="athenaeum"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar] .heuresis-section-sidebar .hw-group-head::before { flex: 0 0 10px; }
+:root[data-theme][data-sidebar-style="athenaeum"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar] .heuresis-section-sidebar .hw-group-name {
+  font: italic 400 13.5px/1 "EB Garamond", Garamond, Georgia, serif; letter-spacing: .02em; white-space: nowrap;
+}
+:root[data-theme][data-sidebar-style="athenaeum"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar] .heuresis-section-sidebar .hw-group-name i {
+  margin-right: 6px; font-style: normal; font-variant: small-caps; font-size: 12px; letter-spacing: .08em; opacity: .8;
+}
+:root[data-theme][data-sidebar-style="athenaeum"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar] .heuresis-section-sidebar .hw-sections button {
+  min-height: 36px;
+  gap: 13px;
+  border-radius: 3px;
+  background: transparent;
+  color: rgba(241,230,210,.74);
+  font: 400 17px/1 "EB Garamond", Garamond, Georgia, serif;
+  letter-spacing: .01em;
+}
+:root[data-theme][data-sidebar-style="athenaeum"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar] .heuresis-section-sidebar .hw-sections button .hw-section-icon {
+  width: 19px; height: 19px; color: rgba(201,171,110,.78); --hw-icon-stroke: 1.2;
+}
+:root[data-theme][data-sidebar-style="athenaeum"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar] .heuresis-section-sidebar .hw-sections button:not(.active):hover { color: #fbf3e4; background: rgba(241,230,210,.04); }
+:root[data-theme][data-sidebar-style="athenaeum"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar] .heuresis-section-sidebar .hw-sections button:not(.active):hover .hw-section-icon { color: #e4c98f; }
+:root[data-theme][data-sidebar-style="athenaeum"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar] .heuresis-section-sidebar .hw-sections button.active {
+  color: #fff8ea;
+  background: linear-gradient(90deg, rgba(201,171,110,.16), rgba(201,171,110,.02) 85%);
+  font-weight: 400;
+}
+:root[data-theme][data-sidebar-style="athenaeum"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar] .heuresis-section-sidebar .hw-sections button.active::before {
+  content: ""; position: absolute; left: 8px; top: 50%; width: 5px; height: 5px; margin-top: -2.5px;
+  background: #c9ab6e; transform: rotate(45deg);
+}
+:root[data-theme][data-sidebar-style="athenaeum"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar] .heuresis-section-sidebar .hw-sections button.active .hw-section-icon { color: #ead19b; }
+:root[data-theme][data-sidebar-style="athenaeum"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar] .heuresis-section-sidebar .hw-sections button:focus-visible {
+  outline: none; box-shadow: inset 0 0 0 1px rgba(201,171,110,.6);
+}
+:root[data-theme][data-sidebar-style="athenaeum"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar] .heuresis-section-sidebar .q-nav-badge {
+  padding: 0; background: transparent; color: #c9ab6e;
+  font: 400 15px/1 "EB Garamond", Garamond, Georgia, serif; font-variant-numeric: oldstyle-nums;
+}
+/* Quick Capture as a seal. */
+:root[data-theme][data-sidebar-style="athenaeum"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar] .heuresis-section-sidebar .hw-sidebar-capture {
+  width: 56px; height: 56px; border: 0; color: #f6e9cf;
+  background: radial-gradient(circle at 35% 30%, #8a2433, #5a0c18 60%, #3e0710);
+  box-shadow: inset 0 0 0 1px rgba(201,171,110,.85), inset 0 0 0 4px #4a0a14, inset 0 0 0 5px rgba(201,171,110,.45), 0 6px 16px rgba(0,0,0,.4);
+}
+:root[data-theme][data-sidebar-style="athenaeum"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar] .heuresis-section-sidebar .hw-sidebar-capture:hover {
+  filter: brightness(1.12);
+  box-shadow: inset 0 0 0 1px rgba(201,171,110,.85), inset 0 0 0 4px #4a0a14, inset 0 0 0 5px rgba(201,171,110,.45), 0 8px 20px rgba(0,0,0,.45);
+}
+
+/* The Notebook tree takes the accent of the chosen style. */
+:root[data-theme][data-sidebar-style="library"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar] .heuresis-section-sidebar :is(.hw-nb-home, .hw-nb-row).is-active { box-shadow: inset 2px 0 0 #e9dfcc; background: rgba(233,223,204,.075); }
+:root[data-theme][data-sidebar-style="instrument"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar] .heuresis-section-sidebar :is(.hw-nb-home, .hw-nb-row).is-active { box-shadow: inset 2px 0 0 #f4f2ec; border-radius: 0; }
+:root[data-theme][data-sidebar-style="athenaeum"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar] .heuresis-section-sidebar :is(.hw-nb-home, .hw-nb-row).is-active { box-shadow: inset 2px 0 0 #c9ab6e; background: rgba(201,171,110,.12); }
+:root[data-theme][data-sidebar-style="athenaeum"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-section="notebook"] .heuresis-section-sidebar .hw-notebook-tree:not(.hw-notebook-drawer) { border-top-color: rgba(201,171,110,.24); }
+
+/* =========================================================================
+   Icon rail (collapsed, and forced below 1100 px): symbols only.
+   Kept after the full-width rules so it wins at equal specificity.
+   ========================================================================= */
+:root[data-theme][data-sidebar-style]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar="rail"] .heuresis-section-sidebar .hw-sections button {
+  justify-content: center; padding: 0;
+}
+:root[data-theme][data-sidebar-style]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar="rail"] .heuresis-section-sidebar .hw-sections button > :is(.hw-section-label, .hw-section-key) { display: none; }
+:root[data-theme][data-sidebar-style]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar="rail"] .heuresis-section-sidebar .hw-group-name { display: none; }
+:root[data-theme][data-sidebar-style]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar="rail"] .heuresis-section-sidebar .q-nav-badge {
+  position: absolute; top: 3px; right: 6px; font-size: 9px; padding: 1px 4px;
+}
+:root[data-theme][data-sidebar-style]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar="rail"] .heuresis-section-sidebar .hw-sidebar-capture {
+  width: 42px; height: 42px;
+}
+:root[data-theme][data-sidebar-style]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar="rail"] .heuresis-section-sidebar .hw-sidebar-capture .hw-section-icon {
+  width: 19px; height: 19px;
+}
+:root[data-theme][data-sidebar-style="library"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar="rail"] .heuresis-section-sidebar .hw-group-head { margin-inline: 8px; }
+:root[data-theme][data-sidebar-style="instrument"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar="rail"] .heuresis-section-sidebar { padding-left: 8px; }
+:root[data-theme][data-sidebar-style="instrument"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar="rail"] .heuresis-section-sidebar .hw-sections { padding-left: 0; }
+:root[data-theme][data-sidebar-style="instrument"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar="rail"] .heuresis-section-sidebar .hw-sections::before { left: -4px; }
+:root[data-theme][data-sidebar-style="instrument"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar="rail"] .heuresis-section-sidebar .hw-group-head::after { left: -4px; width: 4px; }
+:root[data-theme][data-sidebar-style="instrument"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar="rail"] .heuresis-section-sidebar .hw-sections button::before { left: -5px; }
+:root[data-theme][data-sidebar-style="instrument"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar="rail"] .heuresis-section-sidebar .hw-sidebar-capture {
+  justify-content: center; width: 38px; height: 38px; padding: 0;
+}
+:root[data-theme][data-sidebar-style="instrument"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar="rail"] .heuresis-section-sidebar :is(.hw-capture-label, .hw-capture-keys) { display: none; }
+:root[data-theme][data-sidebar-style="instrument"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar="rail"] .heuresis-section-sidebar .hw-sidebar-capture-position { justify-content: center; }
+:root[data-theme][data-sidebar-style="instrument"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar="rail"] .heuresis-section-sidebar .q-nav-badge { right: 4px; }
+:root[data-theme][data-sidebar-style="athenaeum"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar="rail"] .heuresis-section-sidebar .hw-group-head { margin-inline: 0; gap: 0; }
+:root[data-theme][data-sidebar-style="athenaeum"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar="rail"] .heuresis-section-sidebar .hw-group-head::before { flex: 1; }
+:root[data-theme][data-sidebar-style="athenaeum"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar="rail"] .heuresis-section-sidebar .hw-sections button.active::before { left: 2px; width: 4px; height: 4px; margin-top: -2px; }
+:root[data-theme][data-sidebar-style="athenaeum"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar="rail"] .heuresis-section-sidebar .q-nav-badge { font-size: 12px; }
+
+/* Hover or keyboard focus opens the rail to full width (pointer devices only, as before). */
+@media (hover: hover) and (pointer: fine) {
+  :root[data-theme][data-sidebar-style]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar="rail"] .heuresis-section-sidebar:is(:hover, :has(:focus-visible)) .hw-sections button {
+    justify-content: flex-start; padding: var(--hw-item-pad, 0 13px);
+  }
+  :root[data-theme][data-sidebar-style]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar="rail"] .heuresis-section-sidebar:is(:hover, :has(:focus-visible)) .hw-sections button > .hw-section-label { display: block; }
+  :root[data-theme][data-sidebar-style]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar="rail"] .heuresis-section-sidebar:is(:hover, :has(:focus-visible)) .hw-sections button > .hw-section-key { display: var(--hw-key-display, none); }
+  :root[data-theme][data-sidebar-style]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar="rail"] .heuresis-section-sidebar:is(:hover, :has(:focus-visible)) .hw-group-name { display: var(--hw-group-name-display, none); }
+  :root[data-theme][data-sidebar-style]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar="rail"] .heuresis-section-sidebar:is(:hover, :has(:focus-visible)) .q-nav-badge { position: static; }
+  :root[data-theme][data-sidebar-style="instrument"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar="rail"] .heuresis-section-sidebar:is(:hover, :has(:focus-visible)) { padding-left: 18px; }
+  :root[data-theme][data-sidebar-style="instrument"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar="rail"] .heuresis-section-sidebar:is(:hover, :has(:focus-visible)) .hw-sections { padding-left: 16px; }
+  :root[data-theme][data-sidebar-style="instrument"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar="rail"] .heuresis-section-sidebar:is(:hover, :has(:focus-visible)) .hw-sections::before { left: 3px; }
+  :root[data-theme][data-sidebar-style="instrument"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar="rail"] .heuresis-section-sidebar:is(:hover, :has(:focus-visible)) .hw-group-head::after { left: -13px; width: 7px; }
+  :root[data-theme][data-sidebar-style="instrument"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar="rail"] .heuresis-section-sidebar:is(:hover, :has(:focus-visible)) .hw-sections button::before { left: -13.5px; }
+  :root[data-theme][data-sidebar-style="athenaeum"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar="rail"] .heuresis-section-sidebar:is(:hover, :has(:focus-visible)) .hw-group-head { margin-inline: 4px; gap: 9px; }
+  :root[data-theme][data-sidebar-style="athenaeum"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar="rail"] .heuresis-section-sidebar:is(:hover, :has(:focus-visible)) .hw-group-head::before { flex: 0 0 10px; }
+  :root[data-theme][data-sidebar-style="library"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar="rail"] .heuresis-section-sidebar:is(:hover, :has(:focus-visible)) .hw-sidebar-capture { width: 54px; height: 54px; }
+  :root[data-theme][data-sidebar-style="athenaeum"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar="rail"] .heuresis-section-sidebar:is(:hover, :has(:focus-visible)) .hw-sidebar-capture { width: 56px; height: 56px; }
+  :root[data-theme][data-sidebar-style]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar="rail"] .heuresis-section-sidebar:is(:hover, :has(:focus-visible)) .hw-sidebar-capture .hw-section-icon { width: 24px; height: 24px; }
+  :root[data-theme][data-sidebar-style="instrument"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar="rail"] .heuresis-section-sidebar:is(:hover, :has(:focus-visible)) .hw-sidebar-capture { justify-content: flex-start; width: 100%; height: 38px; padding: 0 11px; }
+  :root[data-theme][data-sidebar-style="instrument"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar="rail"] .heuresis-section-sidebar:is(:hover, :has(:focus-visible)) .hw-sidebar-capture .hw-section-icon { width: 16px; height: 16px; }
+  :root[data-theme][data-sidebar-style="instrument"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar="rail"] .heuresis-section-sidebar:is(:hover, :has(:focus-visible)) .hw-sidebar-capture-position { justify-content: stretch; }
+  :root[data-theme][data-sidebar-style="instrument"]:is([data-design="classic"], [data-design="refined"]) .heuresis-desktop[data-sidebar="rail"] .heuresis-section-sidebar:is(:hover, :has(:focus-visible)) :is(.hw-capture-label, .hw-capture-keys) { display: block; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .heuresis-desktop .hw-sections button::before,
+  .heuresis-desktop .hw-sections button .hw-section-icon { transition: none !important; }
+}
+
+/* ---------------------------------------------------------------------------
+   Settings → Appearance → Sidebar previews
+   --------------------------------------------------------------------------- */
+.appearance-sidebar-options { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.appearance-sidebar-options[hidden] { display: none; }
+.appearance-sidebar-note { margin: 8px 0 14px; font-size: 13px; color: var(--ws-muted); }
+.sidebar-style-preview {
+  display: grid; align-content: start; gap: 2px;
+  height: 92px; padding: 8px 52% 8px 8px; overflow: hidden;
+  border: 1px solid var(--ws-line); border-radius: 6px;
+}
+.sidebar-preview-group { display: grid; gap: 2px; }
+.sidebar-preview-head { display: block; }
+.sidebar-preview-item { position: relative; display: flex; align-items: center; gap: 6px; height: 11px; padding-left: 6px; border-radius: 2px; }
+.sidebar-preview-item b { display: block; height: 2px; width: 52%; border-radius: 1px; background: currentColor; opacity: .55; }
+.sidebar-preview-item.is-active b { opacity: 1; }
+
+[data-sidebar-preview="library"] { background: linear-gradient(90deg, transparent 48%, #eef1f4 48%), #161a1f; color: #aab3bd; }
+[data-sidebar-preview="library"] .sidebar-preview-head { height: 1px; margin: 2px 6px; background: rgba(233,223,204,.12); }
+[data-sidebar-preview="library"] .sidebar-preview-group:first-child .sidebar-preview-head { display: none; }
+[data-sidebar-preview="library"] .sidebar-preview-item.is-active { background: rgba(233,223,204,.1); color: #e9dfcc; box-shadow: inset 1.5px 0 0 #e9dfcc; }
+
+[data-sidebar-preview="instrument"] {
+  position: relative; color: rgba(236,233,226,.7); padding-left: 14px;
+  background: linear-gradient(90deg, rgba(15,19,24,.62) 48%, rgba(238,241,244,.55) 48%), linear-gradient(160deg, #8c7458, #3d4b55 55%, #2a2622);
+}
+[data-sidebar-preview="instrument"]::before { content: ""; position: absolute; left: 7px; top: 9px; bottom: 9px; width: 1px; background: rgba(255,255,255,.18); }
+[data-sidebar-preview="instrument"] .sidebar-preview-head { height: 5px; }
+[data-sidebar-preview="instrument"] .sidebar-preview-group:first-child .sidebar-preview-head { height: 0; }
+[data-sidebar-preview="instrument"] .sidebar-preview-item { padding-left: 2px; }
+[data-sidebar-preview="instrument"] .sidebar-preview-item.is-active { color: #fbfaf7; }
+[data-sidebar-preview="instrument"] .sidebar-preview-item.is-active::before { content: ""; position: absolute; left: -8px; top: 2px; bottom: 2px; width: 1.5px; background: #fbfaf7; }
+
+[data-sidebar-preview="athenaeum"] { background: linear-gradient(90deg, transparent 48%, #eef1f4 48%), linear-gradient(180deg, #3a0b14, #22070c); color: rgba(241,230,210,.78); }
+[data-sidebar-preview="athenaeum"] .sidebar-preview-head { height: 3px; margin: 2px 2px; border-top: 1px solid rgba(201,171,110,.45); border-bottom: 1px solid rgba(201,171,110,.25); }
+[data-sidebar-preview="athenaeum"] .sidebar-preview-item svg { color: #c9ab6e; }
+[data-sidebar-preview="athenaeum"] .sidebar-preview-item.is-active { background: linear-gradient(90deg, rgba(201,171,110,.2), transparent); color: #fff8ea; }
+[data-sidebar-preview="athenaeum"] .sidebar-preview-item.is-active::before { content: ""; position: absolute; left: 1px; top: 4px; width: 3px; height: 3px; background: #c9ab6e; transform: rotate(45deg); }
+.sidebar-preview-item .hw-section-icon { --hw-icon-stroke: 1.6; }
+.sidebar-preview-item .hw-section-icon[data-family="instrument"] { --hw-icon-stroke: 1.4; }
+
+@media (max-width: 720px) {
+  .appearance-sidebar-options { grid-template-columns: minmax(0, 1fr); }
+}

@@ -27,6 +27,21 @@ export function designTheme(design: DesignPreference = readDesign()) {
 }
 
 export type DesignPreference = (typeof DESIGNS)[number]["id"];
+
+/** Sidebar treatments from the December 2026 sidebar study; independent of the interface design. */
+export const SIDEBAR_STYLES = [
+  { id: "library", label: "The Scholarly Library", detail: "Familiar dark column, ivory accents, quiet dividers" },
+  { id: "instrument", label: "The Intellectual Instrument", detail: "Glass over your background, geometric symbols, spacing only" },
+  { id: "athenaeum", label: "The Private Athenaeum", detail: "Bordeaux and gilt, named groups in Garamond" },
+] as const;
+export type SidebarStyle = (typeof SIDEBAR_STYLES)[number]["id"];
+const SIDEBAR_STYLE_KEY = "heuresis.sidebarStyle.v1";
+export function readSidebarStyle(): SidebarStyle {
+  try {
+    const saved = localStorage.getItem(SIDEBAR_STYLE_KEY);
+    return SIDEBAR_STYLES.find((option) => option.id === saved)?.id ?? "library";
+  } catch { return "library"; }
+}
 const DESIGN_KEY = "heuresis.design.v1";
 export function readDesign(): DesignPreference {
   try {
@@ -73,6 +88,7 @@ export function applyAppearance(mode: ThemePreference = readTheme(), palette: Pa
   document.documentElement.dataset.theme = resolved;
   document.documentElement.dataset.palette = fixed?.palette ?? palette;
   document.documentElement.dataset.design = design;
+  document.documentElement.dataset.sidebarStyle = readSidebarStyle();
   document.documentElement.style.colorScheme = resolved;
   const hex = getComputedStyle(document.documentElement).getPropertyValue("--ws-page").trim();
   const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
@@ -108,8 +124,9 @@ export function useAppearance() {
   const [mode, setMode] = useState<ThemePreference>(readTheme);
   const [palette, setPalette] = useState<PalettePreference>(readPalette);
   const [design, setDesign] = useState<DesignPreference>(readDesign);
+  const [sidebarStyle, setSidebarStyle] = useState<SidebarStyle>(readSidebarStyle);
   useEffect(() => {
-    const refresh = () => { setMode(readTheme()); setPalette(readPalette()); setDesign(readDesign()); };
+    const refresh = () => { setMode(readTheme()); setPalette(readPalette()); setDesign(readDesign()); setSidebarStyle(readSidebarStyle()); };
     window.addEventListener(EVENT, refresh);
     window.addEventListener("storage", refresh);
     window.addEventListener("focus", refresh);
@@ -125,7 +142,11 @@ export function useAppearance() {
     try { localStorage.setItem(DESIGN_KEY, next); } catch { /* optional */ }
     signal(); setDesign(readDesign());
   };
-  return { mode, palette, design, chooseMode, choosePalette, chooseDesign } as const;
+  const chooseSidebarStyle = (next: SidebarStyle) => {
+    try { localStorage.setItem(SIDEBAR_STYLE_KEY, next); } catch { /* optional */ }
+    signal(); setSidebarStyle(readSidebarStyle());
+  };
+  return { mode, palette, design, sidebarStyle, chooseMode, choosePalette, chooseDesign, chooseSidebarStyle } as const;
 }
 
 // Retain compatibility for any existing appearance consumers.
