@@ -1,5 +1,6 @@
 /* Settings → Polysemy. Schematic previews drawn in the active palette (--ws-*): they show arrangement
-   and type, never a colour scheme of their own. */
+   and type. The samples of Codex, Broadsheet and Atelier are drawn in polysemy-styles.css, with the paper
+   and language colours those styles bring. */
 .pys { display: grid; gap: 26px; }
 .pys-group h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 4px; }
 .pys-group > p { max-width: 640px; margin: 0 0 12px; color: var(--ws-muted); font: 12.5px/1.55 var(--ws-sans); }
@@ -47,4 +48,6 @@
 .pys-table[data-table-style="lexicon"] .pys-row.is-head { border-bottom-color: var(--ws-ink); }
 .pys-table[data-table-style="lexicon"] .pys-row > :is(b, i) + :is(b, i) { border-left: 1px solid var(--ws-line); }
 .pys-table[data-table-style="lexicon"] .pys-row > b.is-lead { font-weight: 600; }
+.pys-row > b small { color: var(--ws-muted); font: italic 1em var(--ws-serif); }
+.pys-row > b.is-gap { color: var(--ws-muted); font-style: italic; }
 @media (max-width: 760px) { .pys-options { grid-template-columns: minmax(0, 1fr); } }

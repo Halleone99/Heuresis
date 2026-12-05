@@ -5,6 +5,7 @@ import { loadTs } from "./lib/load-ts.mjs";
 
 const {
   writeCell, readCell, isBlank, positionBetween, parsePastedRows, normaliseLayout, normaliseEntry, collectionEntries, entryLabel,
+  splitArticle, splitSenses, coverageOf, gapsOf, languageNative,
 } = loadTs("src/lib/polysemy/model.ts");
 
 const blank = () => normaliseEntry({ id: "e1", user_id: "u1", words: {}, fields: {} });
@@ -76,6 +77,37 @@ const memberships = [
 assert.deepEqual(collectionEntries("k", memberships, entries).map((row) => row.entry.id), ["b", "a"]);
 assert.equal(entryLabel(writeCell(blank(), "w:ru", "сила"), ["en", "ru"]), "сила");
 
+// Codex, Broadsheet and Atelier set words: the article apart from the noun, a second sense apart from the first.
+assert.deepEqual(splitArticle("de", "die Sünde"), { article: "die", word: "Sünde", space: true });
+assert.deepEqual(splitArticle("de", "Die Anwesenheit"), { article: "Die", word: "Anwesenheit", space: true });
+assert.deepEqual(splitArticle("it", "l'autostima"), { article: "l’", word: "autostima", space: false }, "an elided article keeps no space");
+assert.deepEqual(splitArticle("it", "il peccato"), { article: "il", word: "peccato", space: true });
+assert.deepEqual(splitArticle("ru", "грех"), { article: "", word: "грех", space: false }, "Russian has no article");
+assert.deepEqual(splitArticle("de", "das"), { article: "", word: "das", space: false }, "an article alone is a word");
+assert.deepEqual(splitArticle("en", "the way"), { article: "", word: "the way", space: false }, "English articles are left as written");
+assert.deepEqual(splitSenses("Ashamed; embarrassing"), { lead: "Ashamed", rest: "embarrassing" });
+assert.deepEqual(splitSenses("Sin"), { lead: "Sin", rest: "" });
+assert.equal(languageNative("ru"), "Русский");
+
+// Coverage counts written words per language; blank rows (just added, nothing typed) do not count.
+const row = (id, words) => normaliseEntry({ id, user_id: "u", words: Object.fromEntries(Object.entries(words).map(([lang, text]) => [lang, { text }])) });
+const lexicon = [
+  row("r1", { en: "Sin", ru: "грех", de: "die Sünde", it: "il peccato" }),
+  row("r2", { en: "Property", ru: "имущество" }),
+  row("r3", { en: "Reach", ru: "достигать", it: "raggiungere" }),
+  row("r4", {}),
+];
+const coverage = coverageOf(lexicon, ["en", "ru", "de", "it"]);
+assert.deepEqual(coverage.per, { en: 3, ru: 3, de: 1, it: 2 });
+assert.equal(coverage.entries, 3, "a blank row is not an entry yet");
+assert.equal(coverage.total, 12);
+assert.equal(coverage.gaps, 3);
+assert.equal(coverage.complete, 1);
+assert.equal(coverage.percent, 75);
+assert.deepEqual(gapsOf(lexicon, ["en", "ru", "de", "it"]).map(({ entry, missing }) => [entry.id, missing]), [["r2", ["de", "it"]], ["r3", ["de"]]]);
+assert.equal(coverageOf([], ["en"]).percent, 0, "an empty collection is 0%, not NaN");
+assert.equal(coverageOf([row("w", { de: "  ", ru: "сила" })], ["de", "ru"]).per.de, 0, "a word of spaces is not a word");
+
 // Wiring: own section, own tables, in the PC backup, and the design preview is gone.
 const app = readFileSync("src/App.tsx", "utf8");
 assert.match(app, /import\("\.\/components\/polysemy\/PolysemySection"\)/, "Polysemy is loaded on first use");
@@ -108,7 +140,22 @@ for (const sheet of [css, settingsCss]) {
 assert.match(css, /var\(--ws-accent\)/, "the accent is the application's");
 assert.doesNotMatch(section, /documentElement|dataset\.pyDesign/, "the section never styles the document");
 assert.doesNotMatch(readFileSync("src/components/polysemy/parts.tsx", "utf8"), /py-dialog/, "dialogs are the application's own");
-for (const id of ["standard", "manuscript", "lexicon"]) assert.match(preferences, new RegExp(`id: "${id}"`), `table style ${id}`);
+for (const id of ["standard", "manuscript", "lexicon", "codex", "broadsheet", "atelier"]) assert.match(preferences, new RegExp(`id: "${id}"`), `table style ${id}`);
+for (const id of ["cards", "table", "focus"]) assert.match(preferences, new RegExp(`id: "${id}"`), `Atelier view ${id}`);
+
+// The filling styles keep their colours to themselves: every hard-coded colour sits in a rule scoped to
+// Codex or Broadsheet (their paper) or to their samples in Settings; Atelier uses the palette and the
+// language tones only. Nothing reaches the document or the rest of the application.
+const filling = readFileSync("src/components/polysemy/polysemy-styles.css", "utf8");
+assert.doesNotMatch(filling, /!important/, "no !important");
+assert.doesNotMatch(filling, /(^|\n)\s*(html|body|:root)\s*[{,]/, "the document itself is never styled");
+for (const rule of filling.replace(/\/\*[\s\S]*?\*\//g, "").split("}")) {
+  if (!/#[0-9a-f]{3,8}\b|rgb\(/i.test(rule)) continue;
+  const selector = rule.slice(0, rule.indexOf("{"));
+  assert.match(selector, /data-table-style="(codex|broadsheet)"/, `a colour of its own only on Codex or Broadsheet paper: ${selector.trim().slice(0, 80)}`);
+}
+assert.match(section, /import "\.\/polysemy-styles\.css"/, "the collection page loads the filling styles");
+assert.match(section, /isFillingStyle/, "coverage and gaps appear only with Codex, Broadsheet or Atelier");
 for (const id of ["library", "index", "workspace"]) assert.match(preferences, new RegExp(`id: "${id}"`), `collections layout ${id}`);
 assert.match(preferences, /"standard"\)/, "the standard table is the default, and a saved Nocturne falls back to it");
 assert.match(readFileSync("src/components/SettingsModal.tsx", "utf8"), /id: "polysemy", label: "Polysemy"/, "Settings has a Polysemy tab");
