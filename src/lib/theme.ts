@@ -3,13 +3,7 @@ import { readTheme, writeTheme, type ThemePreference } from "./workspaceMemory";
 
 export const PALETTES = [
   { id: "slate", label: "Slate", detail: "Blue grey" },
-  { id: "forest", label: "Forest", detail: "Graphite with sage accents" },
-  { id: "sepia", label: "Sepia", detail: "Parchment and copper" },
-  { id: "neutral", label: "Neutral", detail: "Graphite and white" },
-  { id: "editorial", label: "Editorial", detail: "Salmon paper and teal" },
-  { id: "atelier", label: "Atelier", detail: "Ivory and burgundy" },
-  { id: "aegean", label: "Aegean", detail: "Cobalt and sea glass" },
-  { id: "marigold", label: "Marigold", detail: "Gold and graphite" },
+  { id: "neutral", label: "Neutral", detail: "Graphite with sea-glass accents" },
 ] as const;
 
 export type PalettePreference = (typeof PALETTES)[number]["id"];
@@ -19,10 +13,18 @@ const EVENT = "heuresis:appearance-changed";
 export const DESIGNS = [
   { id: "classic", label: "Classic", detail: "Dashboard above collections" },
   { id: "refined", label: "Refined", detail: "Collections first, large serif headings" },
-  { id: "aperture", label: "Aperture", detail: "Top navigation, gallery grid" },
-  { id: "forma", label: "Forma", detail: "Split dashboard, compact controls" },
-  { id: "studio", label: "Studio", detail: "Centred column, right navigation" },
+  { id: "nocturne", label: "Nocturne", detail: "Dark throughout, soft lit panels" },
+  { id: "ledger", label: "Ledger", detail: "Brown paper, ruled and square" },
 ] as const;
+
+/** Designs that bring their own colours: they set the palette and the light or dark mode themselves. */
+export const DESIGN_THEMES: Partial<Record<DesignPreference, { palette: string; mode: "light" | "dark" }>> = {
+  nocturne: { palette: "nocturne", mode: "dark" },
+  ledger: { palette: "ledger", mode: "light" },
+};
+export function designTheme(design: DesignPreference = readDesign()) {
+  return DESIGN_THEMES[design] ?? null;
+}
 
 export type DesignPreference = (typeof DESIGNS)[number]["id"];
 const DESIGN_KEY = "heuresis.design.v1";
@@ -65,10 +67,12 @@ export function effectiveTheme(preference: ThemePreference): "light" | "dark" {
 /** One source of truth across main, Capture and Cosmos windows. */
 export function applyAppearance(mode: ThemePreference = readTheme(), palette: PalettePreference = readPalette()) {
   if (typeof document === "undefined") return;
-  const resolved = effectiveTheme(mode);
+  const design = readDesign();
+  const fixed = designTheme(design);
+  const resolved = fixed?.mode ?? effectiveTheme(mode);
   document.documentElement.dataset.theme = resolved;
-  document.documentElement.dataset.palette = palette;
-  document.documentElement.dataset.design = readDesign();
+  document.documentElement.dataset.palette = fixed?.palette ?? palette;
+  document.documentElement.dataset.design = design;
   document.documentElement.style.colorScheme = resolved;
   const hex = getComputedStyle(document.documentElement).getPropertyValue("--ws-page").trim();
   const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');

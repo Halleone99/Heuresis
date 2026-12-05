@@ -1,6 +1,6 @@
 /* Polysemy: the multilingual vocabulary library, drawn in Heuresis's own palette (--ws-*), controls
    (ws-button, ws-icon-button, ws-menu-list, ws-dialog, ws-field, EmptyState) and interface designs
-   (--ws-radius, --ws-radius-lg, page titles in the sans for Studio, Aperture and Forma).
+   (--ws-radius, --ws-radius-lg).
    Only the vocabulary table has optional styles (Settings → Polysemy → Table style): they change
    its type and rules, never its colours. Scoped to .py-. */
 
@@ -17,11 +17,6 @@
 .py-masthead { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 20px; padding-bottom: 18px; border-bottom: 1px solid var(--ws-line); }
 .py-masthead h1 { margin: 0; color: var(--ws-ink); font: 400 clamp(32px, 3.4vw, 40px)/1.05 var(--ws-display); letter-spacing: -.02em; }
 .py-masthead p { margin: 6px 0 0; color: var(--ws-muted); font: 13.5px/1.45 var(--ws-sans); }
-/* Studio, Aperture and Forma set page titles in the sans, as everywhere else in Heuresis. */
-:root:is([data-design="aperture"], [data-design="forma"], [data-design="studio"]) .py-root :is(.py-masthead h1, .py-intro h1, .py-nav-head h2, .py-card-open strong) {
-  font-family: var(--ws-sans); font-weight: var(--design-title-weight, 600); letter-spacing: var(--design-letter-spacing, -.03em);
-}
-
 .py-mark { display: grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: var(--ws-radius, 10px); background: var(--ws-accent-soft); color: var(--ws-accent); }
 .py-languages { color: var(--ws-muted); font: 500 12px/1.4 var(--ws-sans); }
 .py-description { color: var(--ws-text); font: 13px/1.5 var(--ws-sans); overflow-wrap: anywhere; }

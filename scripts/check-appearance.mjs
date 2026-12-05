@@ -3,7 +3,9 @@ import { readFileSync } from "node:fs";
 const css = readFileSync("src/theme/palettes.css", "utf8");
 const html = readFileSync("index.html", "utf8");
 const js = readFileSync("src/lib/theme.ts", "utf8");
-const expected = ["slate", "forest", "sepia", "neutral", "editorial", "atelier", "aegean", "marigold"];
+const expected = ["slate", "neutral"];
+// Designs with their own colours: one fixed mode each.
+const ownColours = [["nocturne", "dark"], ["ledger", "light"]];
 const keys = ["ws-page", "ws-surface", "ws-raised", "ws-sunken", "ws-ink", "ws-text", "ws-muted", "ws-accent", "ws-primary", "ws-on-primary", "ws-card", "ws-card-secondary"];
 function luminance(hex) {
   const values = hex.slice(1).match(/.{2}/g).map((value) => parseInt(value, 16) / 255)
@@ -15,8 +17,9 @@ function ratio(a, b) {
   return (Math.max(x, y) + .05) / (Math.min(x, y) + .05);
 }
 let combinations = 0;
-for (const palette of expected) for (const mode of ["light", "dark"]) {
-  const re = new RegExp('\\[data-palette-preview="' + palette + '"\\]\\s*\\{([^}]+)\\}');
+const combos = [...expected.flatMap((palette) => [[palette, "light"], [palette, "dark"]]), ...ownColours];
+for (const [palette, mode] of combos) {
+  const re = new RegExp('\\[data-(?:palette|design)-preview="' + palette + '"\\]\\s*\\{([^}]+)\\}');
   const start = css.indexOf(':root[data-palette="' + palette + '"][data-theme="' + mode + '"],');
   const match = start >= 0 ? css.slice(start, css.indexOf("}", start) + 1).match(re) : null;
   assert.ok(match, `Missing ${palette}/${mode}`);
@@ -50,9 +53,14 @@ for (const key of ["heuresis.theme.v1", "heuresis.palette.v1", "heuresis.design.
 }
 
 
-for (const design of ["classic", "refined", "aperture", "forma", "studio"]) {
+for (const design of ["classic", "refined", "nocturne", "ledger"]) {
   assert.ok(html.includes(`"${design}"`), `Pre-paint script must support ${design}`);
   assert.ok(js.includes(`id: "${design}"`), `Design choices must support ${design}`);
+}
+for (const retired of ["aperture", "forma", "studio", "forest", "sepia", "editorial", "atelier", "aegean", "marigold"]) {
+  assert.ok(!js.includes(`id: "${retired}"`), `${retired} is retired and must not be offered in Settings`);
+  assert.ok(!/\[[^\]]*"slate"[^\]]*\]\.includes\(saved\)/.test(html) || !html.match(/\[[^\]]*"slate"[^\]]*\]\.includes\(saved\)/)[0].includes(`"${retired}"`),
+    `${retired} is retired and must not be restored before paint`);
 }
 
 const files = {
