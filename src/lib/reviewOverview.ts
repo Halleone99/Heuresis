@@ -10,6 +10,7 @@ import { inReview, legacyExerciseTimes, readAcquisition } from "./learningStage"
 import { loadLearnOverview, stateForCycle, type LearnOverview } from "./learnRounds";
 import { isLearnCard, learnStatus } from "./learnSession";
 import { loadStudySetup, type StudyTemplate } from "./study";
+import { readRedFlag } from "./redFlags";
 
 /**
  * Counts for NEW · LEARN · REVIEW. The three never overlap:
@@ -66,8 +67,25 @@ type Counts = {
   curveRecallPercent: number;
   curveMeasured: number;
 };
+/** First acquisition not started yet · first acquisition in progress · came back from Review (later cycle). */
+export type LearnKind = "first" | "learn" | "relearn";
+/** What the Study launcher needs to filter a session without loading cards again. */
+export type CardFacet = {
+  tags: Array<{ id: string; name: string }>;
+  favourite: boolean;
+  important: boolean;
+  /** Same rule as Review's "Frequently missed": two or more Again grades. */
+  missed: boolean;
+  learnKind?: LearnKind;
+};
 export type TopicReviewSummary = Counts & {
   packId: string;
+  /** Unsorted cards (New), in topic order. */
+  newCardIds: string[];
+  /** Cards carrying a red flag, whatever their phase. */
+  redFlagCount: number;
+  /** Facets for every id listed in newCardIds, learnActionableCardIds and readyCardIds. */
+  facets: Record<string, CardFacet>;
   /** Cards to include in an explicitly requested full-topic review. */
   readyCardIds: string[];
   learnActionableCardIds: string[];
@@ -97,6 +115,16 @@ function eventsByCard(events: GradeEvent[] | null) {
     groups.set(event.cardId, current);
   }
   return groups;
+}
+
+function facetOf(card: CardWithStats, learnKind?: LearnKind): CardFacet {
+  return {
+    tags: card.tags.map((tag) => ({ id: tag.id, name: tag.name })),
+    favourite: card.favourite,
+    important: card.data["_review_important"] === "true" || card.tags.some((tag) => tag.name.toLowerCase() === "important"),
+    missed: (card.stats?.again_count ?? 0) >= 2,
+    learnKind,
+  };
 }
 
 type TopicData = { pack: PackWithType; cards: CardWithStats[]; templates: StudyTemplate[]; defaultTemplateId: string | null; history: GradeEvent[] | null };
@@ -140,10 +168,12 @@ export async function loadReviewOverview(packs: PackWithType[], now = Date.now()
       learnExercisesToday: activity?.attemptsToday ?? 0, learnExercisesLast7: activity?.attemptsWeek ?? 0,
       learnScoredLast7: activity?.attemptsWeek ?? 0, learnCorrectLast7: activity?.correctWeek ?? 0,
       reviewedToday: 0, reverseTomorrow: 0, newReady: 0, newToday: 0, newLast7: 0, reviewsLast7: 0, readyCardIds: [], masteredCardIds: [], learnActionableCardIds: [],
+      newCardIds: [], redFlagCount: 0, facets: {},
       curveRecognise: 0, curveRecall: 0, curveExplain: 0, curveApply: 0, curveLongTerm: 0, curveDueWeek: 0, curveRecallPercent: 0, curveMeasured: 0,
     };
 
     for (const card of cards) {
+      if (readRedFlag(card)) summary.redFlagCount += 1;
       const acquisition = readAcquisition(card.data);
       const transitions = acquisition.history;
       for (const event of transitions) {
@@ -175,7 +205,12 @@ export async function loadReviewOverview(packs: PackWithType[], now = Date.now()
         if (at >= sevenDayStart.getTime()) summary.learnExercisesLast7 += 1;
         if (new Date(at).toDateString() === today) summary.learnExercisesToday += 1;
       }
-      if (!cardHasCompletedSort(card)) { summary.newReady += 1; continue; }
+      if (!cardHasCompletedSort(card)) {
+        summary.newReady += 1;
+        summary.newCardIds.push(card.id);
+        summary.facets[card.id] = facetOf(card);
+        continue;
+      }
       // Count newly classified cards independently from their current study phase.
       const sortedAt = card.data[SORTED_AT_KEY];
       if (typeof sortedAt === "string" && sortedAt && Number.isFinite(Date.parse(sortedAt))) {
@@ -213,6 +248,7 @@ export async function loadReviewOverview(packs: PackWithType[], now = Date.now()
         if (learn.available && (status === "ready" || !learningState?.blockedToday)) {
           if (status === "started") summary.learnActionableCardIds.unshift(card.id);
           else summary.learnActionableCardIds.push(card.id);
+          summary.facets[card.id] = facetOf(card, acquisition.cycle > 1 ? "relearn" : status === "fresh" ? "first" : "learn");
         }
         continue;
       }
@@ -236,7 +272,10 @@ export async function loadReviewOverview(packs: PackWithType[], now = Date.now()
         const chance = recallChance(progress.curve, now);
         if (chance !== null) { summary.curveRecallPercent += Math.round(chance * 100); summary.curveMeasured += 1; }
       }
-      if (reviewEligible(progress, grades, card.stats.last_encountered_at, false, now, directions)) summary.readyCardIds.push(card.id);
+      if (reviewEligible(progress, grades, card.stats.last_encountered_at, false, now, directions)) {
+        summary.readyCardIds.push(card.id);
+        summary.facets[card.id] = facetOf(card);
+      }
       if (reviewEligibleForMode(progress, grades, card.stats.last_encountered_at, true, now, directions)) summary.masteredCardIds.push(card.id);
       if (grades && reviewedSuccessfullyToday(grades, now) && pair.length && progress.pendingDirections?.length === 1) {
         summary.reverseTomorrow += 1;

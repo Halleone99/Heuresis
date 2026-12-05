@@ -104,8 +104,8 @@ export default function LibraryView({ collections, packs, newCardsWallpaper, onO
   const refreshReviews = () => setReviewRevision((previous) => previous + 1);
 
   async function startNewCards(requestedPacks: PackWithType[], count: number, storageKey: string, {
-    order = "topic", resume,
-  }: { order?: NewCardOrder; resume?: OpenStudySession } = {}) {
+    order = "topic", resume, cardIds,
+  }: { order?: NewCardOrder; resume?: OpenStudySession; cardIds?: string[] } = {}) {
     const eligiblePacks = requestedPacks.filter((pack) => modePacks.some((item) => item.id === pack.id));
     if (!Number.isInteger(count) || count < 1 || newOpening || !eligiblePacks.length) return;
     setNewOpening(true);
@@ -113,7 +113,9 @@ export default function LibraryView({ collections, packs, newCardsWallpaper, onO
     try {
       const [cardsByTopic, tags] = await Promise.all([Promise.all(eligiblePacks.map((pack) => listCards(pack.id))), listTags()]);
       const cards = cardsByTopic.flat();
-      const unsorted = cards.filter((card) => !cardHasCompletedSort(card));
+      // The Study launcher may narrow New to particular cards (tags chosen in its popup).
+      const allowed = cardIds ? new Set(cardIds) : null;
+      const unsorted = cards.filter((card) => !cardHasCompletedSort(card) && (!allowed || allowed.has(card.id)));
       if (!unsorted.length) {
         rememberOpenStudy(null, storageKey);
         refreshReviews(); setNewError("No unclassified cards remain in this selection."); return;
@@ -131,7 +133,7 @@ export default function LibraryView({ collections, packs, newCardsWallpaper, onO
     } finally { setNewOpening(false); }
   }
 
-  async function startReview(size: number, scopedPacks: PackWithType[]) {
+  async function startReview(size: number, scopedPacks: PackWithType[], cardIdsByPack?: Record<string, string[]>) {
     if (!reviewOverview || reviewOpening || !Number.isInteger(size) || size < 1) return;
     scopedPacks = scopedPacks.filter((pack) => modePacks.some((item) => item.id === pack.id));
     let remaining = size;
@@ -139,7 +141,7 @@ export default function LibraryView({ collections, packs, newCardsWallpaper, onO
     // The scope and topic order come directly from the subject picker.
     for (const pack of scopedPacks) {
       if (remaining <= 0) break;
-      const cards = (reviewOverview.topics[pack.id]?.readyCardIds ?? []).slice(0, remaining);
+      const cards = (cardIdsByPack?.[pack.id] ?? reviewOverview.topics[pack.id]?.readyCardIds ?? []).slice(0, remaining);
       if (!cards.length) continue;
       entries.push({ packId: pack.id, cardIds: cards });
       remaining -= cards.length;
@@ -426,8 +428,8 @@ export default function LibraryView({ collections, packs, newCardsWallpaper, onO
         dailyLimits={dailyLimits} opening={newOpening || learningOpening || reviewOpening} error={newError}
         onReview={(ids, topicId) => { setReviewLaunchIds(ids); setReviewLaunchTopicId(topicId ?? null); setReviewsOpen(true); }}
         onRedFlags={() => setRedFlagsOpen(true)}
-        onStartReview={(count, scopedPacks) => void startReview(count, scopedPacks)}
-        onStartNew={(eligible, count, order) => void startNewCards(eligible, count, newSessionKey, { order })}
+        onStartReview={(count, scopedPacks, cardIdsByPack) => void startReview(count, scopedPacks, cardIdsByPack)}
+        onStartNew={(eligible, count, order, cardIds) => void startNewCards(eligible, count, newSessionKey, { order, cardIds })}
         onResumeNew={previousNew?.kind === "new" ? (scopedPacks) =>
           void startNewCards(scopedPacks, previousNew.remainingIds.length, newSessionKey, { resume: previousNew }) : undefined}
         onStartLearning={(eligible, scopeTitle, cardIds) => void startLearning(eligible, scopeTitle, cardIds)} /> : null;
