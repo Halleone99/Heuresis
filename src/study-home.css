@@ -380,4 +380,8 @@
   .sh-launch-row{grid-template-columns:1fr;gap:7px}
   .sh-launch .sh-session-confirm{min-height:50px}
 }
+/* Phones with the bottom section bar: the sheet sits just above it, never underneath. */
+@media (pointer:coarse) and (max-width:759px){
+  .sh-top-v2 .sh-session-pop.sh-launch{bottom:calc(65px + env(safe-area-inset-bottom));max-height:calc(82vh - 65px);padding-bottom:16px;box-shadow:0 -12px 40px rgba(0,0,0,.28)}
+}
 @media(prefers-reduced-motion:reduce){.sh-top-v2 .sh-session-pop.sh-launch{animation:none}.sh-top-v2 .sh-stage{transition:none}}

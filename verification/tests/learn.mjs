@@ -737,7 +737,7 @@ const scenarios = {
     await chooseStage(page, "review");
     check(await stat(page, "Due now") === "1", "Chinese · HSK 2 — Time: one card due in Review");
     const reviewPagePromise = context.waitForEvent("page");
-    await startFromPopup(page);
+    await page.click(".sh-start");
     await page.locator(".sh-session-pop").waitFor();
     const allNew = page.locator(".sh-launch-size .sh-pill");
     if (await allNew.count()) await allNew.click();
