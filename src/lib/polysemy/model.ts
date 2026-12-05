@@ -209,3 +209,71 @@ export function collectionEntries(collectionId: string, memberships: PolyMembers
 export function collectionLanguages(collection: PolyCollection) {
   return collection.layout.flatMap((item) => "lang" in item ? [item.lang] : []);
 }
+
+// ------------------------------------------------------------------ typesetting and coverage (Codex, Broadsheet, Atelier)
+
+/** Each language's name in itself, for column heads and empty cells ("Deutsch", "Русский"). */
+const NATIVE: Record<PolyLang, string> = {
+  zh: "中文", de: "Deutsch", ru: "Русский", en: "English", fr: "Français", es: "Español", it: "Italiano", ja: "日本語", ko: "한국어",
+};
+export const languageNative = (lang: PolyLang) => NATIVE[lang] ?? languageLabel(lang);
+
+const ARTICLES: Partial<Record<PolyLang, RegExp>> = {
+  de: /^(der|die|das)\s+(\S.*)$/i,
+  fr: /^(le|la|les)\s+(\S.*)$/i,
+  es: /^(el|la|los|las)\s+(\S.*)$/i,
+  it: /^(il|lo|la|i|gli|le)\s+(\S.*)$/i,
+};
+const ELIDED: Partial<Record<PolyLang, RegExp>> = { fr: /^(l['’])(\S.*)$/i, it: /^(l['’])(\S.*)$/i };
+
+/**
+ * A word as it is set, not as it is typed: the article apart from the noun ("die" + "Sünde",
+ * "l’" + "autostima") so the noun can lead. `space` says whether a space follows the article.
+ */
+export function splitArticle(lang: PolyLang, value: string): { article: string; word: string; space: boolean } {
+  const clean = value.trim();
+  const spaced = ARTICLES[lang]?.exec(clean);
+  if (spaced) return { article: spaced[1], word: spaced[2], space: true };
+  const elided = ELIDED[lang]?.exec(clean);
+  if (elided) return { article: elided[1].replace("'", "’"), word: elided[2], space: false };
+  return { article: "", word: clean, space: false };
+}
+
+/** "Ashamed; embarrassing" → the first sense leads, the others follow in italics. */
+export function splitSenses(value: string): { lead: string; rest: string } {
+  const parts = value.split(/\s*;\s*/).map((part) => part.trim()).filter(Boolean);
+  return { lead: parts[0] ?? value.trim(), rest: parts.slice(1).join("; ") };
+}
+
+export const hasWord = (entry: PolyEntry, lang: PolyLang) => Boolean(entry.words[lang]?.text.trim());
+
+export type Coverage = {
+  /** Words written in each language. */
+  per: Partial<Record<PolyLang, number>>;
+  entries: number; filled: number; total: number; gaps: number;
+  /** Entries with a word in every language. */
+  complete: number;
+  percent: number;
+};
+
+/** How much of a collection is written: per language, and overall. Blank rows do not count. */
+export function coverageOf(entries: PolyEntry[], languages: PolyLang[]): Coverage {
+  const counted = entries.filter((entry) => !isBlank(entry));
+  const per: Coverage["per"] = {};
+  let filled = 0;
+  for (const lang of languages) {
+    const count = counted.filter((entry) => hasWord(entry, lang)).length;
+    per[lang] = count;
+    filled += count;
+  }
+  const total = counted.length * languages.length;
+  const complete = counted.filter((entry) => languages.every((lang) => hasWord(entry, lang))).length;
+  return { per, entries: counted.length, filled, total, gaps: total - filled, complete, percent: total ? Math.round((filled / total) * 100) : 0 };
+}
+
+/** The entries that still miss a word, in their order, with the languages they miss. */
+export function gapsOf(entries: PolyEntry[], languages: PolyLang[]) {
+  return entries.filter((entry) => !isBlank(entry))
+    .map((entry) => ({ entry, missing: languages.filter((lang) => !hasWord(entry, lang)) }))
+    .filter((item) => item.missing.length > 0);
+}

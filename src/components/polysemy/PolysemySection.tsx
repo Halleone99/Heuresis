@@ -6,13 +6,15 @@ import {
   type LayoutItem, type PolyCollection, type PolyLang,
 } from "../../lib/polysemy/model";
 import { polysemyError } from "../../lib/polysemy/store";
-import { usePolysemyHomeLayout, usePolysemyTableStyle } from "../../lib/polysemy/design";
+import { isFillingStyle, usePolysemyHomeLayout, usePolysemyTableStyle, usePolysemyView, writePolysemyView } from "../../lib/polysemy/design";
 import { EmptyState, useConfirm } from "../workspace/ui";
 import { useWorkspace } from "../workspace/WorkspaceContext";
 import { PolysemyProvider, usePolysemy } from "./PolysemyData";
 import { PolysemyTable, type TableHandle } from "./PolysemyTable";
+import { CardsView, CoverageBar, FocusView, NextToFill, ViewSwitch } from "./PolysemyFill";
 import { PolyDialog, PolyMenu, useAnchoredPanel } from "./parts";
 import "./polysemy.css";
+import "./polysemy-styles.css";
 
 registerCatalogueFonts();
 
@@ -264,8 +266,15 @@ function CollectionView({ collection, focusFirst, onFocused, back }: { collectio
   const table = useRef<TableHandle | null>(null) as MutableRefObject<TableHandle | null>;
   const count = poly.countOf(collection.id);
   const typingFirst = useRef(focusFirst);
-  // Opening a collection puts focus on its title, unless it was just created and opens ready for typing.
-  useEffect(() => { if (!typingFirst.current) heading.current?.focus({ preventScroll: true }); }, [collection.id]);
+  const style = usePolysemyTableStyle();
+  const filling = isFillingStyle(style);
+  const chosenView = usePolysemyView();
+  const view = style === "atelier" ? chosenView : "table";
+  const fill = () => { if (style === "atelier") writePolysemyView("focus"); else table.current?.fillNextGap(); };
+  // Opening a collection puts focus on its title, unless it was just created and opens ready for typing,
+  // or opens in Focus, which puts it on the first missing word.
+  const openedInFocus = useRef(view === "focus");
+  useEffect(() => { if (!typingFirst.current && !openedInFocus.current) heading.current?.focus({ preventScroll: true }); }, [collection.id]);
 
   return <div className="py-collection-view">
     {confirmElement}
@@ -274,19 +283,27 @@ function CollectionView({ collection, focusFirst, onFocused, back }: { collectio
       {back ? <button type="button" className="py-back" onClick={() => poly.navigate({ view: "home" })}><ArrowLeft size={14} /> Polysemy</button> : null}
       <div className="py-head-row">
         <div className="py-intro">
+          {filling ? <span className="py-kicker">Polysemy</span> : null}
           <h1 ref={heading} tabIndex={-1}>{collection.title}</h1>
           <p className="py-meta"><LanguageLine collection={collection} /><span>{entryCount(count)}</span>
             <span className={`py-saving${poly.saving ? " is-on" : ""}`} aria-live="polite">{poly.saving ? "Saving…" : ""}</span></p>
           {collection.description ? <p className="py-description">{collection.description}</p> : null}
         </div>
         <div className="py-actions">
-          <button type="button" className="ws-button is-small" onClick={() => table.current?.addRow()}><Plus size={14} /> New row</button>
+          {style === "atelier" ? <ViewSwitch view={view} /> : null}
+          {view !== "focus" ? <button type="button" className="ws-button is-small" onClick={() => table.current?.addRow()}><Plus size={14} /> New row</button> : null}
           <ColumnsPanel collection={collection} />
           <PolyMenu label="Collection actions" items={() => menu(collection)} />
         </div>
       </div>
     </header>
-    <PolysemyTable collection={collection} focusFirst={focusFirst} onFocused={onFocused} handle={table} />
+    {filling && view !== "focus" ? <div className="py-fillbar">
+      <CoverageBar collection={collection} onFill={fill} />
+      {style === "broadsheet" ? <NextToFill collection={collection} /> : null}
+    </div> : null}
+    {view === "cards" ? <CardsView collection={collection} handle={table} focusFirst={focusFirst} onFocused={onFocused} />
+      : view === "focus" ? <FocusView collection={collection} onDone={() => writePolysemyView("cards")} />
+      : <PolysemyTable collection={collection} focusFirst={focusFirst} onFocused={onFocused} handle={table} typeset={filling ? style : null} />}
   </div>;
 }
 
