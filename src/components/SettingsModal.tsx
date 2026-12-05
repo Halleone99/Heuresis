@@ -88,7 +88,8 @@ function AppearanceSettings() {
     </div>
     <div className="appearance-designs appearance-sidebar-styles">
       <h3>Sidebar</h3>
-      <div className="appearance-design-options appearance-sidebar-options" role="group" aria-label="Sidebar style">
+      {ownColours ? <p className="appearance-sidebar-note">{designLabel} draws its own sidebar. Choose Classic or Refined to use one of these sidebar styles.</p> : null}
+      <div className="appearance-design-options appearance-sidebar-options" role="group" aria-label="Sidebar style" hidden={Boolean(ownColours)}>
         {SIDEBAR_STYLES.map((option) => <button key={option.id} className="appearance-palette appearance-design" type="button"
           aria-label={option.label} aria-describedby={"sidebar-detail-" + option.id} aria-pressed={sidebarStyle === option.id} onClick={() => chooseSidebarStyle(option.id)}>
           <span className="sidebar-style-preview" data-sidebar-preview={option.id} aria-hidden="true">
