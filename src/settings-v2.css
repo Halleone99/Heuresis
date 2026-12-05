@@ -423,7 +423,6 @@
 .settings-modal summary::-webkit-details-marker { display: none; }
 .settings-modal details[open] > summary > svg { transform: rotate(180deg); }
 .settings-disclosure .card-colours-editor { padding: 8px 0 2px; }
-.settings-disclosure .card-colours-grid { grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); }
 
 .settings-number {
   width: 74px;
