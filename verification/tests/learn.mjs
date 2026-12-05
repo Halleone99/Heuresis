@@ -99,10 +99,18 @@ async function chooseStage(page, stage) {
 async function chooseView(page, view) {
   await hit(page.locator('.sh-view-switch button:has-text("' + view + '")'));
 }
+/** Start opens the session popup for the chosen stage; its own Start opens the session. */
+async function startFromPopup(page, { tap = false } = {}) {
+  const start = page.locator(".sh-start");
+  if (tap) await start.tap(); else await hit(start);
+  const confirm = page.locator(".sh-launch .sh-session-confirm");
+  await confirm.waitFor();
+  if (tap) await confirm.tap(); else await hit(confirm);
+}
 async function startLearn(page) {
   await chooseStage(page, "learn");
   await page.locator(".sh-start:not([disabled])").waitFor();
-  await hit(page.locator(".sh-start"));
+  await startFromPopup(page);
   await page.locator(".lrn").waitFor();
 }
 // The new stage bar and Today pane replace the legacy statistics tiles.
@@ -127,15 +135,17 @@ async function stat(page, label) {
   if (label === "Exercises today") return (await page.locator(".sh-today-facts li:first-child strong").innerText()).trim();
   throw new Error("Unknown Study statistic: " + label);
 }
+/** Collections sit on a rail (All, then one symbol per collection); a second click on the chosen one lists its topics. */
 async function pickScope(page, subject, topic) {
-  await hit(page.locator(".sh-picker-trigger"));
-  if (!subject) { await hit(page.locator('.sh-pane-subject:has-text("All subjects")')); return; }
-  const item = page.locator('.sh-pane-subject:has-text("' + subject + '")').first();
-  if (topic) {
-    // Hover exposes the second pane without choosing the whole collection.
-    await item.hover();
-    await hit(page.locator('.sh-pane-topic:has-text("' + topic + '")').first());
-  } else await hit(item);
+  if (!subject) { await hit(page.locator(".sh-rail-all")); return; }
+  const pill = page.locator('.sh-rail-pill[aria-label="' + subject + '"]');
+  if (!(await pill.isVisible())) await hit(page.locator(".sh-rail-toggle"));
+  const pane = page.locator(".sh-topic-pane");
+  if ((await pill.getAttribute("aria-pressed")) !== "true") await hit(pill);
+  if (!topic && (await pill.getAttribute("aria-pressed")) === "true" && !(await page.locator(".sh-rail-topic").count())) return;
+  if (!(await pane.isVisible())) await hit(pill);
+  await pane.waitFor();
+  await hit(pane.locator(".sh-pane-topic").filter({ hasText: topic ?? "All of " + subject }).first());
 }
 async function openNewPopover(page) {
   await chooseStage(page, "new");
@@ -144,8 +154,9 @@ async function openNewPopover(page) {
 }
 async function startAllNew(page) {
   await openNewPopover(page);
-  await hit(page.locator(".sh-session-options button:last-child"));
-  await hit(page.locator(".sh-session-confirm"));
+  const all = page.locator(".sh-launch-size .sh-pill");
+  if (await all.count()) await hit(all);
+  await hit(page.locator(".sh-launch .sh-session-confirm"));
 }
 
 
@@ -434,7 +445,7 @@ const scenarios = {
     await page.waitForTimeout(1200);
     check(await page.locator(".lrn").count() === 0, "a session that was closed is not reopened by a refresh");
     check(await page.locator('.sh-stage.tone-learn.on').count() === 1, "the mode selector is still on Learn");
-    await page.click(".sh-start");
+    await startFromPopup(page);
     await page.locator(".lrn").waitFor();
     await waitExercise(page, 4);
     check(await points(page) === "20/50 points", "Start resumes the unfinished card first, at exercise 4 with 20/50");
@@ -535,7 +546,9 @@ const scenarios = {
       await openStudy(page);
       check(await page.locator(".red-flags").count() === 0, "Study has no standalone red flags panel");
       await page.locator(".sh-stage.tone-review").click();
-      await page.getByRole("button", { name: "Review red flags", exact: true }).click();
+      await page.click(".sh-start");
+      await page.getByRole("button", { name: "Red flags", exact: true }).click();
+      await page.locator(".sh-launch .sh-session-confirm").click();
       await page.getByRole("region", { name: "Red flags review" }).waitFor();
     };
     const reloadFlags = async () => { await page.reload(); await openFlags(); };
@@ -674,7 +687,7 @@ const scenarios = {
     const expectedInLearn = new Set([manual, hard, "已经"]).size;
     check(Number(learningCount) === expectedInLearn && readyCount === "0",
       "each distinct relearned card counts once; an earlier Ready round never carries into a new cycle");
-    await page.click(".sh-start");
+    await startFromPopup(page);
     await page.locator(".lrn").waitFor();
     await waitExercise(page, 1);
     check(await sql(`select string_agg(cycle || ':' || round_number || ':' || status, ',' order by cycle) from heuresis_learn_rounds r join heuresis_cards c on c.id = r.card_id where c.data->>'term' = '已经'`) !== ""
@@ -700,7 +713,7 @@ const scenarios = {
     await chooseStage(page, "learn");
     check(germanNew === "5" && await stat(page, "Learning") === "1", "the chosen subject stays selected across New, Learn and Review (German: 5 new, 1 learning)");
     // Start in Learn mode opens Learn, with the cards of the chosen subject only.
-    await page.click(".sh-start");
+    await startFromPopup(page);
     await page.locator(".lrn").waitFor();
     await waitExercise(page, 1);
     check(/Card 1 of 1/.test(await page.locator(".lrn-context").innerText()) && /German/.test(await page.locator(".lrn-context strong").innerText()), "Start in Learn opens Learn with the German card only (Card 1 of 1)");
@@ -726,8 +739,9 @@ const scenarios = {
     const reviewPagePromise = context.waitForEvent("page");
     await page.click(".sh-start");
     await page.locator(".sh-session-pop").waitFor();
-    await page.locator(".sh-session-options button:last-child").click();
-    await page.locator(".sh-session-confirm").click();
+    const allNew = page.locator(".sh-launch-size .sh-pill");
+    if (await allNew.count()) await allNew.click();
+    await page.locator(".sh-launch .sh-session-confirm").click();
     const reviewPage = await reviewPagePromise;
     await reviewPage.locator(".review-top-progress > span:first-child").waitFor();
     check(await page.locator(".lrn").count() === 0, "Start in Review opens the Review window directly, not Learn");
@@ -785,7 +799,7 @@ const scenarios = {
     check(await sql("select count(*) from heuresis_learn_rounds where status = 'completed'") === "3", "three rounds completed and stored");
     check(await page.evaluate(() => document.documentElement.style.overflow) === "", "leaving Learn lets the page behind scroll again");
     // Start now offers the two cards that are ready and were not moved yet.
-    await page.locator(".sh-start").tap();
+    await startFromPopup(page, { tap: true });
     await page.locator(".lrn-summary").waitFor();
     check(/2 cards are ready for Review/.test(await page.locator(".lrn-title").innerText()), "Start then shows the two cards still waiting to be moved");
     await page.screenshot({ path: `${shots}/43-phone-finished.png` });
@@ -890,7 +904,7 @@ const scenarios = {
     check(!(await page.evaluate(() => document.querySelector("#root").hasAttribute("inert"))), "closing Learn gives the app back");
     await page.waitForTimeout(1200);
     check(await stat(page, "Ready for Review") === "2" && await stat(page, "Learning") === "0", "two cards are ready for Review, none still learning");
-    await page.click(".sh-start");
+    await startFromPopup(page);
     await page.locator(".lrn-summary").waitFor();
     await page.screenshot({ path: `${shots}/50-finished-ready.png` });
     check(/2 cards are ready for Review/.test(await page.locator(".lrn-title").innerText()), "with nothing left to learn, Start shows the cards that are ready");
@@ -926,7 +940,7 @@ const scenarios = {
     await chooseStage(page, "learn");
     check(await stat(page, "Learning") === "1" && await stat(page, "Ready for Review") === "1", "a card that had reached 100 points stays Ready; one at 40 stays in Learn");
     check(await stat(page, "Exercises today") === "14", "their 14 earlier exercises still count as activity");
-    await page.click(".sh-start");
+    await startFromPopup(page);
     await page.locator(".lrn").waitFor();
     await waitExercise(page, 1);
     check(await sql("select c.data->>'term' from heuresis_learn_rounds r join heuresis_cards c on c.id = r.card_id where r.status = 'active'") === "以后", "Learn starts with the card that still needs work");
@@ -952,6 +966,7 @@ const scenarios = {
     check(await stat(page, "Learning") === "1", "Learn still knows which cards are in Learn");
     check(/database update/.test(await page.locator(".sh-notice").innerText()), "Learn says that a database update is needed");
     await page.click(".sh-start");
+    if (await page.locator(".sh-launch .sh-session-confirm:not([disabled])").count()) await page.click(".sh-launch .sh-session-confirm");
     // The same element first says "Preparing your exercises…".
     const explained = await page.locator('.lrn-state:has-text("Learn is almost ready")').waitFor({ timeout: 10000 }).then(() => true, () => false);
     check(explained && /database update/.test(await page.locator(".lrn-state").innerText()), "starting Learn explains it instead of failing");
@@ -962,7 +977,8 @@ const scenarios = {
       "Review remains empty but offers access to red-flag recovery");
     await page.locator(".sh-stage.tone-review").click();
     check(await page.locator(".sh-start").isDisabled(), "Ordinary review cannot start with zero due cards");
-    check(await page.getByRole("button", { name: "Review red flags", exact: true }).isEnabled(), "Red-flag recovery remains accessible");
+    await page.click(".sh-start");
+    check(await page.getByRole("button", { name: "Red flags", exact: true }).isEnabled(), "Red-flag recovery remains accessible");
   },
 };
 

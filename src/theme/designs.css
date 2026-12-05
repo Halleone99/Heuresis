@@ -388,3 +388,52 @@
 :root[data-theme][data-design="ledger"] .heuresis-desktop[data-sidebar] .hw-lesson { border-radius: 0; background: var(--ws-page); border-color: #c8b197; }
 :root[data-theme][data-design="ledger"] .heuresis-desktop[data-sidebar] :is(.hw-lesson-end, .hw-capture-hint):hover { background: rgb(43 32 25 / .06); }
 :root[data-theme][data-design="ledger"] .heuresis-desktop[data-sidebar] .hw-capture-hint { border-color: #c8b197; }
+
+/* ======================================================================
+   Study top (collection rail, Start popup) in Nocturne and Ledger.
+   The base styles live in study-home.css and use theme variables only.
+   ====================================================================== */
+/* Nocturne: soft, rounded, mono labels, Caslon figures */
+:root[data-theme][data-design="nocturne"] .study-home :is(.sh-rail-all, .sh-rail-pill) { border-color: var(--ws-line-strong); background: var(--ws-page); }
+:root[data-theme][data-design="nocturne"] .study-home :is(.sh-rail-all, .sh-rail-pill).on {
+  border-color: color-mix(in srgb, var(--ws-accent) 40%, transparent);
+  background: color-mix(in srgb, var(--ws-accent) 12%, transparent);
+}
+:root[data-theme][data-design="nocturne"] .study-home .sh-rail-pill { font-family: "Libre Caslon Display", Georgia, serif; }
+:root[data-theme][data-design="nocturne"] .study-home .sh-session-pop.sh-launch { border-radius: 24px; border-color: var(--ws-line); background: var(--ws-surface); }
+:root[data-theme][data-design="nocturne"] .study-home .sh-launch-head h3 { font-family: "Libre Caslon Display", Georgia, serif; }
+:root[data-theme][data-design="nocturne"] .study-home :is(.sh-launch-label, .sh-launch-size label) {
+  font-family: var(--nc-mono); font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase;
+}
+:root[data-theme][data-design="nocturne"] .study-home .sh-learn-kinds button { border-radius: 14px; }
+:root[data-theme][data-design="nocturne"] .study-home .sh-learn-kinds strong { font-family: "Libre Caslon Display", Georgia, serif; }
+:root[data-theme][data-design="nocturne"] .study-home :is(.sh-tag-search, .sh-launch-size input) { border-radius: 12px; background: var(--ws-page); }
+:root[data-theme][data-design="nocturne"] .study-home .sh-launch .sh-session-confirm { border-radius: 14px; }
+
+/* Ledger: square corners, hairline rules, heavy rule over the popup, serif */
+:root[data-theme][data-design="ledger"] .study-home :is(.sh-rail-all, .sh-rail-pill, .sh-rail-topic, .sh-rail-topic button,
+  .sh-pill, .sh-tag, .sh-flag, .sh-tag-search-toggle, .sh-slider-nav, .sh-learn-kinds button, .sh-launch-x,
+  .sh-tag-search, .sh-launch-size input, .sh-launch .sh-session-confirm) { border-radius: 0; }
+:root[data-theme][data-design="ledger"] .study-home :is(.sh-rail-all, .sh-rail-pill) { border-color: var(--lg-rule); }
+:root[data-theme][data-design="ledger"] .study-home .sh-rail-pill { font-family: var(--lg-serif); }
+:root[data-theme][data-design="ledger"] .study-home :is(.sh-rail-all, .sh-rail-pill).on {
+  border-color: var(--ws-ink); background: rgb(125 42 32 / .06); box-shadow: inset 0 -3px var(--ws-accent);
+}
+:root[data-theme][data-design="ledger"] .study-home .sh-session-pop.sh-launch {
+  border: 1px solid #ddc9b0; border-top: var(--lg-panel-rule); border-radius: 0; box-shadow: var(--ws-shadow-2);
+}
+:root[data-theme][data-design="ledger"] .study-home .sh-launch::before { display: none; }
+:root[data-theme][data-design="ledger"] .study-home .sh-launch-head h3 { font-family: var(--lg-display); }
+:root[data-theme][data-design="ledger"] .study-home :is(.sh-launch-label, .sh-launch-size label) { letter-spacing: .06em; text-transform: uppercase; font-size: 10.5px; }
+:root[data-theme][data-design="ledger"] .study-home :is(.sh-pill, .sh-tag) { box-shadow: inset 0 0 0 1px var(--lg-rule); }
+:root[data-theme][data-design="ledger"] .study-home .sh-pill.on { box-shadow: inset 0 0 0 1px var(--ws-ink); background: rgb(125 42 32 / .06); }
+:root[data-theme][data-design="ledger"] .study-home .sh-tag.on { background: var(--ws-ink); color: var(--ws-page); box-shadow: none; }
+:root[data-theme][data-design="ledger"] .study-home .sh-learn-kinds button { border-color: var(--lg-rule); }
+:root[data-theme][data-design="ledger"] .study-home .sh-learn-kinds button.on { border-color: var(--ws-ink); background: rgb(116 82 28 / .1); }
+:root[data-theme][data-design="ledger"] .study-home .sh-learn-kinds strong { font-family: var(--lg-serif); }
+:root[data-theme][data-design="ledger"] .study-home :is(.sh-tag-search, .sh-launch-size input) { border-color: var(--lg-rule); }
+:root[data-theme][data-design="ledger"] .study-home .sh-launch-size { border-top-color: var(--lg-rule); }
+:root[data-theme][data-design="ledger"] .study-home .sh-filter-sep { background: var(--lg-rule); }
+@media (max-width: 759px) {
+  :root[data-theme][data-design="ledger"] .study-home .sh-session-pop.sh-launch { border-inline: 0; border-bottom: 0; }
+}
