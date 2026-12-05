@@ -1,5 +1,5 @@
-/* Settings → Polysemy. Schematic previews drawn in the active palette (--ws-*): they show arrangement
-   and type, never a colour scheme of their own. */
+/* Settings → Polysemy. Layout previews are schematic, in the active palette (--ws-*). Design samples are
+   a small Polysemy page drawn by the section's own rules (polysemy.css, designs.css), reduced with zoom. */
 .pys { display: grid; gap: 26px; }
 .pys-group h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 4px; }
 .pys-group > p { max-width: 640px; margin: 0 0 12px; color: var(--ws-muted); font: 12.5px/1.55 var(--ws-sans); }
@@ -8,14 +8,14 @@
 .pys-option { display: grid; align-content: start; gap: 6px; padding: 0; border: 0; background: none; color: var(--ws-ink); text-align: left; cursor: pointer; }
 .pys-option > strong { display: flex; align-items: center; gap: 6px; font: 600 13.5px var(--ws-sans); }
 .pys-option > span:last-child { color: var(--ws-muted); font: 12px/1.45 var(--ws-sans); }
-.pys-preview, .pys-table {
+.pys-preview {
   display: grid; height: 120px; padding: 12px; overflow: hidden; border: 1px solid var(--ws-line);
   border-radius: var(--ws-radius, 10px); background: var(--ws-page); transition: border-color .15s ease, box-shadow .15s ease;
 }
-.pys-option:hover :is(.pys-preview, .pys-table) { border-color: var(--ws-accent-line); }
-.pys-option[aria-pressed="true"] :is(.pys-preview, .pys-table) { border-color: var(--ws-accent); box-shadow: 0 0 0 1px var(--ws-accent); }
+.pys-option:hover .pys-preview { border-color: var(--ws-accent-line); }
+.pys-option[aria-pressed="true"] .pys-preview { border-color: var(--ws-accent); box-shadow: 0 0 0 1px var(--ws-accent); }
 .pys-option:focus-visible { outline: none; }
-.pys-option:focus-visible :is(.pys-preview, .pys-table) { outline: 2px solid var(--ws-accent); outline-offset: 2px; }
+.pys-option:focus-visible .pys-preview { outline: 2px solid var(--ws-accent); outline-offset: 2px; }
 
 .pys-preview i { display: block; border: 1px solid var(--ws-line); border-radius: 4px; background: var(--ws-surface); }
 .pys-preview :is(b, em, s) { display: block; height: 5px; border-radius: 3px; background: var(--ws-line-strong); }
@@ -34,17 +34,28 @@
 .pys-preview.is-workspace > span:last-child { gap: 0; border: 1px solid var(--ws-line); border-radius: 4px; background: var(--ws-raised); }
 .pys-preview.is-workspace > span:last-child i { height: 17px; border: 0; border-bottom: 1px solid var(--ws-line); border-radius: 0; background: none; }
 
-.pys-table { align-content: start; padding: 6px 10px; background: var(--ws-raised); }
-.pys-row { display: grid; grid-template-columns: 14px repeat(3, minmax(0, 1fr)); align-items: baseline; border-bottom: 1px solid var(--ws-line); }
-.pys-row:last-child { border-bottom: 0; }
-.pys-row > * { overflow: hidden; padding: 6px 5px 5px; font-style: normal; font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
-.pys-row > em { padding: 0; color: var(--ws-muted); font: 9px var(--ws-sans); text-align: right; }
-.pys-row > i { color: var(--ws-ink); font: 600 8.5px var(--ws-sans); letter-spacing: .07em; text-transform: uppercase; }
-.pys-row > b { color: var(--ws-ink); font: 400 12px var(--ws-serif); }
-.pys-row.is-head { border-bottom-color: var(--ws-line-strong); }
-.pys-table[data-table-style="manuscript"] .pys-row > b { font: 400 13.5px "EB Garamond", var(--ws-serif); }
-.pys-table[data-table-style="manuscript"] .pys-row > em { padding-right: 3px; border-right: 3px double var(--ws-accent-line); }
-.pys-table[data-table-style="lexicon"] .pys-row.is-head { border-bottom-color: var(--ws-ink); }
-.pys-table[data-table-style="lexicon"] .pys-row > :is(b, i) + :is(b, i) { border-left: 1px solid var(--ws-line); }
-.pys-table[data-table-style="lexicon"] .pys-row > b.is-lead { font-weight: 600; }
-@media (max-width: 760px) { .pys-options { grid-template-columns: minmax(0, 1fr); } }
+
+/* Designs: the sample above, the choice below; the whole card answers the click. */
+.pys-designs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 14px; }
+.pys-design { position: relative; display: grid; gap: 7px; }
+.pys-sample-frame {
+  height: 150px; overflow: hidden; border: 1px solid var(--ws-line); border-radius: var(--ws-radius, 10px);
+  background: var(--ws-page); transition: border-color .15s ease, box-shadow .15s ease; pointer-events: none;
+}
+.pys-design:hover .pys-sample-frame { border-color: var(--ws-accent-line); }
+.pys-design[data-selected] .pys-sample-frame { border-color: var(--ws-accent); box-shadow: 0 0 0 1px var(--ws-accent); }
+.pys-design:has(button:focus-visible) .pys-sample-frame { outline: 2px solid var(--ws-accent); outline-offset: 2px; }
+.pys-design > button { display: grid; gap: 3px; padding: 0; border: 0; background: none; color: var(--ws-ink); text-align: left; cursor: pointer; }
+.pys-design > button::after { content: ""; position: absolute; inset: 0; }
+.pys-design > button:focus-visible { outline: none; }
+.pys-design > button strong { display: flex; align-items: center; gap: 6px; font: 600 13.5px var(--ws-sans); }
+.pys-design > button span { color: var(--ws-muted); font: 12px/1.45 var(--ws-sans); }
+.pys-sample { display: grid; grid-template-columns: 230px 380px; gap: 18px; align-items: start; width: 668px; padding: 20px; zoom: .6; }
+.pys-sample .py-card-open { min-height: 0; cursor: default; }
+.pys-sample .py-card-menu { display: none; }
+.pys-sample .py-sheet { overflow: hidden; }
+.pys-sample .py-table { table-layout: fixed; }
+.pys-sample .py-table th { position: static; }
+.pys-sample .py-rownum { display: inline-block; text-align: center; }
+.pys-sample .py-sub { margin-top: -6px; }
+@media (max-width: 760px) { .pys-options, .pys-designs { grid-template-columns: minmax(0, 1fr); } }

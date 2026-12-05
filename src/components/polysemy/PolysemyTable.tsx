@@ -5,8 +5,12 @@ import {
   cellOf, collectionLanguages, isBlank, languageLabel, layoutId, parsePastedRows, readCell,
   type CellKey, type LayoutItem, type PolyCollection, type PolyColumn, type PolyEntry, type PolyLang,
 } from "../../lib/polysemy/model";
+import { usePolysemyDesign } from "../../lib/polysemy/design";
 import { usePolysemy } from "./PolysemyData";
 import { PolyMenu, type PolyMenuItem } from "./parts";
+
+/** One canvas for measuring column text, shared by every table. */
+let measureCanvas: CanvasRenderingContext2D | null = null;
 
 /** Lets the collection header start a new row in the table. */
 export type TableHandle = { addRow: () => void };
@@ -313,19 +317,56 @@ export function PolysemyTable({ collection, focusFirst, onFocused, handle }: {
     setFocus({ entryId: lastId, key: input.dataset.key as CellKey });
   }
 
-  // Each column is at least as wide as its longest entry needs (words in the serif, your own columns in
-  // the smaller sans); room left over is shared in the same proportions. When the window is narrower than
-  // the columns need, the table scrolls sideways instead of cutting words short.
-  // Measured when rows are added or columns change, not on every keystroke, so columns never shift while typing.
-  const needs = useMemo(() => layout.map((item) => {
-    const lang = "lang" in item;
-    const label = lang ? languageLabel(item.lang) : columns.get(item.column)?.name ?? "";
+  // Each column is at least as wide as its longest entry needs; room left over is shared in the same
+  // proportions. When the window is narrower than the columns need, the table scrolls sideways instead
+  // of cutting words short. Widths are measured in the fonts the cells actually use (every design sets
+  // its words, notes and labels differently), again once the web fonts have arrived; before the first
+  // paint they are estimated. Measured when rows are added or columns change, not on every keystroke,
+  // so columns never shift while typing.
+  const design = usePolysemyDesign();
+  const [fontsReady, setFontsReady] = useState(0);
+  useEffect(() => {
+    const again = () => setFontsReady((count) => count + 1);
+    again();
+    document.fonts?.addEventListener?.("loadingdone", again);
+    return () => document.fonts?.removeEventListener?.("loadingdone", again);
+  }, []);
+  const needs = useMemo(() => {
+    const root = sheet.current;
+    const context = root ? (measureCanvas ??= document.createElement("canvas").getContext("2d")) : null;
+    const fontOf = (selector: string) => {
+      const element = root?.querySelector(selector);
+      if (!element || !context) return null;
+      const style = getComputedStyle(element);
+      return { font: style.font || `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`,
+        spacing: style.letterSpacing === "normal" ? "0px" : style.letterSpacing, upper: style.textTransform === "uppercase" };
+    };
+    const fonts = {
+      word: fontOf(".py-cell.is-word:not(.is-cjk) .py-input"), cjk: fontOf(".py-cell.is-cjk .py-input"),
+      field: fontOf(".py-cell.is-field .py-input"), note: fontOf(".py-sub"), label: fontOf(".py-th span"),
+    };
+    const width = (text: string, font: ReturnType<typeof fontOf>, perLetter: number) => {
+      if (!text) return 0;
+      if (!font || !context) return text.length * perLetter;
+      context.font = font.font;
+      if ("letterSpacing" in context) (context as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = font.spacing;
+      return context.measureText(font.upper ? text.toUpperCase() : text).width;
+    };
     const entries = live.current.rows.map(({ entry }) => entry);
-    const text = Math.max(0, ...entries.map((entry) => (lang ? entry.words[item.lang]?.text : entry.fields[item.column])?.length ?? 0));
-    const note = lang ? Math.max(0, ...entries.map((entry) => Math.max(entry.words[item.lang]?.grammar?.length ?? 0, entry.words[item.lang]?.reading?.length ?? 0))) : 0;
-    const need = Math.max(text * (lang ? 9.3 : 7.4), note * 6.6, label.length * 8.6) + 30;
-    return Math.ceil(Math.min(lang ? 320 : 260, Math.max(lang ? 120 : 92, need)));
-  }), [layout, rows.length, collection.id, columns]); // eslint-disable-line react-hooks/exhaustive-deps
+    return layout.map((item) => {
+      const lang = "lang" in item;
+      const label = lang ? languageLabel(item.lang) : columns.get(item.column)?.name ?? "";
+      const cjk = lang && (item.lang === "zh" || item.lang === "ja");
+      const textFont = lang ? (cjk ? fonts.cjk ?? fonts.word : fonts.word) : fonts.field;
+      let text = 0, note = 0;
+      for (const entry of entries) {
+        text = Math.max(text, width((lang ? entry.words[item.lang]?.text : entry.fields[item.column]) ?? "", textFont, lang ? (cjk ? 17 : 9.3) : 7.4));
+        if (lang) note = Math.max(note, width(entry.words[item.lang]?.grammar ?? "", fonts.note, 6.6), width(entry.words[item.lang]?.reading ?? "", fonts.note, 6.6));
+      }
+      const need = Math.max(text, note, width(label, fonts.label, 8.6)) + 34;
+      return Math.ceil(Math.min(lang ? 360 : 280, Math.max(lang ? 120 : 92, need)));
+    });
+  }, [layout, rows.length, collection.id, columns, design, fontsReady]); // eslint-disable-line react-hooks/exhaustive-deps
   const fixed = 64 + 46 + (sense ? 170 : 0);
   const minWidth = fixed + needs.reduce((sum, value) => sum + value, 0);
   const spare = Math.max(0, sheetWidth - 2 - minWidth);

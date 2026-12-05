@@ -94,23 +94,41 @@ assert.doesNotMatch(css, /--c-(cinnabar|amber|indigo|sage)/, "no per-language co
 assert.doesNotMatch(css, /:focus-within\s+\.py-sub/, "the grammar line's height is not tied to focus");
 assert.match(readFileSync("src/components/polysemy/PolysemyTable.tsx", "utf8"), /pointerup[\s\S]*data-editing|data-editing[\s\S]*pointerup/, "the grammar line closes only after a press ends");
 
-// Native to Heuresis: every colour comes from the application's palette (--ws-*). Polysemy defines no
-// palette of its own, never styles the document, and its table styles change type and rules only.
+// Native to Heuresis: every surface comes from the application's palette (--ws-*). Polysemy never styles
+// the document. Its three designs (designs.css) add only their own marks, each declared once as a --pyd-*
+// token (ivory, brass, bordeaux and gilt): no other rule there carries a colour of its own.
 const settingsCss = readFileSync("src/components/polysemy/settings.css", "utf8");
+const designsCss = readFileSync("src/components/polysemy/designs.css", "utf8");
 const section = readFileSync("src/components/polysemy/PolysemySection.tsx", "utf8");
 const preferences = readFileSync("src/lib/polysemy/design.ts", "utf8");
 for (const sheet of [css, settingsCss]) {
   assert.doesNotMatch(sheet, /#[0-9a-f]{3,8}\b|rgba?\(/i, "no hard-coded colours: the palette decides");
   assert.doesNotMatch(sheet, /--py-(paper|ink|accent|sheet|text|muted|rule)/, "no Polysemy palette tokens");
+}
+for (const sheet of [css, settingsCss, designsCss]) {
   assert.doesNotMatch(sheet, /html\[data-py|:root\[data-py/, "nothing applied to the whole document");
   assert.doesNotMatch(sheet, /!important/, "no !important");
 }
+const designDeclarations = designsCss.replace(/\/\*[\s\S]*?\*\//g, "").split(/[;{}]/).map((part) => part.trim()).filter(Boolean);
+for (const declaration of designDeclarations) {
+  if (/#[0-9a-f]{3,8}\b|rgba?\(/i.test(declaration)) assert.match(declaration, /^--pyd-[a-z-]+\s*:/, `a design colour outside its --pyd-* marks: ${declaration}`);
+}
+for (const id of ["library", "instrument", "athenaeum"]) {
+  assert.match(designsCss, new RegExp(`\\.py-root\\[data-py-design="${id}"\\]`), `design ${id} is drawn`);
+  assert.match(designsCss, new RegExp(`:root\\[data-theme="dark"\\] :is\\(\\.py-root, \\.pys-sample\\)\\[data-py-design="${id}"\\]`), `design ${id} has dark marks`);
+}
+assert.match(designsCss, /background: var\(--ws-surface\)|background: var\(--ws-raised\)/, "design surfaces are the palette's");
+for (const [, selector, body] of designsCss.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+  if (/\bth\b/.test(selector)) assert.doesNotMatch(body, /(^|;)\s*position\s*:/, `a design must not move header cells (they are sticky): ${selector.trim()}`);
+}
 assert.match(css, /var\(--ws-accent\)/, "the accent is the application's");
 assert.doesNotMatch(section, /documentElement|dataset\.pyDesign/, "the section never styles the document");
+assert.match(section, /data-py-design=\{design\}/, "the design is set on Polysemy's own root");
 assert.doesNotMatch(readFileSync("src/components/polysemy/parts.tsx", "utf8"), /py-dialog/, "dialogs are the application's own");
-for (const id of ["standard", "manuscript", "lexicon"]) assert.match(preferences, new RegExp(`id: "${id}"`), `table style ${id}`);
+for (const id of ["standard", "library", "instrument", "athenaeum"]) assert.match(preferences, new RegExp(`id: "${id}"`), `design ${id}`);
 for (const id of ["library", "index", "workspace"]) assert.match(preferences, new RegExp(`id: "${id}"`), `collections layout ${id}`);
-assert.match(preferences, /"standard"\)/, "the standard table is the default, and a saved Nocturne falls back to it");
+assert.match(preferences, /manuscript: "athenaeum", lexicon: "library"/, "earlier table styles carry over to the nearest design");
+assert.match(preferences, /"standard", FORMER\)/, "Heuresis is the default design; anything unknown falls back to it");
 assert.match(readFileSync("src/components/SettingsModal.tsx", "utf8"), /id: "polysemy", label: "Polysemy"/, "Settings has a Polysemy tab");
 const table = readFileSync("src/components/polysemy/PolysemyTable.tsx", "utf8");
 assert.match(table, /isComposing \|\| event\.keyCode === 229\) return;/, "keys belong to an input method while it composes");
