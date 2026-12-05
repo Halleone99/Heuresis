@@ -1,15 +1,18 @@
 import { useSyncExternalStore } from "react";
 
 /**
- * Polysemy's presentation preferences. Both live on this device, like the other appearance
- * choices, and neither touches the application's palette or interface design:
- * - the table style only changes how the vocabulary table is set (type, rules);
+ * Polysemy's presentation preferences. Both live on this device, like the other appearance choices:
+ * - the design sets Polysemy's type, rules and marks. "Heuresis" is the app's own look; the other three
+ *   are named after, and drawn in the manner of, the sidebar styles (Settings → Appearance → Sidebar).
+ *   Every surface still comes from the palette, so each follows light and dark and the interface design;
+ *   a design adds only its own marks (ivory, brass, bordeaux and gilt);
  * - the home layout decides how collections are laid out (for review: one will be kept).
  */
-export const POLYSEMY_TABLE_STYLES = [
-  { id: "standard", label: "Standard", detail: "Heuresis's own table: serif words, sans labels, quiet rules." },
-  { id: "manuscript", label: "Manuscript", detail: "Garamond words and a double margin rule, in the theme's colours." },
-  { id: "lexicon", label: "Lexicon", detail: "Column rules and the first language set as a headword." },
+export const POLYSEMY_DESIGNS = [
+  { id: "standard", label: "Heuresis", detail: "The app's own look, in your palette." },
+  { id: "library", label: "The Scholarly Library", detail: "Caslon titles, serif words, ivory marks and quiet rules." },
+  { id: "instrument", label: "The Intellectual Instrument", detail: "Hairlines, a scale down the margin, figures in DM Mono." },
+  { id: "athenaeum", label: "The Private Athenaeum", detail: "Bound in bordeaux, ruled in gilt, set in Garamond." },
 ] as const;
 
 export const POLYSEMY_HOME_LAYOUTS = [
@@ -18,19 +21,20 @@ export const POLYSEMY_HOME_LAYOUTS = [
   { id: "workspace", label: "Workspace", detail: "Collections on the left, the open table beside them." },
 ] as const;
 
-export type PolysemyTableStyle = (typeof POLYSEMY_TABLE_STYLES)[number]["id"];
+export type PolysemyDesign = (typeof POLYSEMY_DESIGNS)[number]["id"];
 export type PolysemyHomeLayout = (typeof POLYSEMY_HOME_LAYOUTS)[number]["id"];
 
-// The style key keeps its original name so earlier choices survive: "manuscript" and "lexicon"
-// carry over as table styles; "nocturne" (a whole-page dark design) falls back to the standard table.
-const STYLE_KEY = "heuresis.polysemy.design.v1";
+// The key keeps its original name so earlier choices survive: the former table styles become the
+// nearest design (Manuscript → Athenaeum, Lexicon → Scholarly Library); anything else → Heuresis.
+const DESIGN_KEY = "heuresis.polysemy.design.v1";
+const FORMER: Record<string, PolysemyDesign> = { manuscript: "athenaeum", lexicon: "library" };
 const LAYOUT_KEY = "heuresis.polysemy.layout.v1";
 const EVENT = "heuresis-polysemy-design-changed";
 
-function read<T extends string>(key: string, options: readonly { id: T }[], fallback: T): T {
+function read<T extends string>(key: string, options: readonly { id: T }[], fallback: T, former: Record<string, T> = {}): T {
   try {
-    const saved = localStorage.getItem(key);
-    return options.find((option) => option.id === saved)?.id ?? fallback;
+    const saved = localStorage.getItem(key) ?? "";
+    return options.find((option) => option.id === saved)?.id ?? former[saved] ?? fallback;
   } catch { return fallback; }
 }
 function write(key: string, value: string) {
@@ -43,9 +47,9 @@ function subscribe(callback: () => void): () => void {
   return () => { window.removeEventListener(EVENT, callback); window.removeEventListener("storage", callback); };
 }
 
-export const readPolysemyTableStyle = () => read<PolysemyTableStyle>(STYLE_KEY, POLYSEMY_TABLE_STYLES, "standard");
+export const readPolysemyDesign = () => read<PolysemyDesign>(DESIGN_KEY, POLYSEMY_DESIGNS, "standard", FORMER);
 export const readPolysemyHomeLayout = () => read<PolysemyHomeLayout>(LAYOUT_KEY, POLYSEMY_HOME_LAYOUTS, "library");
-export const writePolysemyTableStyle = (style: PolysemyTableStyle) => write(STYLE_KEY, style);
+export const writePolysemyDesign = (design: PolysemyDesign) => write(DESIGN_KEY, design);
 export const writePolysemyHomeLayout = (layout: PolysemyHomeLayout) => write(LAYOUT_KEY, layout);
-export const usePolysemyTableStyle = () => useSyncExternalStore(subscribe, readPolysemyTableStyle, () => "standard" as const);
+export const usePolysemyDesign = () => useSyncExternalStore(subscribe, readPolysemyDesign, () => "standard" as const);
 export const usePolysemyHomeLayout = () => useSyncExternalStore(subscribe, readPolysemyHomeLayout, () => "library" as const);

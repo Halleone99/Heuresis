@@ -1,0 +1,318 @@
+/* Polysemy designs (Settings → Polysemy → Design), drawn in the manner of the three sidebar styles.
+   Every surface, ink and line still comes from the palette (--ws-*), so each design follows light and
+   dark, the colour theme and the interface design. A design brings only its marks, declared once as
+   --pyd-* below: ivory (the Scholarly Library), brass (the Intellectual Instrument), bordeaux and gilt
+   (the Private Athenaeum). "Heuresis" (standard) is polysemy.css alone.
+   Scoped to .py-root (and the Settings samples, .pys-sample); nothing is applied to the document. */
+
+/* ======================================================================================
+   Marks, light and dark
+   ====================================================================================== */
+:is(.py-root, .pys-sample)[data-py-design="library"] {
+  --pyd-mark: #75603a; --pyd-soft: rgb(117 96 58 / .075); --pyd-line: rgb(117 96 58 / .24);
+}
+:root[data-theme="dark"] :is(.py-root, .pys-sample)[data-py-design="library"] {
+  --pyd-mark: #e9dfcc; --pyd-soft: rgb(233 223 204 / .07); --pyd-line: rgb(233 223 204 / .17);
+}
+:is(.py-root, .pys-sample)[data-py-design="instrument"] {
+  --pyd-bar: var(--ws-ink); --pyd-brass: #7a673c; --pyd-soft: rgb(122 103 60 / .09);
+  --pyd-mono: "DM Mono", ui-monospace, monospace;
+  --ws-radius: 2px; --ws-radius-sm: 2px; --ws-radius-lg: 3px;
+}
+:root[data-theme="dark"] :is(.py-root, .pys-sample)[data-py-design="instrument"] {
+  --pyd-bar: #f4f2ec; --pyd-brass: #d8c9a6; --pyd-soft: rgb(216 201 166 / .08);
+}
+:is(.py-root, .pys-sample)[data-py-design="athenaeum"] {
+  --pyd-garamond: "EB Garamond", Garamond, Georgia, serif;
+  --pyd-leather: linear-gradient(180deg, #5f0f1c 0%, #4a0a14 55%, #3a0710 100%);
+  --pyd-gilt: #c9ab6e; --pyd-vellum: #f6e9cf; --pyd-spine-shade: rgb(0 0 0 / .25);
+  --pyd-gilt-ink: #85652a; --pyd-rule: rgb(133 101 42 / .34); --pyd-soft: rgb(133 101 42 / .08); --pyd-wine: rgb(122 31 43 / .085);
+  --ws-radius: 3px; --ws-radius-sm: 2px; --ws-radius-lg: 4px;
+}
+:root[data-theme="dark"] :is(.py-root, .pys-sample)[data-py-design="athenaeum"] {
+  --pyd-gilt-ink: #e0c78f; --pyd-rule: rgb(201 171 110 / .3); --pyd-soft: rgb(201 171 110 / .075); --pyd-wine: rgb(138 36 51 / .2);
+}
+
+/* ======================================================================================
+   A — The Scholarly Library. A reading room: Caslon titles, serif words, quiet rules,
+   and the sidebar's ivory bookmark wherever something is open or current.
+   ====================================================================================== */
+.py-root[data-py-design="library"] { --py-word-size: 17px; }
+.py-root[data-py-design="library"] .py-masthead { padding-bottom: 22px; border-bottom: 0; }
+.py-root[data-py-design="library"] .py-masthead h1 { font-size: clamp(34px, 3.4vw, 42px); }
+.py-root[data-py-design="library"] .py-masthead p { font: italic 15px/1.45 var(--ws-serif); }
+.py-root[data-py-design="library"] .py-mark { display: none; }
+.py-root[data-py-design="library"] .py-languages { font: 400 12px/1.45 var(--ws-sans); letter-spacing: .01em; }
+.py-root[data-py-design="library"] .py-preview { color: var(--ws-ink); font: italic 15.5px/1.45 var(--ws-serif); }
+
+.py-root[data-py-design="library"] .py-cards { gap: 6px 40px; margin-top: 0; }
+.py-root[data-py-design="library"] .py-card { border: 0; border-top: 1px solid var(--pyd-line); border-radius: 0; background: transparent; box-shadow: none; }
+.py-root[data-py-design="library"] .py-card:hover { background: transparent; }
+.py-root[data-py-design="library"] .py-card::before {
+  content: ""; position: absolute; left: 0; top: -1px; width: 56px; height: 2px; background: var(--pyd-mark);
+  transform: scaleX(.35); transform-origin: left; opacity: .55; transition: transform .2s ease, opacity .2s ease;
+}
+.py-root[data-py-design="library"] .py-card:is(:hover, :focus-within)::before { transform: none; opacity: 1; }
+.py-root[data-py-design="library"] .py-card-open { gap: 5px; min-height: 0; padding: 20px 4px 18px 0; }
+.py-root[data-py-design="library"] .py-card .py-card-menu { top: 16px; right: 0; }
+.py-root[data-py-design="library"] .py-card-open:focus-visible { outline-offset: 4px; }
+.py-root[data-py-design="library"] .py-card-open strong { font-size: 25px; line-height: 1.12; }
+.py-root[data-py-design="library"] .py-card-open .py-languages { margin-bottom: 6px; }
+.py-root[data-py-design="library"] .py-card-open .py-preview { margin-top: 10px; }
+.py-root[data-py-design="library"] .py-card-foot { padding-top: 14px; font: italic 13.5px var(--ws-serif); font-variant-numeric: oldstyle-nums; }
+.py-root[data-py-design="library"] .py-card-foot svg { transform: translateX(-4px); opacity: 0; transition: transform .2s ease, opacity .2s ease; }
+.py-root[data-py-design="library"] .py-card:is(:hover, :focus-within) .py-card-foot svg { transform: none; opacity: 1; }
+.py-root[data-py-design="library"] .py-card-foot svg { color: var(--pyd-mark); }
+
+.py-root[data-py-design="library"] .py-index { border: 0; border-top: 1px solid var(--pyd-line); border-bottom: 1px solid var(--pyd-line); border-radius: 0; background: transparent; }
+.py-root[data-py-design="library"] .py-index-head { color: var(--ws-muted); font: 500 12px/1 var(--ws-sans); letter-spacing: 0; text-transform: none; border-bottom-color: var(--pyd-line); }
+.py-root[data-py-design="library"] .py-index-row { position: relative; min-height: 66px; }
+.py-root[data-py-design="library"] .py-index-row::after {
+  content: ""; position: absolute; left: 0; top: 14px; bottom: 14px; width: 2px; border-radius: 2px; background: var(--pyd-mark); opacity: 0; transition: opacity .15s ease;
+}
+.py-root[data-py-design="library"] .py-index-row:is(:hover, :focus-within)::after { opacity: 1; }
+.py-root[data-py-design="library"] .py-index-row:hover { background: var(--pyd-soft); }
+.py-root[data-py-design="library"] .py-index-copy strong { font: 400 20px/1.2 var(--ws-display); letter-spacing: -.005em; }
+.py-root[data-py-design="library"] .py-index-row:hover .py-index-copy strong { color: var(--ws-ink); }
+.py-root[data-py-design="library"] .py-index-row .is-count { font: 400 16px var(--ws-serif); font-variant-numeric: oldstyle-nums; }
+
+.py-root[data-py-design="library"] .py-nav-head { border-bottom-color: var(--pyd-line); }
+.py-root[data-py-design="library"] .py-nav li button { position: relative; border-radius: 8px; }
+.py-root[data-py-design="library"] .py-nav li button:hover { background: var(--pyd-soft); }
+.py-root[data-py-design="library"] .py-nav li button.is-active { background: var(--pyd-soft); box-shadow: none; }
+.py-root[data-py-design="library"] .py-nav li button.is-active::before { content: ""; position: absolute; left: 0; top: 9px; bottom: 9px; width: 2px; border-radius: 2px; background: var(--pyd-mark); }
+.py-root[data-py-design="library"] .py-nav li button.is-active strong { color: var(--ws-ink); }
+.py-root[data-py-design="library"] .py-nav-copy strong { font: 400 15px/1.3 var(--ws-serif); }
+.py-root[data-py-design="library"] .py-nav-count { font: 400 14px var(--ws-serif); font-variant-numeric: oldstyle-nums; }
+
+.py-root[data-py-design="library"] .py-intro h1 { font-size: clamp(28px, 2.6vw, 34px); }
+.py-root[data-py-design="library"] .py-intro .py-description { color: var(--ws-text); font: italic 14.5px/1.5 var(--ws-serif); }
+.py-root[data-py-design="library"] .py-saving { color: var(--pyd-mark); }
+
+.py-root[data-py-design="library"] .py-sheet { border-radius: 8px; background: var(--ws-raised); }
+.py-root[data-py-design="library"] .py-table th { height: 40px; border-bottom-color: var(--pyd-line); color: var(--ws-muted); font: 500 12.5px/1.2 var(--ws-sans); letter-spacing: 0; text-transform: none; }
+.py-root[data-py-design="library"] .py-table th.py-th.is-lead { color: var(--ws-ink); }
+.py-root[data-py-design="library"] .py-input { padding-top: 12px; padding-bottom: 10px; }
+.py-root[data-py-design="library"] .py-sub { font: italic 13px/1.35 var(--ws-serif); }
+.py-root[data-py-design="library"] .py-cell.is-field .py-input { font: 400 14.5px/1.45 var(--ws-serif); }
+.py-root[data-py-design="library"] .py-table tbody tr[data-row]:hover td { background: var(--pyd-soft); }
+.py-root[data-py-design="library"] .py-table tbody tr[data-row] td.py-cell:focus-within { background: var(--ws-surface); box-shadow: inset 0 -1.5px 0 var(--pyd-mark), inset 0 0 0 1px var(--pyd-line); }
+.py-root[data-py-design="library"] .py-table tbody tr[data-row]:focus-within td.py-gutter { box-shadow: inset 2px 0 0 var(--pyd-mark); }
+.py-root[data-py-design="library"] .py-table tbody tr.is-selected td { background: color-mix(in srgb, var(--pyd-mark) 13%, transparent); }
+.py-root[data-py-design="library"] .py-rownum { font: 400 13.5px/24px var(--ws-serif); font-variant-numeric: oldstyle-nums; }
+.py-root[data-py-design="library"] .py-rownum:hover { background: var(--pyd-soft); }
+.py-root[data-py-design="library"] .py-table tr.is-selected .py-rownum { background: var(--pyd-mark); color: var(--ws-page); }
+.py-root[data-py-design="library"] .py-table tr:is(.drop-before) td { box-shadow: inset 0 2px 0 var(--pyd-mark); }
+.py-root[data-py-design="library"] .py-table tr:is(.drop-after) td { box-shadow: inset 0 -2px 0 var(--pyd-mark); }
+.py-root[data-py-design="library"] .py-add { font: italic 14px var(--ws-serif); }
+.py-root[data-py-design="library"] .py-add:hover { background: var(--pyd-soft); }
+
+/* ======================================================================================
+   B — The Intellectual Instrument. Precision: hairlines, square corners, a scale down the
+   margin with the current line marked on it, language codes and figures read off in DM Mono.
+   ====================================================================================== */
+.py-root[data-py-design="instrument"] { --py-word: var(--ws-sans); --py-word-size: 15.5px; }
+.py-root[data-py-design="instrument"] .py-lang-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.py-root[data-py-design="instrument"] .py-lang-code { display: inline; }
+.py-root[data-py-design="instrument"] .py-languages { --py-sep: ""; color: var(--pyd-brass); font: 400 11px/1.4 var(--pyd-mono); letter-spacing: .08em; }
+.py-root[data-py-design="instrument"] .py-lang + .py-lang::before { margin: 0 .3em; }
+.py-root[data-py-design="instrument"] .py-preview { --py-sep: "/"; color: var(--ws-text); font: 400 13.5px/1.45 var(--ws-sans); }
+.py-root[data-py-design="instrument"] .py-mark { display: none; }
+
+.py-root[data-py-design="instrument"] .py-masthead { padding-bottom: 16px; border-bottom-color: var(--ws-line-strong); }
+.py-root[data-py-design="instrument"] .py-masthead h1 { font: 500 clamp(28px, 2.8vw, 32px)/1.1 var(--ws-sans); letter-spacing: -.03em; }
+.py-root[data-py-design="instrument"] .py-masthead p { margin-top: 8px; font: 400 11px/1.4 var(--pyd-mono); letter-spacing: .08em; text-transform: uppercase; }
+
+.py-root[data-py-design="instrument"] .py-cards { gap: 12px; }
+.py-root[data-py-design="instrument"] .py-card { background: color-mix(in srgb, var(--ws-surface) 55%, transparent); box-shadow: none; }
+.py-root[data-py-design="instrument"] .py-card:hover { border-color: var(--ws-line-strong); background: var(--ws-surface); }
+.py-root[data-py-design="instrument"] .py-card::before {
+  content: ""; position: absolute; left: -1px; top: -1px; bottom: -1px; width: 2px; background: var(--pyd-bar);
+  opacity: 0; transform: scaleY(.4); transition: opacity .14s ease, transform .14s ease;
+}
+.py-root[data-py-design="instrument"] .py-card:is(:hover, :focus-within)::before { opacity: 1; transform: none; }
+.py-root[data-py-design="instrument"] .py-card-open { gap: 6px; min-height: 172px; padding: 16px 18px 14px; }
+.py-root[data-py-design="instrument"] .py-card-open .py-languages { order: -1; margin-bottom: 8px; }
+.py-root[data-py-design="instrument"] .py-card-open strong { font: 500 19px/1.2 var(--ws-sans); letter-spacing: -.02em; }
+.py-root[data-py-design="instrument"] .py-card-open .py-description { color: var(--ws-muted); font-size: 12.5px; }
+.py-root[data-py-design="instrument"] .py-card-open .py-preview { margin-top: 6px; }
+.py-root[data-py-design="instrument"] .py-card-foot { padding-top: 12px; border-top: 1px solid var(--ws-line); font: 400 10.5px var(--pyd-mono); letter-spacing: .08em; text-transform: uppercase; }
+.py-root[data-py-design="instrument"] .py-card-foot svg { color: var(--ws-muted); }
+.py-root[data-py-design="instrument"] .py-card:hover .py-card-foot svg { color: var(--ws-ink); }
+
+.py-root[data-py-design="instrument"] .py-index { background: color-mix(in srgb, var(--ws-surface) 55%, transparent); }
+.py-root[data-py-design="instrument"] .py-index-head { font: 400 10.5px/1 var(--pyd-mono); letter-spacing: .1em; }
+.py-root[data-py-design="instrument"] .py-index-head, .py-root[data-py-design="instrument"] .py-index-row { grid-template-columns: minmax(0, 1fr) minmax(110px, .3fr) 64px 44px; }
+.py-root[data-py-design="instrument"] .py-index-row { position: relative; min-height: 56px; }
+.py-root[data-py-design="instrument"] .py-index-row::after { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 2px; background: var(--pyd-bar); opacity: 0; transition: opacity .14s ease; }
+.py-root[data-py-design="instrument"] .py-index-row:is(:hover, :focus-within)::after { opacity: 1; }
+.py-root[data-py-design="instrument"] .py-index-row:hover { background: var(--ws-surface); }
+.py-root[data-py-design="instrument"] .py-index-copy strong { font: 500 14.5px/1.35 var(--ws-sans); letter-spacing: -.01em; }
+.py-root[data-py-design="instrument"] .py-index-row:hover .py-index-copy strong { color: var(--ws-ink); }
+.py-root[data-py-design="instrument"] .py-index-row .is-count { font: 400 12.5px var(--pyd-mono); }
+
+/* The scale: one hairline down the collections, a tick for each, the open one marked on it. */
+.py-root[data-py-design="instrument"] .py-nav-head { padding-left: 16px; border-bottom-color: var(--ws-line-strong); }
+.py-root[data-py-design="instrument"] .py-nav-head h2 { font: 500 20px/1.1 var(--ws-sans); letter-spacing: -.025em; }
+@media (min-width: 821px) {
+  .py-root[data-py-design="instrument"] .py-nav ul { position: relative; gap: 0; padding: 6px 0 6px 16px; }
+  .py-root[data-py-design="instrument"] .py-nav ul::before { content: ""; position: absolute; left: 3px; top: 6px; bottom: 6px; width: 1px; background: var(--ws-line-strong); }
+  .py-root[data-py-design="instrument"] .py-nav li button { position: relative; padding: 9px 2px 9px 0; border-radius: 0; }
+  .py-root[data-py-design="instrument"] .py-nav li button::after { content: ""; position: absolute; left: -16px; top: 50%; width: 6px; height: 1px; background: var(--ws-line-strong); }
+  .py-root[data-py-design="instrument"] .py-nav li button::before {
+    content: ""; position: absolute; left: -13.5px; top: 9px; bottom: 9px; width: 2px; background: var(--pyd-bar);
+    opacity: 0; transform: scaleY(.3); transition: opacity .14s ease, transform .14s ease;
+  }
+  .py-root[data-py-design="instrument"] .py-nav li button:hover::before { opacity: .35; transform: scaleY(.6); }
+  .py-root[data-py-design="instrument"] .py-nav li button.is-active::before { opacity: 1; transform: none; }
+}
+.py-root[data-py-design="instrument"] .py-nav li button:hover { background: transparent; }
+.py-root[data-py-design="instrument"] .py-nav li button.is-active { background: transparent; box-shadow: none; }
+.py-root[data-py-design="instrument"] .py-nav li button.is-active strong { color: var(--ws-ink); font-weight: 600; }
+.py-root[data-py-design="instrument"] .py-nav-copy strong { color: var(--ws-text); font: 450 13.5px/1.3 var(--ws-sans); }
+.py-root[data-py-design="instrument"] .py-nav li button:hover strong { color: var(--ws-ink); }
+.py-root[data-py-design="instrument"] .py-nav-count { color: var(--pyd-brass); font: 400 11.5px var(--pyd-mono); }
+
+.py-root[data-py-design="instrument"] .py-back { font: 400 10.5px var(--pyd-mono); letter-spacing: .08em; text-transform: uppercase; }
+.py-root[data-py-design="instrument"] .py-intro h1 { font: 500 clamp(24px, 2.2vw, 28px)/1.15 var(--ws-sans); letter-spacing: -.03em; }
+.py-root[data-py-design="instrument"] .py-meta { font: 400 11px var(--pyd-mono); letter-spacing: .06em; text-transform: uppercase; }
+.py-root[data-py-design="instrument"] .py-saving { color: var(--pyd-brass); }
+
+.py-root[data-py-design="instrument"] .py-sheet { border-color: var(--ws-line-strong); background: color-mix(in srgb, var(--ws-raised) 70%, transparent); }
+.py-root[data-py-design="instrument"] .py-table th { height: 36px; color: var(--ws-muted); font: 500 10.5px/1.2 var(--ws-sans); letter-spacing: .12em; }
+.py-root[data-py-design="instrument"] .py-table th.py-th.is-lead { color: var(--ws-ink); }
+.py-root[data-py-design="instrument"] .py-table :is(td.py-cell + td.py-cell, th.py-th + th.py-th) { border-left: 1px solid var(--ws-line); }
+.py-root[data-py-design="instrument"] .py-table :is(th, td).py-gutter { border-right: 1px solid var(--ws-line-strong); }
+.py-root[data-py-design="instrument"] .py-input { padding-top: 10px; font-weight: 400; letter-spacing: -.005em; }
+.py-root[data-py-design="instrument"] .py-sub { margin-top: -4px; font: 400 12px/1.4 var(--ws-sans); letter-spacing: .01em; }
+.py-root[data-py-design="instrument"] .py-cell.is-field .py-input { font: 400 13px/1.45 var(--ws-sans); }
+.py-root[data-py-design="instrument"] .py-cell.is-sense .py-input { font: 400 13px/1.4 var(--ws-sans); }
+.py-root[data-py-design="instrument"] .py-table tbody tr[data-row]:hover td { background: color-mix(in srgb, var(--ws-ink) 3%, transparent); }
+.py-root[data-py-design="instrument"] .py-table tbody tr[data-row] td.py-cell:focus-within { background: var(--ws-surface); box-shadow: inset 0 0 0 1px var(--pyd-bar); }
+.py-root[data-py-design="instrument"] .py-table tbody tr[data-row]:focus-within td.py-gutter { box-shadow: inset -2px 0 0 var(--pyd-bar); }
+.py-root[data-py-design="instrument"] .py-table tbody tr.is-selected td { background: var(--pyd-soft); }
+.py-root[data-py-design="instrument"] .py-rownum { border-radius: 0; color: var(--pyd-brass); font: 400 11px/24px var(--pyd-mono); }
+.py-root[data-py-design="instrument"] .py-rownum:hover { background: var(--pyd-soft); color: var(--ws-ink); }
+.py-root[data-py-design="instrument"] .py-table tr.is-selected .py-rownum { background: var(--pyd-bar); color: var(--ws-page); }
+.py-root[data-py-design="instrument"] .py-table tr.drop-before td { box-shadow: inset 0 2px 0 var(--pyd-bar); }
+.py-root[data-py-design="instrument"] .py-table tr.drop-after td { box-shadow: inset 0 -2px 0 var(--pyd-bar); }
+.py-root[data-py-design="instrument"] .py-add { border-radius: 0; font: 400 10.5px var(--pyd-mono); letter-spacing: .08em; text-transform: uppercase; }
+.py-root[data-py-design="instrument"] .py-hint { font: 400 10.5px var(--pyd-mono); letter-spacing: .02em; }
+
+/* ======================================================================================
+   C — The Private Athenaeum. A private library: collections bound in bordeaux with gilt
+   bands, rules doubled in gilt like the raised bands of a spine, everything set in Garamond.
+   ====================================================================================== */
+.py-root[data-py-design="athenaeum"] { --py-word: var(--pyd-garamond); --py-word-size: 19px; --py-sep: "◆"; }
+.py-root[data-py-design="athenaeum"] .py-lang + .py-lang::before, .py-root[data-py-design="athenaeum"] .py-preview > span + span::before {
+  position: relative; top: -.14em; margin: 0 .55em; color: var(--pyd-gilt-ink); font-size: .5em; opacity: .75;
+}
+.py-root[data-py-design="athenaeum"] .py-languages { color: var(--pyd-gilt-ink); font: italic 400 15px/1.4 var(--pyd-garamond); letter-spacing: .01em; }
+.py-root[data-py-design="athenaeum"] .py-description { font: 400 15.5px/1.45 var(--pyd-garamond); }
+.py-root[data-py-design="athenaeum"] .py-preview { color: var(--ws-ink); font: italic 400 17px/1.4 var(--pyd-garamond); }
+
+.py-root[data-py-design="athenaeum"] .py-masthead { padding-bottom: 16px; border-bottom: 3px double var(--pyd-rule); }
+.py-root[data-py-design="athenaeum"] .py-masthead h1 { font-size: clamp(34px, 3.4vw, 42px); }
+.py-root[data-py-design="athenaeum"] .py-masthead p { color: var(--pyd-gilt-ink); font: italic 400 17px/1.4 var(--pyd-garamond); }
+
+/* Each collection a bound volume: a leather spine with two gilt bands at head and foot. */
+.py-root[data-py-design="athenaeum"] .py-card { overflow: hidden; border-color: var(--ws-line); background: var(--ws-surface); }
+.py-root[data-py-design="athenaeum"] .py-card:hover { border-color: var(--pyd-rule); background: var(--ws-surface); }
+.py-root[data-py-design="athenaeum"] .py-card::before {
+  content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 13px;
+  background:
+    linear-gradient(180deg, transparent 16px, var(--pyd-gilt) 16px 17px, transparent 17px 20px, var(--pyd-gilt) 20px 21px, transparent 21px),
+    linear-gradient(0deg, transparent 16px, var(--pyd-gilt) 16px 17px, transparent 17px 20px, var(--pyd-gilt) 20px 21px, transparent 21px),
+    var(--pyd-leather);
+  box-shadow: inset -1px 0 0 var(--pyd-spine-shade);
+}
+.py-root[data-py-design="athenaeum"] .py-mark { display: none; }
+.py-root[data-py-design="athenaeum"] .py-card-open { gap: 4px; min-height: 190px; padding: 20px 20px 15px 33px; }
+.py-root[data-py-design="athenaeum"] .py-card-open strong { padding-right: 24px; font: 500 26px/1.1 var(--pyd-garamond); letter-spacing: 0; }
+.py-root[data-py-design="athenaeum"] .py-card-open .py-languages { margin-bottom: 6px; }
+.py-root[data-py-design="athenaeum"] .py-card-open .py-preview { margin-top: 10px; padding-top: 9px; border-top: 3px double var(--pyd-rule); }
+.py-root[data-py-design="athenaeum"] .py-card-foot { color: var(--ws-muted); font: italic 400 15px var(--pyd-garamond); font-variant-numeric: oldstyle-nums; }
+.py-root[data-py-design="athenaeum"] .py-card-foot svg { color: var(--pyd-gilt-ink); }
+
+.py-root[data-py-design="athenaeum"] .py-index { border-color: var(--ws-line); }
+.py-root[data-py-design="athenaeum"] .py-index-head { height: 40px; border-bottom: 3px double var(--pyd-rule); color: var(--pyd-gilt-ink); font: 500 12.5px/1 var(--pyd-garamond); letter-spacing: .14em; }
+.py-root[data-py-design="athenaeum"] .py-index-row { min-height: 70px; }
+.py-root[data-py-design="athenaeum"] .py-index-row:hover { background: var(--pyd-soft); }
+.py-root[data-py-design="athenaeum"] .py-index-open .py-mark {
+  display: block; width: 9px; height: 40px; border-radius: 1px; color: transparent;
+  background:
+    linear-gradient(180deg, transparent 5px, var(--pyd-gilt) 5px 6px, transparent 6px 8px, var(--pyd-gilt) 8px 9px, transparent 9px),
+    linear-gradient(0deg, transparent 5px, var(--pyd-gilt) 5px 6px, transparent 6px 8px, var(--pyd-gilt) 8px 9px, transparent 9px),
+    var(--pyd-leather);
+}
+.py-root[data-py-design="athenaeum"] .py-index-open .py-mark svg { display: none; }
+.py-root[data-py-design="athenaeum"] .py-index-copy strong { font: 500 20px/1.2 var(--pyd-garamond); }
+.py-root[data-py-design="athenaeum"] .py-index-row:hover .py-index-copy strong { color: var(--ws-ink); }
+.py-root[data-py-design="athenaeum"] .py-index-copy :is(.py-description, .py-preview) { font-size: 15px; }
+.py-root[data-py-design="athenaeum"] .py-index-row .is-count { color: var(--pyd-gilt-ink); font: 400 19px var(--pyd-garamond); font-variant-numeric: oldstyle-nums; }
+
+.py-root[data-py-design="athenaeum"] .py-nav-head { border-bottom: 3px double var(--pyd-rule); }
+.py-root[data-py-design="athenaeum"] .py-nav li button { position: relative; padding-left: 22px; border-radius: 3px; }
+.py-root[data-py-design="athenaeum"] .py-nav li button:hover { background: color-mix(in srgb, var(--pyd-gilt) 5%, transparent); }
+.py-root[data-py-design="athenaeum"] .py-nav li button.is-active { background: linear-gradient(90deg, color-mix(in srgb, var(--pyd-gilt) 17%, transparent), color-mix(in srgb, var(--pyd-gilt) 2%, transparent) 85%); box-shadow: none; }
+.py-root[data-py-design="athenaeum"] .py-nav li button.is-active::before {
+  content: ""; position: absolute; left: 8px; top: 50%; width: 5px; height: 5px; margin-top: -2.5px; background: var(--pyd-gilt); transform: rotate(45deg);
+}
+.py-root[data-py-design="athenaeum"] .py-nav li button.is-active strong { color: var(--ws-ink); }
+.py-root[data-py-design="athenaeum"] .py-nav-copy strong { font: 500 17px/1.25 var(--pyd-garamond); }
+.py-root[data-py-design="athenaeum"] .py-nav-copy .py-languages { font-size: 13.5px; }
+.py-root[data-py-design="athenaeum"] .py-nav-count { color: var(--pyd-gilt-ink); font: 400 17px var(--pyd-garamond); font-variant-numeric: oldstyle-nums; }
+
+.py-root[data-py-design="athenaeum"] .py-back { font: italic 400 15px var(--pyd-garamond); }
+.py-root[data-py-design="athenaeum"] .py-intro h1 { font: 500 clamp(30px, 2.7vw, 36px)/1.08 var(--pyd-garamond); letter-spacing: 0; }
+.py-root[data-py-design="athenaeum"] .py-meta { font: 400 15.5px var(--pyd-garamond); font-variant-numeric: oldstyle-nums; }
+.py-root[data-py-design="athenaeum"] .py-meta > span:not(:first-child):not(:empty) { border-left-color: var(--pyd-rule); }
+.py-root[data-py-design="athenaeum"] .py-saving { color: var(--pyd-gilt-ink); font-style: italic; }
+.py-root[data-py-design="athenaeum"] .py-intro .py-description { font-size: 16px; }
+
+.py-root[data-py-design="athenaeum"] .py-sheet { border-color: var(--pyd-rule); background: var(--ws-raised); }
+.py-root[data-py-design="athenaeum"] .py-table th {
+  height: 42px; border-bottom: 3px double var(--pyd-rule); color: var(--pyd-gilt-ink);
+  font: 500 13px/1.2 var(--pyd-garamond); letter-spacing: .14em;
+}
+.py-root[data-py-design="athenaeum"] .py-table :is(th, td).py-gutter { border-right: 3px double var(--pyd-rule); }
+.py-root[data-py-design="athenaeum"] .py-table td.py-gutter { position: relative; }
+.py-root[data-py-design="athenaeum"] .py-input { padding-top: 11px; padding-bottom: 8px; }
+.py-root[data-py-design="athenaeum"] .py-sub { margin-top: -5px; font: italic 400 14.5px/1.3 var(--pyd-garamond); }
+.py-root[data-py-design="athenaeum"] .py-sub.is-reading { font-style: normal; }
+.py-root[data-py-design="athenaeum"] .py-cell.is-field .py-input { padding-top: 12px; font: 400 16px/1.4 var(--pyd-garamond); }
+.py-root[data-py-design="athenaeum"] .py-cell.is-sense .py-input { font: italic 400 16px/1.4 var(--pyd-garamond); }
+.py-root[data-py-design="athenaeum"] .py-table tbody tr[data-row]:hover td { background: var(--pyd-soft); }
+.py-root[data-py-design="athenaeum"] .py-table tbody tr[data-row] td.py-cell:focus-within { background: var(--ws-surface); box-shadow: inset 0 0 0 1px var(--pyd-gilt); }
+.py-root[data-py-design="athenaeum"] .py-table tbody tr[data-row]:focus-within td.py-gutter::before {
+  content: ""; position: absolute; left: 7px; top: 17px; width: 5px; height: 5px; background: var(--pyd-gilt); transform: rotate(45deg);
+}
+.py-root[data-py-design="athenaeum"] .py-table tbody tr.is-selected td { background: var(--pyd-wine); }
+.py-root[data-py-design="athenaeum"] .py-rownum { border-radius: 2px; color: var(--pyd-gilt-ink); font: 400 16px/24px var(--pyd-garamond); font-variant-numeric: oldstyle-nums; }
+.py-root[data-py-design="athenaeum"] .py-rownum:hover { background: var(--pyd-soft); }
+.py-root[data-py-design="athenaeum"] .py-table tr.is-selected .py-rownum { background: var(--pyd-leather); color: var(--pyd-vellum); }
+.py-root[data-py-design="athenaeum"] .py-table tr.drop-before td { box-shadow: inset 0 2px 0 var(--pyd-gilt); }
+.py-root[data-py-design="athenaeum"] .py-table tr.drop-after td { box-shadow: inset 0 -2px 0 var(--pyd-gilt); }
+.py-root[data-py-design="athenaeum"] .py-add { font: italic 400 16px var(--pyd-garamond); }
+.py-root[data-py-design="athenaeum"] .py-add:hover { background: var(--pyd-soft); }
+.py-root[data-py-design="athenaeum"] .py-hint { font: italic 400 14px var(--pyd-garamond); }
+
+/* Over a background picture (Settings → Backgrounds): the open designs regain a surface, and the
+   Instrument's translucent panels become glass, as its sidebar does. */
+.heuresis-desktop[data-custom-background] .py-root[data-py-design="library"] :is(.py-card, .py-index) { background: var(--ws-surface); }
+.heuresis-desktop[data-custom-background] .py-root[data-py-design="library"] .py-card-open { padding-left: 16px; padding-right: 16px; }
+.heuresis-desktop[data-custom-background] .py-root[data-py-design="instrument"] :is(.py-card, .py-index, .py-sheet) { backdrop-filter: blur(18px) saturate(1.1); -webkit-backdrop-filter: blur(18px) saturate(1.1); }
+
+/* Marks never take a click from the control beneath them. */
+.py-root[data-py-design] :is(.py-card, .py-index-row, .py-nav li button, td.py-gutter)::before,
+.py-root[data-py-design] :is(.py-card, .py-index-row, .py-nav li button)::after { pointer-events: none; }
+
+/* Tablet and phone: the Workspace list becomes chips in every design. */
+@media (max-width: 820px) {
+  .py-root[data-py-design] .py-nav li button { padding: 6px 12px; }
+  .py-root[data-py-design] .py-nav li button::before { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .py-root[data-py-design] :is(.py-card, .py-index-row, .py-nav li button)::before,
+  .py-root[data-py-design] :is(.py-card, .py-index-row)::after { transition: none; }
+}

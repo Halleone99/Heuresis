@@ -1,11 +1,10 @@
 /* Polysemy: the multilingual vocabulary library, drawn in Heuresis's own palette (--ws-*), controls
    (ws-button, ws-icon-button, ws-menu-list, ws-dialog, ws-field, EmptyState) and interface designs
    (--ws-radius, --ws-radius-lg).
-   Only the vocabulary table has optional styles (Settings → Polysemy → Table style): they change
-   its type and rules, never its colours. Scoped to .py-. */
+   This is the "Heuresis" design; the three others (Settings → Polysemy → Design) are in designs.css.
+   Scoped to .py-. */
 
-.py-root { --py-word: var(--ws-serif); --py-word-size: 16.5px; --py-cjk: "Heuresis Catalogue SC", "Noto Serif SC", var(--ws-serif); color: var(--ws-text); }
-.py-root[data-table-style="manuscript"] { --py-word: "EB Garamond", var(--ws-serif); --py-word-size: 18px; }
+.py-root { --py-word: var(--ws-serif); --py-word-size: 16.5px; --py-cjk: "Heuresis Catalogue SC", "Noto Serif SC", var(--ws-serif); --py-sep: "·"; color: var(--ws-text); }
 .py-page { max-width: 1240px; margin: 0 auto; padding: 34px clamp(20px, 3.5vw, 48px) 40px; }
 .py-page.is-collection { max-width: none; padding: 22px clamp(18px, 2.6vw, 36px) 0; }
 .py-page.is-workspace { display: grid; grid-template-columns: 244px minmax(0, 1fr); gap: 24px; align-items: start; max-width: none; padding: 20px clamp(16px, 2.4vw, 32px) 0; }
@@ -19,6 +18,8 @@
 .py-masthead p { margin: 6px 0 0; color: var(--ws-muted); font: 13.5px/1.45 var(--ws-sans); }
 .py-mark { display: grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: var(--ws-radius, 10px); background: var(--ws-accent-soft); color: var(--ws-accent); }
 .py-languages { color: var(--ws-muted); font: 500 12px/1.4 var(--ws-sans); }
+.py-lang-code { display: none; }
+.py-lang + .py-lang::before, .py-preview > span + span::before { content: var(--py-sep); margin: 0 .42em; font-style: normal; opacity: .7; }
 .py-description { color: var(--ws-text); font: 13px/1.5 var(--ws-sans); overflow-wrap: anywhere; }
 .py-preview { overflow: hidden; color: var(--ws-text); font: italic 15px/1.4 var(--ws-serif); text-overflow: ellipsis; white-space: nowrap; }
 
@@ -148,12 +149,6 @@
 .py-add:hover { background: var(--ws-accent-soft); color: var(--ws-ink); }
 .py-hint { margin-left: 10px; color: var(--ws-muted); font: 12px var(--ws-sans); opacity: .85; }
 
-/* Table styles: type and rules only, always in the theme's colours */
-.py-root[data-table-style="manuscript"] .py-table :is(th, td).py-gutter { border-right: 3px double var(--ws-accent-line); }
-.py-root[data-table-style="manuscript"] .py-sub { font: italic 14px/1.3 "EB Garamond", var(--ws-serif); }
-.py-root[data-table-style="lexicon"] .py-table :is(td.py-cell + td.py-cell, th.py-th + th.py-th) { border-left: 1px solid var(--ws-line); }
-.py-root[data-table-style="lexicon"] .py-cell.is-lead .py-input { font-weight: 600; }
-.py-root[data-table-style="lexicon"] .py-table th { border-bottom-color: var(--ws-ink); }
 
 /* ---------------------------------------------------------------- Workspace: collections beside the table */
 .py-nav { position: sticky; top: 68px; display: flex; flex-direction: column; gap: 6px; min-width: 0; max-height: calc(100dvh - 92px); }

@@ -6,13 +6,14 @@ import {
   type LayoutItem, type PolyCollection, type PolyLang,
 } from "../../lib/polysemy/model";
 import { polysemyError } from "../../lib/polysemy/store";
-import { usePolysemyHomeLayout, usePolysemyTableStyle } from "../../lib/polysemy/design";
+import { usePolysemyDesign, usePolysemyHomeLayout } from "../../lib/polysemy/design";
 import { EmptyState, useConfirm } from "../workspace/ui";
 import { useWorkspace } from "../workspace/WorkspaceContext";
 import { PolysemyProvider, usePolysemy } from "./PolysemyData";
 import { PolysemyTable, type TableHandle } from "./PolysemyTable";
 import { PolyDialog, PolyMenu, useAnchoredPanel } from "./parts";
 import "./polysemy.css";
+import "./designs.css";
 
 registerCatalogueFonts();
 
@@ -33,8 +34,9 @@ function Preview({ collection }: { collection: PolyCollection }) {
   const languages = collectionLanguages(collection);
   const first = poly.rowsOf(collection.id).find(({ entry }) => languages.some((lang) => entry.words[lang]?.text.trim()));
   if (!first) return null;
-  const words = languages.map((lang) => first.entry.words[lang]?.text.trim()).filter(Boolean).slice(0, 3);
-  return <span className="py-preview" lang={languages[0]}>{words.join(" · ")}</span>;
+  const words = languages.map((lang) => [lang, first.entry.words[lang]?.text.trim() ?? ""] as const).filter(([, text]) => text).slice(0, 3);
+  // One span per word (separators are drawn by the design), each in its own language.
+  return <span className="py-preview">{words.map(([lang, text]) => <span key={lang} lang={lang}>{text}</span>)}</span>;
 }
 
 // ------------------------------------------------------------------------------ dialogs
@@ -197,8 +199,12 @@ function useCollectionActions() {
   return { dialog, setDialog, confirmElement, menu };
 }
 
+/** The collection's languages. Each carries its code too: the Intellectual Instrument shows the codes (DE, RU),
+ *  while the names stay readable to screen readers. Separators are drawn in CSS. */
 function LanguageLine({ collection }: { collection: PolyCollection }) {
-  return <span className="py-languages">{collectionLanguages(collection).map(languageLabel).join(" · ")}</span>;
+  return <span className="py-languages">{collectionLanguages(collection).map((lang) => <span key={lang} className="py-lang">
+    <span className="py-lang-name">{languageLabel(lang)}</span><span className="py-lang-code" aria-hidden="true">{lang.toUpperCase()}</span>
+  </span>)}</span>;
 }
 
 function HomeHeader({ onNew }: { onNew: () => void }) {
@@ -346,6 +352,6 @@ function PolysemyRoutes() {
 
 /** Polysemy: a permanent multilingual vocabulary library, drawn in Heuresis's own palette and controls. */
 export default function PolysemySection({ userId }: { userId: string }) {
-  const tableStyle = usePolysemyTableStyle();
-  return <PolysemyProvider userId={userId}><div className="py-root" data-table-style={tableStyle}><PolysemyRoutes /></div></PolysemyProvider>;
+  const design = usePolysemyDesign();
+  return <PolysemyProvider userId={userId}><div className="py-root" data-py-design={design}><PolysemyRoutes /></div></PolysemyProvider>;
 }
