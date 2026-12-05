@@ -52,7 +52,7 @@ assert.match(pack, /Could not load this topic.*Retry/s, "An error must offer Ret
 
 assert.match(app, /className="mobile-workspace-nav"/);
 assert.match(app, /className="mobile-study-subnav"/);
-assert.match(app, /SECTIONS\.map\(\(\{ id, label, icon: Icon, key \}\)/, "Mobile sections use knowledge-first navigation without Progress");
+assert.match(app, /MAIN_SECTIONS\.map\(\(item, index\)/, "Sidebar sections use knowledge-first navigation without Progress");
 assert.match(app, /<TabletCaptureFab onCapture=/);
 assert.doesNotMatch(app, /className="desktop-action desktop-primary"[^>]*>[^<]*New card/, "Do not repeat New card in global header over the topic action");
 assert.match(tablet, /\.mobile-workspace-nav\s*\{/, "Mobile Heuresis navigation remains available for all sections including pinned Q");

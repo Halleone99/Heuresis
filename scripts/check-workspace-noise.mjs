@@ -12,7 +12,7 @@ assert.ok(app.includes('<SyncStatusDialog state={syncState}'));
 // Header is for universal tools; Study creation belongs on the relevant page.
 assert.doesNotMatch(app, /desktop-topic-action|desktop-action desktop-primary/, "No global topic/card creation buttons");
 assert.match(app, /className="hw-sidebar-capture"[\s\S]*?aria-label="Open Quick Capture"/, "The sidebar feather is labelled for accessibility");
-assert.match(app, /<Feather size=\{27\}/, "Quick Capture uses the feather symbol");
+assert.match(app, /<SectionIcon id="quill" family=\{sectionFamily\} size=\{27\}/, "Quick Capture uses the quill symbol");
 assert.doesNotMatch(app, /desktop-action hw-capture-button/, "No duplicate top-right Capture button");
 assert.match(app, /onNewTopic=\{openNewTopic\}/, "Study passes the topic creator to its collection view");
 const library = readFileSync("src/components/LibraryView.tsx", "utf8");
