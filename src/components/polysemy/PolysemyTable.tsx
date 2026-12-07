@@ -1,21 +1,46 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type MutableRefObject, type PointerEvent } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type CSSProperties, type KeyboardEvent, type MutableRefObject, type PointerEvent } from "react";
 import { ArrowRight, Plus, Trash2 } from "lucide-react";
 import { numberedPinyinToMarks } from "../../lib/answerCheck";
 import {
-  cellOf, collectionLanguages, isBlank, languageLabel, layoutId, parsePastedRows, readCell,
+  cellOf, collectionLanguages, coverageOf, gapsOf, isBlank, languageColour, languageGlyph, languageLabel, languageNative, layoutId,
+  parsePastedRows, readCell, splitArticle, splitSenses,
   type CellKey, type LayoutItem, type PolyCollection, type PolyColumn, type PolyEntry, type PolyLang,
 } from "../../lib/polysemy/model";
-import { usePolysemyDesign } from "../../lib/polysemy/design";
+import { usePolysemyDesign, type PolysemyDesign } from "../../lib/polysemy/design";
 import { usePolysemy } from "./PolysemyData";
 import { PolyMenu, type PolyMenuItem } from "./parts";
 
 /** One canvas for measuring column text, shared by every table. */
 let measureCanvas: CanvasRenderingContext2D | null = null;
 
-/** Lets the collection header start a new row in the table. */
-export type TableHandle = { addRow: () => void };
+/** Lets the collection header start a new row in the table, or go to the next missing word. */
+export type TableHandle = { addRow: () => void; fillNextGap: () => boolean };
 
 const longTitle = (text: string | undefined) => (text && text.length > 22 ? text : undefined);
+
+/**
+ * A word as it is set while its cell is not being edited (the fill-in aids): the article lighter than
+ * the noun, a second sense after ";" in italics. Drawn over the input, which keeps the text itself.
+ */
+export function Typeset({ lang, text }: { lang: PolyLang; text: string }) {
+  const { lead, rest } = splitSenses(text);
+  const { article, word, space } = splitArticle(lang, lead);
+  return <>
+    {article ? <span className="py-art">{article}{space ? " " : ""}</span> : null}
+    <span className="py-lead">{word}</span>
+    {rest ? <span className="py-alt"><span className="py-sep">; </span>{rest}</span> : null}
+  </>;
+}
+
+/** The custom property each language's colour is reached through (--lc), for chips and gaps. */
+export const toneStyle = (lang: PolyLang) => ({ "--lc": languageColour(lang) }) as CSSProperties;
+
+/** What an empty word says: Broadsheet offers to add it, Atelier shows a "+", the others name the language in itself. */
+export function gapPlaceholder(design: PolysemyDesign, lang: PolyLang) {
+  if (design === "broadsheet") return `+ Add ${languageLabel(lang)}`;
+  if (design === "atelier") return `+ ${languageNative(lang)}`;
+  return languageNative(lang);
+}
 
 type RowActions = {
   edit: (entryId: string, key: CellKey, value: string) => void;
@@ -24,11 +49,17 @@ type RowActions = {
   menu: (entryId: string) => PolyMenuItem[];
 };
 
-function LanguageCell({ entry, lang, lead, edit }: { entry: PolyEntry; lang: PolyLang; lead: boolean; edit: RowActions["edit"] }) {
+function LanguageCell({ entry, lang, lead, edit, typeset }: { entry: PolyEntry; lang: PolyLang; lead: boolean; edit: RowActions["edit"]; typeset: PolysemyDesign | null }) {
   const word = entry.words[lang];
   const label = languageLabel(lang);
-  return <td className={`py-cell is-word${lead ? " is-lead" : ""}${lang === "zh" || lang === "ja" ? " is-cjk" : ""}`}>
-    <input className="py-input" data-entry={entry.id} data-key={`w:${lang}`} value={word?.text ?? ""} lang={lang} aria-label={label}
+  const text = word?.text ?? "";
+  const set = Boolean(typeset) && text.trim() !== "";
+  // The set word carries .py-input too, so every design pads and sets it exactly like the input beneath.
+  return <td className={`py-cell is-word${lead ? " is-lead" : ""}${lang === "zh" || lang === "ja" ? " is-cjk" : ""}`}
+    data-lang={typeset ? lang : undefined} style={typeset ? toneStyle(lang) : undefined}>
+    {set ? <span className="py-input py-typeset" aria-hidden="true" lang={lang}><Typeset lang={lang} text={text} /></span> : null}
+    <input className={`py-input${set ? " has-typeset" : ""}`} data-entry={entry.id} data-key={`w:${lang}`} value={text} lang={lang} aria-label={label}
+      placeholder={typeset ? gapPlaceholder(typeset, lang) : undefined}
       aria-keyshortcuts="Shift+Enter" title={longTitle(word?.text)}
       autoComplete="off" spellCheck={false} onChange={(event) => edit(entry.id, `w:${lang}`, event.target.value)} />
     {lang === "zh" ? <input className="py-sub is-reading" data-entry={entry.id} data-key="r:zh" data-sub="1" tabIndex={-1} value={word?.reading ?? ""}
@@ -41,8 +72,8 @@ function LanguageCell({ entry, lang, lead, edit }: { entry: PolyEntry; lang: Pol
   </td>;
 }
 
-const Row = memo(function Row({ entry, index, layout, sense, columns, selected, actions }: {
-  entry: PolyEntry; index: number; layout: LayoutItem[]; sense: boolean; columns: Map<string, PolyColumn>; selected: boolean; actions: RowActions;
+const Row = memo(function Row({ entry, index, layout, sense, columns, selected, actions, typeset }: {
+  entry: PolyEntry; index: number; layout: LayoutItem[]; sense: boolean; columns: Map<string, PolyColumn>; selected: boolean; actions: RowActions; typeset: PolysemyDesign | null;
 }) {
   const lead = layout.find((item) => "lang" in item);
   return <tr data-row={entry.id} className={selected ? "is-selected" : undefined}>
@@ -56,7 +87,7 @@ const Row = memo(function Row({ entry, index, layout, sense, columns, selected, 
         autoComplete="off" onChange={(event) => actions.edit(entry.id, "sense", event.target.value)} />
     </td> : null}
     {layout.map((item) => "lang" in item
-      ? <LanguageCell key={layoutId(item)} entry={entry} lang={item.lang} lead={item === lead} edit={actions.edit} />
+      ? <LanguageCell key={layoutId(item)} entry={entry} lang={item.lang} lead={item === lead} edit={actions.edit} typeset={typeset} />
       : <td key={layoutId(item)} className="py-cell is-field">
         <input className="py-input" data-entry={entry.id} data-key={`f:${item.column}`} value={entry.fields[item.column] ?? ""}
           aria-label={columns.get(item.column)?.name ?? "Column"} autoComplete="off" title={longTitle(entry.fields[item.column])}
@@ -66,9 +97,13 @@ const Row = memo(function Row({ entry, index, layout, sense, columns, selected, 
   </tr>;
 });
 
-/** The collection's table: one meaning per row, edited in place like a spreadsheet. */
-export function PolysemyTable({ collection, focusFirst, onFocused, handle }: {
-  collection: PolyCollection; focusFirst?: boolean; onFocused?: () => void; handle?: MutableRefObject<TableHandle | null>;
+/**
+ * The collection's table: one meaning per row, edited in place like a spreadsheet.
+ * `typeset` (the fill-in aids, named by the design) sets words while they are not being edited, names
+ * each empty word in its own language, and heads each language with how many of its words are written.
+ */
+export function PolysemyTable({ collection, focusFirst, onFocused, handle, typeset = null }: {
+  collection: PolyCollection; focusFirst?: boolean; onFocused?: () => void; handle?: MutableRefObject<TableHandle | null>; typeset?: PolysemyDesign | null;
 }) {
   const poly = usePolysemy();
   const rows = poly.rowsOf(collection.id);
@@ -159,11 +194,34 @@ export function PolysemyTable({ collection, focusFirst, onFocused, handle }: {
     const id = live.current.poly.addRow(collection.id, afterId);
     setFocus({ entryId: id, key: live.current.keys[0] });
   }, [collection.id]);
+  // The next missing word after the one being edited (or from the top), across the collection's languages.
+  const fillNextGap = useCallback(() => {
+    const { rows: order, languages: langs } = live.current;
+    const gaps = gapsOf(order.map(({ entry }) => entry), langs).flatMap(({ entry, missing }) => missing.map((lang) => ({ entryId: entry.id, lang })));
+    if (!gaps.length) return false;
+    const active = document.activeElement instanceof HTMLInputElement && table.current?.contains(document.activeElement) ? document.activeElement : null;
+    const ids = order.map(({ entry }) => entry.id);
+    const from = active ? ids.indexOf(active.dataset.entry ?? "") : -1;
+    const fromLang = active?.dataset.key?.startsWith("w:") ? langs.indexOf(active.dataset.key.slice(2) as PolyLang) : -1;
+    const after = gaps.find((gap) => { const at = ids.indexOf(gap.entryId); return at > from || (at === from && langs.indexOf(gap.lang) > fromLang); });
+    const target = after ?? gaps[0];
+    setFocus({ entryId: target.entryId, key: `w:${target.lang}` });
+    window.setTimeout(() => {
+      const cell = table.current?.querySelector<HTMLInputElement>(`input[data-entry="${target.entryId}"][data-key="w:${target.lang}"]`)?.closest("td");
+      if (!cell) return;
+      cell.classList.add("is-called");
+      window.setTimeout(() => cell.classList.remove("is-called"), 1400);
+    }, 30);
+    return true;
+  }, []);
   useEffect(() => {
     if (!handle) return;
-    handle.current = { addRow: () => { const order = live.current.rows; addRowAfter(order.length ? order[order.length - 1].entry.id : null); } };
+    handle.current = {
+      addRow: () => { const order = live.current.rows; addRowAfter(order.length ? order[order.length - 1].entry.id : null); },
+      fillNextGap,
+    };
     return () => { handle.current = null; };
-  }, [addRowAfter, handle]);
+  }, [addRowAfter, fillNextGap, handle]);
 
   useEffect(() => {
     if (!focusFirst) return;
@@ -367,13 +425,15 @@ export function PolysemyTable({ collection, focusFirst, onFocused, handle }: {
       return Math.ceil(Math.min(lang ? 360 : 280, Math.max(lang ? 120 : 92, need)));
     });
   }, [layout, rows.length, collection.id, columns, design, fontsReady]); // eslint-disable-line react-hooks/exhaustive-deps
+  const coverage = useMemo(() => typeset ? coverageOf(rows.map(({ entry }) => entry), languages) : null, [typeset, rows, languages]);
+  const native = typeset === "codex" || typeset === "atelier";
   const fixed = 64 + 46 + (sense ? 170 : 0);
   const minWidth = fixed + needs.reduce((sum, value) => sum + value, 0);
   const spare = Math.max(0, sheetWidth - 2 - minWidth);
   const total = needs.reduce((sum, value) => sum + value, 0) || 1;
   const widths = needs.map((value) => Math.floor(value + spare * value / total));
   return <div ref={sheet} className="py-sheet">
-    <table ref={table} className="py-table" style={{ minWidth }}>
+    <table ref={table} className={`py-table${typeset ? " is-typeset" : ""}`} style={{ minWidth }}>
       <colgroup>
         <col className="py-col-gutter" />
         {sense ? <col className="py-col-sense" /> : null}
@@ -384,13 +444,21 @@ export function PolysemyTable({ collection, focusFirst, onFocused, handle }: {
         <th className="py-gutter" aria-label="Row" />
         {sense ? <th className="py-th is-sense"><span>Sense</span></th> : null}
         {layout.map((item) => "lang" in item
-          ? <th key={layoutId(item)} className={`py-th${item === layout.find((first) => "lang" in first) ? " is-lead" : ""}`}><span title={languageLabel(item.lang)}>{languageLabel(item.lang)}</span></th>
+          ? <th key={layoutId(item)} className={`py-th${item === layout.find((first) => "lang" in first) ? " is-lead" : ""}`}
+            data-lang={typeset ? item.lang : undefined} style={typeset ? toneStyle(item.lang) : undefined}>
+            {coverage?.entries ? <span className="py-th-set" title={languageLabel(item.lang)}>
+              <i className="py-glyph" aria-hidden="true">{languageGlyph(item.lang)}</i>
+              <b className="py-th-name">{native ? languageNative(item.lang) : languageLabel(item.lang)}</b>
+              <small className={`py-th-count${(coverage.per[item.lang] ?? 0) < coverage.entries ? " is-short" : ""}`}
+                aria-label={`${coverage.per[item.lang] ?? 0} of ${coverage.entries} written`}>{coverage.per[item.lang] ?? 0} of {coverage.entries}</small>
+            </span> : <span title={languageLabel(item.lang)}>{languageLabel(item.lang)}</span>}
+          </th>
           : <th key={layoutId(item)} className="py-th is-field"><span title={columns.get(item.column)?.name}>{columns.get(item.column)?.name}</span></th>)}
         <th className="py-end" aria-label="Actions" />
       </tr></thead>
       <tbody onKeyDown={onKeyDown} onPaste={onPaste}>
         {rows.map(({ entry }, index) => <Row key={entry.id} entry={entry} index={index} layout={layout} sense={sense}
-          columns={columns} selected={selected.has(entry.id)} actions={actions} />)}
+          columns={columns} selected={selected.has(entry.id)} actions={actions} typeset={typeset} />)}
         <tr className="py-add-row"><td className="py-gutter" /><td colSpan={layout.length + (sense ? 1 : 0) + 1}>
           <button type="button" className="py-add" onClick={() => addRowAfter(rows.length ? rows[rows.length - 1].entry.id : null)}><Plus size={14} /> New row</button>
           <span className="py-hint">Enter: next row · Tab: next column · Shift+Enter: grammar note · several rows can be pasted at once</span>

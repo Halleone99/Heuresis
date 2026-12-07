@@ -1,13 +1,13 @@
 import { useEffect } from "react";
 import { ArrowRight, Check, Languages } from "lucide-react";
 import {
-  POLYSEMY_DESIGNS, POLYSEMY_HOME_LAYOUTS, usePolysemyDesign, usePolysemyHomeLayout,
-  writePolysemyDesign, writePolysemyHomeLayout,
+  isFillingDesign, POLYSEMY_DESIGNS, POLYSEMY_HOME_LAYOUTS, usePolysemyDesign, usePolysemyFillAids, usePolysemyHomeLayout,
+  writePolysemyDesign, writePolysemyFillAids, writePolysemyHomeLayout,
 } from "../../lib/polysemy/design";
 import "./settings.css";
 
 /** The samples are drawn by Polysemy's own stylesheets: load them with this tab, not with the app. */
-const loadSampleStyles = () => Promise.all([import("./polysemy.css"), import("./designs.css")]);
+const loadSampleStyles = () => Promise.all([import("./polysemy.css"), import("./designs.css"), import("./polysemy-styles.css")]);
 
 const SAMPLE: [string, string, string, string][] = [
   ["die Vermittlung", "f, -en", "посредничество", "n"],
@@ -51,24 +51,35 @@ function DesignSample({ id }: { id: string }) {
   </div>;
 }
 
-/** Settings → Polysemy. Both choices are device preferences. */
+/** Settings → Polysemy. Every choice is a device preference. */
 export default function PolysemySettings() {
   const layout = usePolysemyHomeLayout();
   const design = usePolysemyDesign();
+  const aids = usePolysemyFillAids();
+  const always = isFillingDesign(design);
   useEffect(() => { void loadSampleStyles(); }, []);
   return <section className="appearance-settings pys" aria-label="Polysemy preferences">
     <div className="pys-group">
       <h3>Design</h3>
-      <p>How Polysemy is set. Three are drawn like the sidebar styles under Appearance; every design keeps your colour theme and light or dark mode.</p>
+      <p>How Polysemy is set. Three are drawn like the sidebar styles under Appearance and keep your colour theme. Codex, Broadsheet and Atelier are new, to try: Codex and Broadsheet bring paper of their own (darker in dark mode), Atelier keeps your theme with each language's colour.</p>
       <div className="pys-designs" role="group" aria-label="Design">
         {POLYSEMY_DESIGNS.map((option) => <div key={option.id} className="pys-design" data-selected={design === option.id || undefined}>
           <DesignSample id={option.id} />
           <button type="button" aria-pressed={design === option.id} onClick={() => writePolysemyDesign(option.id)}>
-            <strong>{option.label}{design === option.id ? <Check size={14} aria-hidden="true" /> : null}</strong>
+            <strong>{option.label}{"trial" in option ? <span className="pys-tag">New</span> : null}{design === option.id ? <Check size={14} aria-hidden="true" /> : null}</strong>
             <span>{option.detail}</span>
           </button>
         </div>)}
       </div>
+    </div>
+    <div className="pys-group">
+      <h3>Fill-in aids <span className="pys-tag">New</span></h3>
+      <p>Show how many words each language has, a <em>Fill the gaps</em> button that goes to the next missing word, each empty word named in its language, and articles set lighter than the noun (<em>die</em> Sünde). Codex, Broadsheet and Atelier always show them; switch them on to add them to the other designs.</p>
+      <button type="button" className="pys-switch" role="switch" aria-checked={aids || always} disabled={always}
+        onClick={() => writePolysemyFillAids(!aids)}>
+        <span className="pys-switch-track" aria-hidden="true"><span /></span>
+        <span>{always ? `Always on with ${POLYSEMY_DESIGNS.find((option) => option.id === design)?.label}` : aids ? "On in every design" : "Off"}</span>
+      </button>
     </div>
     <div className="pys-group">
       <h3>Collections page <span className="pys-tag">For review</span></h3>
