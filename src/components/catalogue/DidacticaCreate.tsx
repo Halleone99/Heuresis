@@ -148,6 +148,10 @@ export function DidacticaCreate({ onBack, onCreate, defaultSubjectId }: {
 
   async function create() {
     setError("");
+    if (mode === "paste" && !pasted.trim()) {
+      setError("Paste the assistant's answer first (Ctrl+V), or choose “Start from the template” for an empty document.");
+      return;
+    }
     if (mode === "paste" && (!parsed || !looksStructured(parsed))) {
       setError("No sections were recognised in the pasted text. Each section should start with “## ” followed by its heading, as in the prompt.");
       return;

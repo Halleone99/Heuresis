@@ -159,9 +159,38 @@ const scenarios = [
         check(/die Umwelt/.test(text) && /Meiner Meinung nach/.test(text), "PDF: vocabulary and expressions");
         check(/ADDED · NOT IN THE SOURCE/i.test(text), "PDF: the addition keeps its label");
         check(!/Write, or paste|Section heading|Add block/.test(text), "PDF: no editor controls");
-        check(!/\{table:|\| *---/.test(text), "PDF: a table divided across pages stays a table (no raw Markdown)");
-        check((text.match(/AUSDRUCK/g) ?? []).length === 2, "PDF: the divided table repeats its header on the next page");
+        check(!/\{table:|\| *---/.test(text), "PDF: no raw Markdown");
         console.log(`  · ${pdfPages(path)} page(s)`);
+      }
+      check(!errors.length, "no page errors");
+    } finally { await browser.close(); }
+  }],
+
+  ["a long vocabulary table divides between rows", async () => {
+    restore();
+    const { browser, page, errors } = await launch({ width: 1440, height: 900 });
+    try {
+      await signIn(page);
+      await openCatalogue(page);
+      const rows = Array.from({ length: 70 }, (_, i) => `| das Wort ${i + 1} (-e) | word ${i + 1} | Beispiel ${i + 1} |`).join("\n");
+      await openDidactica(page);
+      await pickTemplate(page, "German", "Lesson synthesis");
+      await page.click('.dd-mode:has-text("Paste prepared content")');
+      await page.fill(".dd-input", `---\ntitle: Großer Wortschatz\n---\n## Vocabulary\n| Deutsch | English | Note |\n| --- | --- | --- |\n${rows}\n## Synthesis\nEin Satz.`);
+      await page.click(".dd-create-button");
+      await page.waitForSelector(".ct-studio .ct-page-slot", { timeout: 30000 });
+      await waitSaved(page);
+      const path = await exportPdf(page, "long-table");
+      const [doc] = await articles();
+      const tables = blocksOf(doc).filter((b) => b.type === "text" && b.content.includes("| Deutsch | English | Note |"));
+      check(doc.pages.length >= 2 && tables.length >= 2, `the table is divided across ${doc.pages.length} pages`);
+      check(tables.every((b) => /\| Deutsch \| English \| Note \|\n\| --- \| --- \| --- \|/.test(b.content)), "every part starts with the header row (repeated)");
+      const words = blocksOf(doc).map((b) => b.content ?? "").join("\n").match(/das Wort \d+ /g) ?? [];
+      check(words.length === 70 && new Set(words).size === 70, "all 70 rows are there, none twice");
+      if (PDF_TOOLS) {
+        const text = pdfText(path);
+        check(!/\{table:|\| *---|\| das Wort/.test(text), "PDF: no raw Markdown");
+        check((text.match(/DEUTSCH/g) ?? []).length === doc.pages.filter((p) => p.blocks.some((b) => b.type === "text" && b.content.includes("| Deutsch |"))).length, "PDF: the header is printed on every page the table reaches");
       }
       check(!errors.length, "no page errors");
     } finally { await browser.close(); }
@@ -195,6 +224,7 @@ const scenarios = [
       await page.waitForSelector(".dd-create");
       check(true, "New article inside the Didactica collection opens Didactica directly");
       await page.locator(".dd-saved .dd-template").first().click();
+      await page.click('.dd-mode:has-text("Start from the template")'); // the last mode (paste) is remembered
       await page.fill(".dd-fields input >> nth=0", "Lektion 15: Wohnen in der Stadt");
       await shot(page, "08-your-templates");
       await page.click(".dd-create-button");
@@ -225,6 +255,7 @@ const scenarios = [
       await page.waitForSelector(".ct-library", { timeout: 20000 });
       await openDidactica(page);
       await pickTemplate(page, "Chinese", "Lesson preparation");
+      await page.click('.dd-mode:has-text("Start from the template")'); // the last mode (paste) is remembered
       await page.fill(".dd-fields input >> nth=0", "第十课：问路");
       await page.click(".dd-create-button");
       await page.waitForSelector(".ct-studio .ct-page-slot", { timeout: 30000 });
