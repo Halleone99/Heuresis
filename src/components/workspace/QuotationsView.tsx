@@ -5,7 +5,6 @@ import { useReadingLibrary, type QuoteDraft, type ReadingBook, type SavedQuote }
 import "./quotation-collections.css";
 import { useQuotesVersion } from "../../lib/quotesVersion";
 import { Quotes2View } from "./Quotes2View";
-import { friendlyError } from "../../lib/knowledgeWorkspace";
 
 const EMPTY: QuoteDraft = { text: "", readingId: null, attribution: "", page: "" };
 type QuoteCollection = {
@@ -159,14 +158,14 @@ function ClassicQuotationsView({ userId, sourceBookId, onOpenReading, embedded =
       if (editId) await api.updateQuote(editId, form);
       else await api.addQuote(form);
       setForm(null); setEditId(null);
-    } catch (cause) { setError(friendlyError(cause)); }
+    } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
     finally { setBusy(false); }
   }
   async function remove() {
     if (!deleteTarget || busy) return;
     setBusy(true); setError("");
     try { await api.removeQuote(deleteTarget.id); setDeleteTarget(null); }
-    catch (cause) { setError(friendlyError(cause)); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
     finally { setBusy(false); }
   }
 

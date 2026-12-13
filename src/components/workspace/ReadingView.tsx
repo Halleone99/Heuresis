@@ -4,7 +4,6 @@ import { ReadingJournal } from "./ReadingJournal";
 import { QuotationsView } from "./QuotationsView";
 import { ReadingAuthors } from "./ReadingAuthors";
 import { completedInYear, completedOn, sortFinished } from "../../lib/readingCompletion";
-import { friendlyError } from "../../lib/knowledgeWorkspace";
 import {
   bookDomain, bookProgress, bookShelf, notesWithShelf, useReadingLibrary,
   type BookDraft, type ReadingBook, type ReadingStatus,
@@ -69,7 +68,7 @@ export function ReadingView({ userId, initialArea = "library" }: { userId: strin
     if (busy) return;
     setProblem(""); setBusy(true);
     try { await operation(); after?.(); }
-    catch (error) { setProblem(friendlyError(error)); }
+    catch (error) { setProblem(error instanceof Error ? error.message : String(error)); }
     finally { setBusy(false); }
   }
   function openBook(book: ReadingBook) {
@@ -125,7 +124,7 @@ export function ReadingView({ userId, initialArea = "library" }: { userId: strin
       <label className="lit-search"><Search size={15}/><input placeholder="Find a book or author…" value={query} onChange={(event) => setQuery(event.target.value)} aria-label="Find a book or author"/></label>
     </div>
     {api.loading ? <p className="lit-feedback" role="status">Opening your reading collection…</p>
-      : api.error ? <div className="lit-feedback is-error" role="alert">{api.error} <button onClick={() => void api.reload()}>Retry</button></div>
+      : api.error ? <div className="lit-feedback is-error" role="alert">{api.error} <button type="button" onClick={() => void api.retry()}>Retry</button></div>
       : filtered.length === 0 ? <div className="lit-empty"><BookOpen size={30}/><h2>{query ? "No matching books" : tab === "current" ? "No books in progress" : "This shelf is empty"}</h2>
           <p>{query ? "Try a different title or author." : tab === "finished" ? "Add a completed book to preserve its essential notes and quotations." : "Choose Library to see your books, or add a new one."}</p></div>
       : tab === "finished" ? <div className="lit-finished-list" role="list" aria-label="Finished books">

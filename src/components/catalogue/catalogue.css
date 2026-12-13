@@ -70,7 +70,10 @@
 }
 .ct-independent small { margin-left: auto; color: var(--ws-muted); font: 500 12px var(--ws-sans); }
 .ct-independent:hover, .ct-collection-volumes button:hover { color: var(--ws-accent); }
-.ct-collection-empty { display: flex; flex-wrap: wrap; gap: 10px 16px; padding: 22px 0; }
+/* An empty Catalogue reads as a quiet place to begin, like the dashed "New collection" tile in Study. */
+.ct-collection-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; margin-top: 22px; padding: 46px 24px; border: 1px dashed var(--ws-line-strong); border-radius: 14px; text-align: center; }
+.ct-collection-empty .ct-quiet { font-size: 13.5px; }
+.ct-collection-empty .ct-link { font-size: 13px; }
 .ct-empty { min-height: calc(100vh - 220px); display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
 .ct-schema { display: flex; gap: 8px; align-items: flex-start; max-width: 560px; margin: 18px auto; text-align: left; font: 14px/1.55 var(--ws-sans); color: var(--ws-text); }
 .ct-schema svg { flex: none; color: var(--ws-warn); margin-top: 2px; }
@@ -530,7 +533,8 @@
 /* Docs is a practical file library, separate from the publication designer. */
 .ct-docs { max-width: 1280px; }
 .ct-doc-head { margin: 0 0 26px; }
-.ct-doc-head h1 { font: 600 32px/1.2 var(--ws-sans); letter-spacing: -.035em; color: var(--ws-ink); margin: 0 0 6px; }
+/* Same masthead voice as the other sections (Polysemy, Reading, Mistake Log). */
+.ct-doc-head h1 { font: 400 clamp(32px, 3.4vw, 40px)/1.05 var(--ws-display); letter-spacing: -.02em; color: var(--ws-ink); margin: 0 0 8px; }
 .ct-doc-head p { color: var(--ws-muted); font-size: 13px; margin: 0; }
 .ct-doc-layout { display: grid; grid-template-columns: minmax(170px, 220px) minmax(0, 1fr); gap: 30px; }
 .ct-doc-folders { border-right: 1px solid var(--ws-line); padding-right: 18px; min-width: 0; }

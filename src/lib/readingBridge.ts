@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState } from "react";
 import { supabase } from "./supabase";
 import { removeEntryFromNotes, saveEntryToNotes, type JournalDraft } from "./readingJournal";
 import { notesWithFinishedYear, parseFinishedDate } from "./readingCompletion";
-import { friendlyError } from "./knowledgeWorkspace";
 
 /** Same rows as Personal OS Reading. There is no second book or quotation store. */
 export type ReadingStatus = "To read" | "Reading" | "Read" | "Abandoned";
@@ -37,6 +36,16 @@ function client() {
   if (!supabase) throw new Error("The shared database is not configured.");
   return supabase;
 }
+
+/** Database errors arrive as plain objects: turn them into a sentence instead of "[object Object]". */
+export function readingProblem(cause: unknown, fallback = "Your reading library could not be loaded.") {
+  if (cause instanceof Error) return cause;
+  const { code, message = "" } = (cause ?? {}) as { code?: string; message?: string };
+  if (/Failed to fetch|NetworkError|network timeout|offline/i.test(message)) return new Error("Heuresis could not reach the server. Try again when you are online.");
+  if (code === "42501") return new Error("You do not have permission to change this item.");
+  return new Error(fallback);
+}
+const SAVE_PROBLEM = "This change could not be saved. Please try again.";
 function bookFromRow(row: BookRow): ReadingBook {
   return {
     id: row.id, title: row.title, author: row.author ?? "", status: row.status,
@@ -139,15 +148,15 @@ export function useReadingLibrary(userId: string) {
       db.from("capital_reading_quotes").select("id,text,reading_id,attribution,page,created_at")
         .eq("user_id", userId).order("created_at", { ascending: false }).limit(3000),
     ]);
-    if (bookResponse.error) throw bookResponse.error;
-    if (quoteResponse.error) throw quoteResponse.error;
+    if (bookResponse.error) throw readingProblem(bookResponse.error);
+    if (quoteResponse.error) throw readingProblem(quoteResponse.error);
     setBooks(((bookResponse.data ?? []) as BookRow[]).map(bookFromRow));
     setQuotes(((quoteResponse.data ?? []) as QuoteRow[]).map(quoteFromRow));
   }, [userId]);
   useEffect(() => {
     let mounted = true;
     setLoading(true);
-    void reload().catch((cause) => { if (mounted) setError(friendlyError(cause)); })
+    void reload().catch((cause) => { if (mounted) setError(readingProblem(cause).message); })
       .finally(() => { if (mounted) setLoading(false); });
     return () => { mounted = false; };
   }, [reload]);
@@ -161,7 +170,7 @@ export function useReadingLibrary(userId: string) {
       finish_date: completion.exactDate,
       notes: notesWithFinishedYear("", completion.yearOnly),
     }).select("*").single();
-    if (writeError) throw writeError;
+    if (writeError) throw readingProblem(writeError, SAVE_PROBLEM);
     const book = bookFromRow(data as BookRow);
     setBooks((current) => [book, ...current]);
     return book;
@@ -186,7 +195,7 @@ export function useReadingLibrary(userId: string) {
       for (let attempt = 0; attempt < 4; attempt += 1) {
         const { data: latest, error: readError } = await db.from("capital_reading_items")
           .select("notes,updated_at").eq("user_id", userId).eq("id", id).single();
-        if (readError) throw readError;
+        if (readError) throw readingProblem(readError, SAVE_PROBLEM);
         const row = latest as { notes: string | null; updated_at: string | null };
         const change = {
           ...update,
@@ -196,7 +205,7 @@ export function useReadingLibrary(userId: string) {
         let write = db.from("capital_reading_items").update(change).eq("user_id", userId).eq("id", id);
         write = row.updated_at ? write.eq("updated_at", row.updated_at) : write.is("updated_at", null);
         const { data, error: writeError } = await write.select("*").maybeSingle();
-        if (writeError) throw writeError;
+        if (writeError) throw readingProblem(writeError, SAVE_PROBLEM);
         if (data) {
           const book = bookFromRow(data as BookRow);
           setBooks((current) => current.map((item) => item.id === id ? book : item));
@@ -208,7 +217,7 @@ export function useReadingLibrary(userId: string) {
 
     const { data, error: writeError } = await db.from("capital_reading_items").update(update)
       .eq("user_id", userId).eq("id", id).select("*").single();
-    if (writeError) throw writeError;
+    if (writeError) throw readingProblem(writeError, SAVE_PROBLEM);
     const book = bookFromRow(data as BookRow);
     setBooks((current) => current.map((item) => item.id === id ? book : item));
     return book;
@@ -235,7 +244,7 @@ export function useReadingLibrary(userId: string) {
       user_id: userId, text: required(draft.text, "Quotation"), reading_id: draft.readingId,
       attribution: draft.attribution.trim() || null, page: draft.page.trim() || null,
     }).select("*").single();
-    if (writeError) throw writeError;
+    if (writeError) throw readingProblem(writeError, SAVE_PROBLEM);
     const quote = quoteFromRow(data as QuoteRow);
     setQuotes((current) => [quote, ...current]);
     return quote;
@@ -245,7 +254,7 @@ export function useReadingLibrary(userId: string) {
       text: required(draft.text, "Quotation"), reading_id: draft.readingId,
       attribution: draft.attribution.trim() || null, page: draft.page.trim() || null, updated_at: new Date().toISOString(),
     }).eq("user_id", userId).eq("id", id).select("*").single();
-    if (writeError) throw writeError;
+    if (writeError) throw readingProblem(writeError, SAVE_PROBLEM);
     const quote = quoteFromRow(data as QuoteRow);
     setQuotes((current) => current.map((item) => item.id === id ? quote : item));
     return quote;
@@ -253,7 +262,7 @@ export function useReadingLibrary(userId: string) {
   const removeQuote = async (id: string) => {
     const { error: writeError } = await client().from("capital_reading_quotes")
       .delete().eq("user_id", userId).eq("id", id);
-    if (writeError) throw writeError;
+    if (writeError) throw readingProblem(writeError, SAVE_PROBLEM);
     setQuotes((current) => current.filter((item) => item.id !== id));
   };
   // Journal entries share the existing book record rather than requiring another table.
@@ -263,7 +272,7 @@ export function useReadingLibrary(userId: string) {
     for (let attempt = 0; attempt < 4; attempt += 1) {
       const { data: latest, error: readError } = await db.from("capital_reading_items")
         .select("notes,updated_at").eq("user_id", userId).eq("id", bookId).single();
-      if (readError) throw readError;
+      if (readError) throw readingProblem(readError, SAVE_PROBLEM);
       const row = latest as { notes: string | null; updated_at: string | null };
       const updatedNotes = change(row.notes ?? "");
       let write = db.from("capital_reading_items").update({
@@ -271,7 +280,7 @@ export function useReadingLibrary(userId: string) {
       }).eq("user_id", userId).eq("id", bookId);
       write = row.updated_at ? write.eq("updated_at", row.updated_at) : write.is("updated_at", null);
       const { data, error: writeError } = await write.select("*").maybeSingle();
-      if (writeError) throw writeError;
+      if (writeError) throw readingProblem(writeError, SAVE_PROBLEM);
       if (data) {
         const book = bookFromRow(data as BookRow);
         setBooks((current) => current.map((item) => item.id === bookId ? book : item));
@@ -287,5 +296,9 @@ export function useReadingLibrary(userId: string) {
   };
   const removeJournalEntry = (bookId: string, entryId: string) =>
     patchJournal(bookId, (notes) => removeEntryFromNotes(notes, entryId));
-  return { books, quotes, loading, error, reload, addBook, updateBook, logMinutes, setProgress, addQuote, updateQuote, removeQuote, saveJournalEntry, removeJournalEntry };
+  const retry = useCallback(() => {
+    setLoading(true);
+    return reload().catch((cause) => setError(readingProblem(cause).message)).finally(() => setLoading(false));
+  }, [reload]);
+  return { books, quotes, loading, error, reload, retry, addBook, updateBook, logMinutes, setProgress, addQuote, updateQuote, removeQuote, saveJournalEntry, removeJournalEntry };
 }

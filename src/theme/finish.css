@@ -1,0 +1,32 @@
+/* Finishing touches (Dec 2026): small, product-wide refinements that do not change any page's structure.
+   Selectors use :where() so every page's own rules still win. Imported just before canonical chrome. */
+
+/* Thin scrollbars in the palette's own ink, on desktop pointers only (touch keeps the system's overlay bars). */
+@media (hover: hover) and (pointer: fine) {
+  :where(html) {
+    scrollbar-color: color-mix(in srgb, var(--ws-ink, #18212d) 24%, transparent) transparent;
+  }
+  :where(html, html *) {
+    scrollbar-width: thin;
+  }
+}
+
+/* A page or view that opens fades in instead of appearing at once. */
+:where(.heuresis-desktop main.desktop-content) > :where(*) {
+  animation: heuresis-page-in .2s ease-out;
+}
+@keyframes heuresis-page-in {
+  from { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :where(.heuresis-desktop main.desktop-content) > :where(*) { animation: none; }
+}
+
+/* Headlines break into balanced lines; running text avoids a last line of a single word.
+   (The sign-in page keeps its composed headline.) */
+:where(.heuresis-desktop, .ws-dialog) :where(h1, h2, h3) {
+  text-wrap: balance;
+}
+:where(.heuresis-desktop, .ws-dialog) :where(p) {
+  text-wrap: pretty;
+}

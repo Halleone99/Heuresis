@@ -4,7 +4,6 @@ import { BookOpen, BookPlus, ChevronLeft, ChevronRight, ImagePlus, Pencil, Plus,
 import { supabase } from "../../lib/supabase";
 import type { ReadingBook, SavedQuote } from "../../lib/readingBridge";
 import "./reading-authors.css";
-import { friendlyError } from "../../lib/knowledgeWorkspace";
 
 const TABLE = "heuresis_reading_author_profiles";
 const BUCKET = "heuresis-reading-media";
@@ -56,7 +55,7 @@ async function uploadPortrait(userId: string, file: File): Promise<string> {
   const extension = file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : "jpg";
   const path = userId + "/" + crypto.randomUUID() + "." + extension;
   const { error } = await supabase.storage.from(BUCKET).upload(path, file, { contentType: file.type, upsert: false });
-  if (error) throw error;
+  if (error) throw new Error("The picture could not be uploaded. Please try again.");
   return path;
 }
 
@@ -187,7 +186,7 @@ export function ReadingAuthors({ userId, books, quotes, onOpenBook, onAddBook, o
       setProfiles(previous => [...previous.filter(item => item.id !== saved.id), saved]);
       setSelected("profile:" + saved.id);
       close();
-    } catch (cause) { setError(friendlyError(cause)); }
+    } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
     finally { setBusy(false); }
   }
   async function remove(group: Group) {
@@ -233,7 +232,7 @@ export function ReadingAuthors({ userId, books, quotes, onOpenBook, onAddBook, o
       // Reuse the existing shared book row. Do not insert a second book or discard its notes.
       await onLinkBook(selectedBook.id, chosen.name);
       setLinkingBook(false); setBookSearch(""); setSelectedBookId(null);
-    } catch (cause) { setError(friendlyError(cause)); }
+    } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
     finally { setBusy(false); }
   }
 
