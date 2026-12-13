@@ -755,10 +755,11 @@ const scenarios = {
     check(/Publius Quinctilius Varus/.test(text) && /Varusschlacht gilt als Wendepunkt/.test(text), "English and German text is selectable");
     check(/Битва в Тевтобургском лесу/.test(text), "Russian text is selectable, with its word spaces");
     check(/条顿堡森林战役/.test(text), "Chinese text is selectable");
-    // Whether the PDF's text layer carries the CSS capitals or the typed case depends on the
-    // Chromium build (stable Chrome: capitals; Playwright's Chromium on CI: as typed). Either way
-    // the attribution must be there, whole and searchable.
-    const attribution = /AUGUSTUS, ACCORDING TO SUETONIUS|Augustus, according to Suetonius/.test(text);
+    // The attribution is set in spaced capitals. Some pdftotext versions read the wide letter
+    // spacing as gaps ("A U G U S T U S , ACCORDING…"), so gaps between letters are allowed;
+    // every letter must still be there, in order and in capitals.
+    const spaced = (phrase) => new RegExp([...phrase].map((ch) => ch === " " ? "\\s+" : ch.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("\\s*"));
+    const attribution = spaced("AUGUSTUS, ACCORDING TO SUETONIUS").test(text);
     check(attribution, "the small-capital attribution is exported whole and searchable");
     if (!attribution) console.log(`    attribution as extracted: ${JSON.stringify(text.split("\n").filter((line) => /suet|augu|quintili/i.test(line)).slice(0, 4))}`);
     const fonts = execFileSync("pdffonts", [path], { encoding: "utf8" });
