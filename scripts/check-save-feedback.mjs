@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 const doc = readFileSync("src/components/workspace/DocumentPage.tsx","utf8");
-const capture = readFileSync("src/components/workspace/QuickCapture.tsx","utf8");
+const capture = readFileSync("src/components/workspace/QQuickCapture.tsx","utf8");
 const css = readFileSync("src/components/workspace/workspace.css","utf8");
 assert.match(doc,/kind: "idle" \| "dirty" \| "saving" \| "local" \| "saved"/);
 assert.match(doc,/const needsSync = !sync\.online \|\| sync\.pending > 0;/);
@@ -16,7 +16,7 @@ assert.match(doc,/save\.kind === "error" && !conflict \? <button type="button" o
   "Retry remains available for ordinary errors, but not revision conflicts");
 assert.match(doc,/Save mine as copy/, "Conflicts offer a non-destructive recovery path");
 assert.match(doc,/Use latest version/, "Discarding a draft requires an explicit choice");
-assert.match(capture,/saving \? <><span className="ws-spinner is-small" aria-hidden="true" \/> Saving…/);
+assert.match(capture,/\{saving \? "Saving…" : "Capture"\}/);
 assert.doesNotMatch(css,/\.nb-save-state \{ display: none; \}/);
 assert.match(css,/\.nb-save-state\.is-local \{ color: var\(--ws-warn\); \}/);
 assert.match(css,/\.nb-doc-actions \{ flex: 1 1 100%; width: 100%; justify-content: space-between;/);
