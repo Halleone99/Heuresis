@@ -257,8 +257,9 @@ const scenarios = {
     await flashcards.waitFor();
     await page.waitForFunction(() => /cards reviewed/.test(document.querySelector(".ov-card")?.textContent ?? "") && !/Loading/.test(document.querySelector(".ov-card")?.textContent ?? ""), null, { timeout: 15000 });
     check(/\d+\s*cards[\s\S]*new[\s\S]*cards reviewed/.test(await flashcards.innerText()), "Overview shows card totals, additions and reviews");
-    await page.locator(".ov-days .ov-cell").first().waitFor({ timeout: 15000 });
-    check(await page.locator(".ov-days .ov-cell").count() >= 180, "Overview shows the last 26 weeks of daily review activity");
+    // The grid can show "Loading activity…" again while a second fetch settles; wait for the full grid.
+    const grid = await page.waitForFunction(() => document.querySelectorAll(".ov-days .ov-cell").length >= 180, null, { timeout: 15000 }).then(() => true, () => false);
+    check(grid, "Overview shows the last 26 weeks of daily review activity");
   },
 
   async "tablet portrait: the Notebook drawer neither peeks out nor opens displaced"(page) {
