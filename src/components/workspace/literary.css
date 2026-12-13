@@ -167,7 +167,8 @@
 .lit-reading-stats { display:flex; align-items:center; flex-wrap:wrap; column-gap:19px; row-gap:8px; color:var(--lit-muted); }
 .lit-reading-stats>span { display:inline-flex; align-items:center; gap:7px; font:400 11px/1.4 var(--ws-sans,system-ui); white-space:nowrap; }
 .lit-reading-stats svg { color:var(--ws-accent,#9f7e3d); flex:none; opacity:.85; }
-.lit-reading-stats strong { color:var(--lit-text); font:400 21px/1 var(--ws-display,Georgia,serif); }
+/* Libre Caslon Display is a display face: at this size its figures lose their hairlines (0 read as "()"). */
+.lit-reading-stats strong { color:var(--lit-text); font:400 19px/1 var(--ws-serif,Georgia,serif); font-variant-numeric:lining-nums tabular-nums; }
 .lit-reading-overview>.lit-button { flex:none; margin-left:auto; }
 /* Finished is a compact reading-history list, not a second gallery or data store. */
 .lit-finished-list { border-top:1px solid var(--lit-line); margin-top:1px; }

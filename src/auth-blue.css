@@ -110,7 +110,8 @@
 .auth-shell--blue .auth-chapters span { display: inline-flex; align-items: center; gap: 8px; }
 .auth-shell--blue .auth-chapters i { width: 3px; height: 3px; border-radius: 50%; background: #8da9c9; }
 .auth-shell--blue .auth-intro-footer { color: #819bb8; display: flex; gap: 11px; align-items: center; }
-.auth-shell--blue .auth-intro-footer > span { font: 400 18px/1 Georgia, serif; color: #b7d1f1; }
+/* The epsilon of the mark, in the serif italic. */
+.auth-shell--blue .auth-intro-footer > span { font: italic 400 27px/1 "EB Garamond", Georgia, serif; color: #b7d1f1; transform: translateY(-2px); }
 .auth-shell--blue .auth-form-panel {
   display: flex;
   flex-direction: column;

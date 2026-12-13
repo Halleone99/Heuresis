@@ -55,7 +55,7 @@ async function uploadPortrait(userId: string, file: File): Promise<string> {
   const extension = file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : "jpg";
   const path = userId + "/" + crypto.randomUUID() + "." + extension;
   const { error } = await supabase.storage.from(BUCKET).upload(path, file, { contentType: file.type, upsert: false });
-  if (error) throw error;
+  if (error) throw new Error("The picture could not be uploaded. Please try again.");
   return path;
 }
 
