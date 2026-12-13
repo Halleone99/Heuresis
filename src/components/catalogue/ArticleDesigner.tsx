@@ -441,10 +441,16 @@ function DesignerStudio({ articleId }: { articleId: string }) {
     apply((current) => ({ ...current, ...patch }), kind, `article:${Object.keys(patch).join(",")}`), [apply]);
   const requestImage = useCallback((blockId: string) => setImageTarget({ kind: "block", blockId }), []);
 
+  const requestAddBelow = useCallback((blockId: string) => {
+    const current = articleRef.current;
+    const location = current && findBlock(current.pages, blockId);
+    if (location && !isCoverPage(location.page)) setAddMenu({ pageId: location.page.id, index: location.index + 1 });
+  }, []);
+
   const api = useMemo<DesignerApi>(() => ({
     selectedId: batchMode ? null : selectedId, select: (id) => { if (!batchMode) setSelectedId(id); },
-    patchBlock, patchArticle, requestImage, resetKey,
-  }), [patchArticle, patchBlock, requestImage, resetKey, selectedId, batchMode]);
+    patchBlock, patchArticle, requestImage, requestAddBelow: batchMode ? undefined : requestAddBelow, resetKey,
+  }), [patchArticle, patchBlock, requestImage, requestAddBelow, resetKey, selectedId, batchMode]);
 
   // Selection is a visual editor affordance only; it never changes printed layout or saved content.
   useLayoutEffect(() => {
