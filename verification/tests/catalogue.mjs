@@ -73,7 +73,8 @@ async function waitSaved(page) {
   await page.waitForFunction(() => document.querySelector(".ct-save")?.textContent === "Saved", null, { timeout: 15000 });
 }
 async function createBlank(page) {
-  await page.click("button.ct-create");
+  // Inside a collection, New folder sits beside New article.
+  await page.click('button.ct-create:has-text("New article")');
   await page.click('.ct-choice:has-text("Blank Article")');
   await page.waitForSelector(".ct-studio .ct-page-slot", { timeout: 20000 });
   await page.waitForTimeout(400);
@@ -395,7 +396,7 @@ const scenarios = {
     await typeInto(page, ".ct-page-slot .ap-text .ap-text-body", "Page one text.");
     await page.waitForTimeout(300);
     await page.click(".ct-add-page");
-    check(await page.locator(".ct-layout-menu button").count() === 7, "Add Page offers seven page layouts");
+    check(await page.locator(".ct-layout-menu button").count() === 8, "Add Page offers eight page layouts (contents and section included)");
     await page.locator('.ct-layout-menu button:has(strong:text-is("Text"))').click();
     await page.waitForTimeout(300);
     check(await page.locator(".ct-page-slot").count() === 2, "Add Page adds a second A4 page");
@@ -754,7 +755,13 @@ const scenarios = {
     check(/Publius Quinctilius Varus/.test(text) && /Varusschlacht gilt als Wendepunkt/.test(text), "English and German text is selectable");
     check(/Битва в Тевтобургском лесу/.test(text), "Russian text is selectable, with its word spaces");
     check(/条顿堡森林战役/.test(text), "Chinese text is selectable");
-    check(/AUGUSTUS, ACCORDING TO SUETONIUS/.test(text), "small capitals are exported as written on the page");
+    // The attribution is set in spaced capitals. Some pdftotext versions read the wide letter
+    // spacing as gaps ("A U G U S T U S , ACCORDING…"), so gaps between letters are allowed;
+    // every letter must still be there, in order and in capitals.
+    const spaced = (phrase) => new RegExp([...phrase].map((ch) => ch === " " ? "\\s+" : ch.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("\\s*"));
+    const attribution = spaced("AUGUSTUS, ACCORDING TO SUETONIUS").test(text);
+    check(attribution, "the small-capital attribution is exported whole and searchable");
+    if (!attribution) console.log(`    attribution as extracted: ${JSON.stringify(text.split("\n").filter((line) => /suet|augu|quintili/i.test(line)).slice(0, 4))}`);
     const fonts = execFileSync("pdffonts", [path], { encoding: "utf8" });
     check(/EBGaramond/.test(fonts) && /LibreCaslonDisplay/.test(fonts) && /NotoSerifSC/.test(fonts) && !/\bno\s+no\b.*Type 1/.test(fonts), "the fonts are embedded (EB Garamond, Libre Caslon Display, Noto Serif SC)");
     check(/\/Subtype\s*\/Image/.test(bytes.toString("latin1")), "the picture is embedded");

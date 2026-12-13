@@ -198,11 +198,13 @@
 .heuresis-desktop .desktop-content.is-study .modern-topic-page { width: 100% !important; max-width: 1220px !important; }
 .heuresis-desktop .desktop-content.is-study .library-page { width: 100% !important; }
 
-/* An older pass hides every header icon below 1100px while another hides the
-   search label below 980px, which left an empty search button. Keep its icon. */
+/* An older pass (standalone-v2.css) hides every header icon below 1100px while another
+   hides the search label below 980px, which left an empty search button. Keep its icon,
+   and the sidebar toggle's where touch devices show it. */
 @media (max-width: 1100px) {
-  .desktop-header-actions .desktop-search-action svg,
   .desktop-header-actions .desktop-search-action { min-width: 36px; justify-content: center; }
+  .desktop-header-actions .desktop-search-action svg,
+  .desktop-chrome .hw-sidebar-header-toggle svg { display: block; }
 }
 @media (max-width: 760px) {
 }
@@ -1387,6 +1389,8 @@
     position: fixed; top: 48px; left: 0; bottom: 0; height: calc(100dvh - 48px);
     width: 240px; padding: 14px 12px; box-shadow: var(--ws-shadow-2);
   }
+  /* The overlay leaves the grid; keep the page in its own column instead of the 60px rail column. */
+  .heuresis-desktop[data-sidebar="full"] .desktop-content { grid-column: 2; }
   .heuresis-desktop[data-sidebar="full"] .hw-sections button { justify-content: flex-start; padding: 0 11px; }
   .heuresis-desktop[data-sidebar="full"] .hw-sections button > span:not(.capture-mark):not(.q-nav-badge) { display: block; }
   .heuresis-desktop[data-sidebar="full"] .hw-lesson { grid-template-columns: 1fr auto; justify-items: stretch; }

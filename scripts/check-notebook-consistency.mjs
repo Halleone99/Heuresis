@@ -7,7 +7,6 @@ const overview=read("src/components/workspace/OverviewView.tsx");
 const notebook=read("src/components/workspace/NotebookView.tsx");
 const tree=read("src/components/workspace/NotebookSidebarTree.tsx");
 const mistakes=read("src/components/workspace/MistakeLog.tsx");
-const capture=read("src/components/workspace/QuickCapture.tsx");
 const progress=read("src/components/workspace/ProgressView.tsx");
 const css=read("src/components/workspace/workspace.css");
 
@@ -39,7 +38,6 @@ assert.match(css,/\.pg-empty-chart \{/);
 // #14: Consistent visible language terminology across user-facing surfaces.
 assert.match(tree,/aria-label="Subjects and topics"/);
 assert.match(tree,/"Subject name"/);
-assert.match(capture,/label="Subject name"/);
 assert.match(icons,/New subject/);
 assert.doesNotMatch(mistakes,/ml-languages-tabs/, "Corrections apply to every subject without language tabs");
 assert.match(progress,/<h2>By language<\/h2>/);

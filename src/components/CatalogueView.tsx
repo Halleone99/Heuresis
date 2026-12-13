@@ -77,7 +77,7 @@ export default function CatalogueView({ collections, packs, onBack, onOpenPack }
         }
         setProgress(selectedPacks.length ? `${selectedPacks.length} / ${selectedPacks.length} topics` : "");
       } catch (loadError) {
-        if (!cancelled) setError(loadError instanceof Error ? loadError.message : "Could not load the catalogue.");
+        if (!cancelled) setError(loadError instanceof Error ? loadError.message : "Could not load your cards.");
       } finally { if (!cancelled) setLoading(false); }
     })();
     return () => { cancelled = true; };
@@ -130,7 +130,7 @@ export default function CatalogueView({ collections, packs, onBack, onOpenPack }
   const statuses: Array<[CatalogueStatus, string]> = [["all", "Any status"], ["new", "Never met"], ["favourites", "Favourites"], ["interesting", "Core"], ["again", "Often missed"]];
   const activeSaved = saved.find((catalogue) => catalogue.id === activeSavedId) ?? null;
   const spansMultiplePacks = new Set(shown.map((item) => item.pack.id)).size > 1;
-  const readModeTitle = smartPreset === "production" ? "Weak production" : activeSaved?.title ?? (criteria.packId !== "all" ? packs.find((pack) => pack.id === criteria.packId)?.title : null) ?? "Current catalogue";
+  const readModeTitle = smartPreset === "production" ? "Weak production" : activeSaved?.title ?? (criteria.packId !== "all" ? packs.find((pack) => pack.id === criteria.packId)?.title : null) ?? "Current view";
 
   const productionTemplates = useMemo(() => Object.fromEntries(Object.entries(directionsByPack).flatMap(([packId, directions]) => directions.production ? [[packId, directions.production.id]] : [])), [directionsByPack]);
 
@@ -169,7 +169,7 @@ export default function CatalogueView({ collections, packs, onBack, onOpenPack }
 
   return (
     <section className="catalogue-page intelligent-catalogue">
-      <button className="text-button back-button" onClick={onBack}><ArrowLeft size={15} /> Home</button>
+      <button className="text-button back-button" onClick={onBack}><ArrowLeft size={15} /> Study</button>
       <header className="catalogue-heading intelligent-heading"><div><p className="eyebrow">ALL CARDS</p><h1>Everything you have kept.</h1></div><span>{items.length.toLocaleString()} cards · {selectedPacks.length.toLocaleString()} topics · {collections.length.toLocaleString()} collections</span></header>
 
       <div className="intelligent-row-label">QUESTIONS WORTH ASKING</div>
@@ -180,7 +180,7 @@ export default function CatalogueView({ collections, packs, onBack, onOpenPack }
         <button data-tone="sage" onClick={() => chooseQuestion("stale")}><strong>{questionCounts.stale.toLocaleString()}</strong><b>Not seen in a month</b><span>Encountered before, but quiet for at least 30 days.</span></button>
       </div>
 
-      {saved.length ? <><div className="intelligent-row-label">YOUR SAVED CATALOGUES</div><div className="saved-catalogues intelligent-saved">{saved.map((catalogue) => <button key={catalogue.id} aria-pressed={activeSavedId === catalogue.id} onClick={() => { setCriteria(catalogue.criteria); setSmartPreset("none"); setActiveSavedId(catalogue.id); }}>{catalogue.title}</button>)}</div></> : null}
+      {saved.length ? <><div className="intelligent-row-label">YOUR SAVED VIEWS</div><div className="saved-catalogues intelligent-saved">{saved.map((catalogue) => <button key={catalogue.id} aria-pressed={activeSavedId === catalogue.id} onClick={() => { setCriteria(catalogue.criteria); setSmartPreset("none"); setActiveSavedId(catalogue.id); }}>{catalogue.title}</button>)}</div></> : null}
 
       <div className="intelligent-row-label">ASK YOUR OWN</div>
       <div className="catalogue-tools intelligent-tools">
@@ -199,12 +199,12 @@ export default function CatalogueView({ collections, packs, onBack, onOpenPack }
         <button className="secondary-button" title="Continuous reading view of the selected vocabulary" disabled={!shown.length || loading} onClick={() => setReadModeOpen(true)}><BookOpen size={14} /> Read as text</button>
         <button className="secondary-button" title="Look through individual cards without recording grades" disabled={!shown.length || loading} onClick={() => setSessionMode("browse")}><BookOpen size={14} /> Browse cards</button>
         <button className="primary-button" title="Practise the selected cards and record your answers" disabled={!shown.length || loading} onClick={() => setSessionMode("review")}><Brain size={14} /> Review {shown.length.toLocaleString()} cards</button>
-        <button className="secondary-button" disabled={smartPreset !== "none"} title={smartPreset !== "none" ? "Save the underlying filters after clearing the smart question." : undefined} onClick={() => setSaveOpen(true)}><BookmarkPlus size={14} /> Save as a catalogue</button>
+        <button className="secondary-button" disabled={smartPreset !== "none"} title={smartPreset !== "none" ? "Save the underlying filters after clearing the smart question." : undefined} onClick={() => setSaveOpen(true)}><BookmarkPlus size={14} /> Save this view</button>
         {activeSavedId ? <button className="text-button" onClick={() => void updateSaved()}>Update {activeSaved?.title ?? "saved"}</button> : null}
         {activeSavedId ? <button className="text-button" onClick={() => void deleteCatalogue(activeSavedId).then(async () => { setSaved(await listCatalogues()); setActiveSavedId(null); })}><Trash2 size={14} /> Delete saved</button> : null}
       </div>
 
-      {loading && !items.length ? <div className="content-state compact" role="status">Loading the catalogue…{progress ? <small> {progress}</small> : null}</div> : error ? <div className="content-state error-state compact" role="alert"><strong>Could not load the catalogue.</strong><span>{error}</span><button type="button" className="secondary-button" onClick={() => setLoadRetry((value) => value + 1)}>Retry loading</button></div> : <div className="intelligent-result-grid">{shown.map(({ card, pack }) => {
+      {loading && !items.length ? <div className="content-state compact" role="status">Loading your cards…{progress ? <small> {progress}</small> : null}</div> : error ? <div className="content-state error-state compact" role="alert"><strong>Could not load your cards.</strong><span>{error}</span><button type="button" className="secondary-button" onClick={() => setLoadRetry((value) => value + 1)}>Retry loading</button></div> : <div className="intelligent-result-grid">{shown.map(({ card, pack }) => {
         const term = fieldByRole(pack.cardType, "term") ?? pack.cardType?.field_schema[0] ?? null;
         const reading = fieldByRole(pack.cardType, "reading");
         const meaning = fieldByRole(pack.cardType, "meaning") ?? pack.cardType?.field_schema[1] ?? null;
@@ -228,9 +228,9 @@ export default function CatalogueView({ collections, packs, onBack, onOpenPack }
         </article>;
       })}{!shown.length && !loading ? <div className="catalogue-empty">No cards match these filters.</div> : null}</div>}
 
-      {saveOpen ? <div className="modal-backdrop inner-modal" onMouseDown={(event) => { if (event.currentTarget === event.target) setSaveOpen(false); }}><section className="small-modal"><p className="eyebrow">SAVE CATALOGUE</p><h2>Keep this view.</h2><label className="field-row"><span>Name</span><input autoFocus value={saveTitle} onChange={(event) => setSaveTitle(event.target.value)} placeholder="Chinese spoken sentences" /></label><div className="modal-actions"><button className="secondary-button" onClick={() => setSaveOpen(false)}>Cancel</button><button className="primary-button" disabled={!saveTitle.trim()} onClick={() => void saveCatalogue()}>Save</button></div></section></div> : null}
+      {saveOpen ? <div className="modal-backdrop inner-modal" onMouseDown={(event) => { if (event.currentTarget === event.target) setSaveOpen(false); }}><section className="small-modal"><p className="eyebrow">SAVE VIEW</p><h2>Keep this view.</h2><label className="field-row"><span>Name</span><input autoFocus value={saveTitle} onChange={(event) => setSaveTitle(event.target.value)} placeholder="Chinese spoken sentences" /></label><div className="modal-actions"><button className="secondary-button" onClick={() => setSaveOpen(false)}>Cancel</button><button className="primary-button" disabled={!saveTitle.trim()} onClick={() => void saveCatalogue()}>Save</button></div></section></div> : null}
       {readModeOpen ? <CatalogueReadMode title={readModeTitle} items={shown} packs={packs} onClose={() => setReadModeOpen(false)} onOpenPack={(pack) => { setReadModeOpen(false); onOpenPack(pack); }} /> : null}
-      {sessionMode ? <CatalogueSession title={smartPreset === "production" ? "Weak production" : activeSaved?.title ?? "Current catalogue"} items={shown} mode={sessionMode} templateByPackId={smartPreset === "production" ? productionTemplates : undefined} onClose={() => setSessionMode(null)} /> : null}
+      {sessionMode ? <CatalogueSession title={smartPreset === "production" ? "Weak production" : activeSaved?.title ?? "Current view"} items={shown} mode={sessionMode} templateByPackId={smartPreset === "production" ? productionTemplates : undefined} onClose={() => setSessionMode(null)} /> : null}
     </section>
   );
 }
