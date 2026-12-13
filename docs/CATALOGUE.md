@@ -86,6 +86,17 @@ reordered (rail drag or menu). Undo/redo covers typing and structure; saving is 
 Empty picture frames are placeholders in the designer only: they are left out when
 reading and in the PDF (the text of an empty "picture beside text" is still shown).
 
+Writing moves through the blocks as in a document. Enter at the end of a title or heading
+starts a paragraph in the text below; the arrows continue into the next or previous block at a
+block's last or first line; `/` at the start of a line (or Ctrl+/) offers a block for the
+caret's line, and Ctrl+Enter adds a text block just below it, dividing the text between whole
+lines; Backspace in an empty text block removes it; a click under the last block continues its
+text. Undo keeps the caret where it was. Pasting formatted text keeps its paragraphs, headings,
+lists, quotations, tables, bold and italic (the clipboard is parsed inertly and nothing is
+inserted as HTML); plain text is pasted exactly as it is. Empty lines are content: they keep
+their space on the printed page. The words being typed are committed before the page is
+refreshed, closed or hidden.
+
 Blocks: cover (framed, full-bleed or plain), title & introduction, section heading with
 introduction, text in one or two columns (optional drop initial), image (full, wide, half,
 third; left/centre/right; edge to edge), image beside text, quotation (centred or pull),
@@ -176,3 +187,6 @@ fontkit cannot subset WOFF2.
 * `scripts/check-catalogue.mjs` (CI): separation from the Notebook, migration, backup,
   model operations, conversion, framing, Commons parsing, font manifest.
 * `verification/tests/catalogue.mjs` (CI, browser): see `verification/README.md`.
+* `scripts/check-catalogue-editor-browser.mjs` and `scripts/check-catalogue-writing-browser.mjs`
+  (CI, browser): typing, lists, saving and focus; the writing flow described above (see
+  `docs/CATALOGUE_EDITOR_AUDIT_2026-12-13.md`).
