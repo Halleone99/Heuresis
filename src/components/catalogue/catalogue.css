@@ -360,6 +360,24 @@
   position: fixed; inset: auto 8px calc(54px + env(safe-area-inset-bottom)) auto;
   max-height: calc(100dvh - 72px - env(safe-area-inset-bottom)); overflow-y: auto;
 }
+/* Desktop: the block toolbar has its own row above the pages. It never covers the text
+   being written and does not move with the selection; the row keeps its height when no
+   block is selected, so selecting one moves nothing. Phones keep the docked toolbar. */
+.ct-format-bar { display: none; }
+@media (min-width: 760px) {
+  .ct-studio-body { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr); }
+  .ct-studio-body > .ct-rail { grid-column: 1; grid-row: 1 / 3; }
+  .ct-studio-body > .ct-format-bar { grid-column: 2; grid-row: 1; }
+  .ct-studio-body > .ct-canvas { grid-column: 2; grid-row: 2; }
+  .ct-studio-body > .ct-details { grid-column: 3; grid-row: 1 / 3; }
+  .ct-format-bar {
+    position: relative; z-index: 8; display: flex; align-items: center; justify-content: center; min-height: 48px; padding: 6px 16px;
+    border-bottom: 1px solid var(--ws-line); background: color-mix(in srgb, var(--ws-surface) 72%, transparent);
+  }
+  .ct-format-hint { color: var(--ws-muted); font: 400 12.5px/1 var(--ws-sans); letter-spacing: .01em; }
+  .ct-block-toolbar.is-in-bar { position: static; transform: none; width: auto; max-width: 100%; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+  .ct-page-column { padding-top: 40px; }
+}
 .ct-tool-label { padding: 0 6px 0 4px; color: var(--ws-muted); font: 600 10.5px/1 var(--ws-sans); letter-spacing: .12em; text-transform: uppercase; white-space: nowrap; }
 .ct-block-style { flex: none; }
 .ct-block-style select { height: 30px; font-size: 12px; }

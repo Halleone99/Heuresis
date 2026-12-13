@@ -11,9 +11,14 @@ export function liveFields(root: ParentNode | null | undefined): HTMLElement[] {
   return root ? Array.from(root.querySelectorAll<HTMLElement>(".ct-live-page .ap-editable")) : [];
 }
 
-/** A rich field holding nothing at all: no text and no more than one (empty) line. */
+/**
+ * A rich field holding nothing at all: no text, no more than one empty line, and no
+ * structure (a fresh list item, for instance, is not empty: Backspace there belongs to
+ * the list, not to the block).
+ */
 export function isBlankField(field: HTMLElement) {
-  return !(field.textContent ?? "").length && field.querySelectorAll("p, li, h2, h3, h4, blockquote, hr, table, div").length <= 1;
+  return !(field.textContent ?? "").length && !field.querySelector("ul, ol, li, h2, h3, h4, blockquote, hr, table")
+    && field.querySelectorAll("p, div").length <= 1;
 }
 
 /** The caret's rectangle on screen, also on an empty line. */

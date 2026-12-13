@@ -239,6 +239,72 @@ try {
   assert.equal(await toolbar.getByRole("button", { name: "Bold", exact: true }).count(), 0);
   assert.equal(await page.getByRole("toolbar", { name: "Text options" }).count(), 0);
 
+  // 11. The toolbar has its own row: it never covers the page, and selecting moves nothing.
+  id = seed([heading("o", "", "opening"), text("t", "Oben."), heading("h", "Der Dativ"), text("u", "Unten.")]);
+  await open(id);
+  const top = async (selector) => (await stage.locator(selector).boundingBox()).y;
+  const before = { page: await top(".ct-live-page"), below: await top('[data-block-id="u"]') };
+  await body("t").click();
+  const bar = await page.locator(".ct-format-bar").boundingBox();
+  const tools = await page.locator(".ct-format-bar .ct-block-toolbar").boundingBox();
+  assert.ok(tools && tools.y >= bar.y && tools.y + tools.height <= bar.y + bar.height + 1, "the toolbar sits in its row");
+  assert.ok((await stage.boundingBox()).y >= bar.y + bar.height - 1, "the pages start below the toolbar row");
+  assert.equal(await top(".ct-live-page"), before.page, "selecting a block does not move the page");
+
+  // 12. Optional fields appear on request only: clicking a heading moves nothing.
+  await stage.locator('[data-block-id="h"] .ap-section-title').click();
+  assert.equal(await top('[data-block-id="u"]'), before.below, "clicking a heading leaves the text below in place");
+  assert.equal(await stage.locator('[data-block-id="h"] .ap-standfirst').count(), 0);
+  await page.getByRole("button", { name: "Add a field" }).click();
+  await page.getByRole("menuitem", { name: "Introduction" }).click();
+  await focusIn('[data-block-id="h"] .ap-standfirst');
+  await page.keyboard.type("Der dritte Fall.");
+  await body("u").click();
+  await page.keyboard.press("Control+s");
+  await saved();
+  assert.equal(stored(id).find((block) => block.id === "h").intro, "Der dritte Fall.");
+  assert.equal(await stage.locator('[data-block-id="h"] .ap-standfirst').count(), 1, "a field with content stays");
+  await stage.locator('[data-block-id="h"] .ap-section-title').click();
+  await page.getByRole("button", { name: "Add a field" }).click();
+  await page.getByRole("menuitem", { name: "Label" }).click();
+  await focusIn('[data-block-id="h"] .ap-kicker');
+  await body("u").click();
+  await stage.locator('[data-block-id="h"] .ap-kicker').waitFor({ state: "detached", timeout: 3000 })
+    .catch(() => assert.fail("an empty field hides again when its block is left"));
+
+  // 13. A selected block is removed with Delete only.
+  await body("t").click();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Backspace");
+  assert.equal(await stage.locator('[data-block-id="t"]').count(), 1, "Backspace after Escape keeps the block");
+  await page.keyboard.press("Delete");
+  assert.equal(await stage.locator('[data-block-id="t"]').count(), 0, "Delete removes the selected block");
+  await page.keyboard.press("Control+z");
+  await stage.locator('[data-block-id="t"]').waitFor();
+
+  // 14. The list shortcut can be taken back at once with Backspace or Ctrl+Z.
+  id = seed([heading("o", "", "opening"), text("t", "")]);
+  await open(id);
+  await body("t").click();
+  await page.keyboard.type("1. ");
+  assert.equal(await body("t").locator("ol").count(), 1, "\"1. \" starts a numbered list");
+  await page.keyboard.press("Backspace");
+  assert.equal(await body("t").locator("ol").count(), 0, "Backspace straight away gives back the typed characters");
+  await page.keyboard.type("Person Singular: ich");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("- ");
+  assert.equal(await body("t").locator("ul").count(), 1);
+  await page.keyboard.press("Control+z");
+  assert.equal(await body("t").locator("ul").count(), 0, "Ctrl+Z straight away gives back the typed characters");
+  await page.keyboard.type("du");
+  await page.keyboard.press("Control+s");
+  await saved();
+  const lines = () => body("t").locator("p").allTextContents();
+  assert.deepEqual(await lines(), ["1. Person Singular: ich", "- du"]);
+  await open(id);
+  assert.deepEqual(await lines(), ["1. Person Singular: ich", "- du"], "the typed characters stay text after reopening");
+  assert.equal(await body("t").locator("ol, ul").count(), 0);
+
   console.log("Catalogue writing checks passed in Chromium.");
 } finally {
   await browser?.close();

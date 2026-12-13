@@ -1,7 +1,7 @@
 import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   AlignCenter, AlignJustify, AlignLeft, ArrowDown, ArrowLeft, ArrowUp, Bold, BookOpenCheck, ChevronDown, ChevronsDown, ChevronsUp,
-  Columns2, Copy, Crop, Eye, FileDown, Heading, ImagePlus, Info, Italic, List, ListOrdered, Minus, MoreHorizontal, PanelLeft,
+  Columns2, Copy, Crop, Eye, FileDown, Heading, ImagePlus, Info, Italic, List, ListOrdered, ListPlus, Minus, MoreHorizontal, PanelLeft,
   Lightbulb, MessageSquare, Scale, Pencil, BookOpen, CheckCircle, Plus, Quote, Redo2, Rows3, Square, Trash2, Type, Undo2, X,
 } from "lucide-react";
 import {
@@ -16,6 +16,7 @@ import { CALLOUTS, CALLOUT_VARIANTS, type CalloutVariant } from "../../lib/noteF
 import { Portal, useConfirm } from "../workspace/ui";
 import { useWorkspace } from "../workspace/WorkspaceContext";
 import { ArticlePageView, DesignerContext, type DesignerApi } from "./ArticlePage";
+import { FieldReveal, type FieldRevealApi, type OptionalField } from "./ArticlePage";
 import { ArticleReader } from "./ArticleReader";
 import { useCatalogue } from "./CatalogueData";
 import { ExportDialog } from "./ExportDialog";
@@ -128,6 +129,19 @@ function DesignerStudio({ articleId }: { articleId: string }) {
   const [notice, setNotice] = useState<string[] | null>(() => peekDesignerNotice(articleId));
   const [flowing, setFlowing] = useState(false);
   const [toolbar, setToolbar] = useState<{ top: number; left: number; docked: boolean } | null>(null);
+  // Optional fields asked for from the toolbar (block id + field); an empty one hides again
+  // once its block is left.
+  const [revealed, setRevealed] = useState<string[]>([]);
+  useEffect(() => { setRevealed((keys) => keys.filter((key) => key.startsWith(`${selectedId}:`))); }, [selectedId]);
+  const fieldReveal = useMemo<FieldRevealApi>(() => ({ shown: (blockId, field) => revealed.includes(`${blockId}:${field}`) }), [revealed]);
+  const revealField = (blockId: string, field: OptionalField) => {
+    setRevealed((keys) => keys.includes(`${blockId}:${field}`) ? keys : [...keys, `${blockId}:${field}`]);
+    window.requestAnimationFrame(() => {
+      const element = canvasRef.current?.querySelector<HTMLElement>(`.ct-live-page [data-block-id="${blockId}"]`);
+      const target = element?.querySelector<HTMLElement>(FIELD_SELECTORS[field]);
+      if (target) { target.focus(); placeCaret(target, true); }
+    });
+  };
   const [addMenu, setAddMenu] = useState<{ pageId: string; index: number; quick?: { x: number; y: number; source: HTMLElement }; split?: CaretSplit } | null>(null);
   const [volumeDialog, setVolumeDialog] = useState(false);
   const [layoutMenu, setLayoutMenu] = useState<{ index: number } | null>(null);
@@ -384,18 +398,10 @@ function DesignerStudio({ articleId }: { articleId: string }) {
     if (!canvas || !selectedId) { setToolbar(null); return; }
     const element = canvas.querySelector<HTMLElement>(`.ct-page-slot [data-block-id="${selectedId}"]`);
     if (!element) { setToolbar(null); return; }
-    if (window.innerWidth < 760) { setToolbar((current) => current?.docked ? current : { top: 0, left: 0, docked: true }); return; }
-    const canvasRect = canvas.getBoundingClientRect();
-    const blockRect = element.getBoundingClientRect();
-    const height = document.querySelector<HTMLElement>(".ct-block-toolbar")?.offsetHeight || 44;
-    const gap = 10;
-    const top = blockRect.top - height - gap >= canvasRect.top + 8 ? blockRect.top - height - gap
-      : blockRect.bottom + gap + height <= canvasRect.bottom - 8 ? blockRect.bottom + gap
-        : canvasRect.top + 10;
-    setToolbar((current) => {
-      const next = { top: Math.round(top), left: Math.round(canvasRect.left + canvasRect.width / 2), docked: false };
-      return current && current.top === next.top && current.left === next.left && !current.docked ? current : next;
-    });
+    // Phones: docked at the bottom of the screen. Desktop: in its own row above the pages,
+    // where it never covers the text being written and never moves with the selection.
+    const docked = window.innerWidth < 760;
+    setToolbar((current) => current && current.docked === docked ? current : { top: 0, left: 0, docked });
   }, [selectedId]);
   useLayoutEffect(() => { placeToolbar(); }, [placeToolbar, article, scale, overflow]);
   // Once the toolbar exists its real height is known (it may wrap), so place it again.
@@ -717,6 +723,11 @@ function DesignerStudio({ articleId }: { articleId: string }) {
       const mod = event.ctrlKey || event.metaKey;
       const target = event.target as HTMLElement | null;
       const typing = Boolean(target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)));
+      if (mod && !event.altKey && !event.shiftKey && event.code === "KeyZ" && target?.closest<HTMLElement>(".ap-editable")?.dataset.autolist === "true") {
+        event.preventDefault();
+        target.closest(".ap-editable")?.dispatchEvent(new Event("ap-revert-list"));
+        return;
+      }
       if (mod && !event.altKey && event.code === "KeyZ") { event.preventDefault(); if (event.shiftKey) redo(); else undo(); return; }
       if (mod && !event.altKey && event.code === "KeyY") { event.preventDefault(); redo(); return; }
       if (mod && event.code === "KeyS") { event.preventDefault(); void saveNow(); return; }
@@ -837,14 +848,28 @@ function DesignerStudio({ articleId }: { articleId: string }) {
         }
       }
       if (typing || !selectedId) return;
-      if (event.key === "Delete" || event.key === "Backspace") { event.preventDefault(); void removeSelected(); return; }
+      // Removing a whole block takes the Delete key: Backspace, pressed to correct a letter
+      // just after Escape, does nothing here.
+      if (event.key === "Delete") { event.preventDefault(); void removeSelected(); return; }
+      if (event.key === "Backspace") { event.preventDefault(); return; }
       if (blockKeys && plain && event.key === "Enter") {
         const field = Array.from(canvasRef.current?.querySelectorAll<HTMLElement>(".ct-live-page [data-block-id]") ?? [])
           .find((element) => element.dataset.blockId === selectedId)?.querySelector<HTMLElement>(".ap-editable");
         if (field) { event.preventDefault(); field.focus(); }
         return;
       }
-      if ((blockKeys && plain && arrow) || (altArrow && !event.shiftKey)) {
+      if (blockKeys && plain && arrow) {
+        // Plain arrows go to the block above or below; only Alt+arrows move the block.
+        event.preventDefault();
+        const order = articleRef.current?.pages.flatMap((page) => page.blocks.map((item) => item.id)) ?? [];
+        const neighbour = order[order.indexOf(selectedId) + (event.key === "ArrowUp" ? -1 : 1)];
+        if (neighbour) {
+          setSelectedId(neighbour);
+          canvasRef.current?.querySelector(`.ct-live-page [data-block-id="${neighbour}"]`)?.scrollIntoView({ block: "nearest" });
+        }
+        return;
+      }
+      if (altArrow && !event.shiftKey) {
         const delta = event.key === "ArrowUp" ? -1 : 1;
         event.preventDefault();
         apply((current) => {
@@ -945,9 +970,11 @@ function DesignerStudio({ articleId }: { articleId: string }) {
     onDuplicate={duplicateSelected}
     onImage={() => setImageTarget({ kind: "block", blockId: selected.block.id })}
     onAdd={() => setAddMenu({ pageId: selected.page.id, index: selected.index + 1 })}
+    fields={optionalFields(selected.block, article, selected.pageIndex).filter(({ field }) => !fieldReveal.shown(selected.block.id, field))}
+    onReveal={(field) => revealField(selected.block.id, field)}
     onClose={() => setSelectedId(null)} /> : null;
 
-  return <DesignerContext.Provider value={api}><Portal>
+  return <DesignerContext.Provider value={api}><FieldReveal.Provider value={fieldReveal}><Portal>
     <div className={`ct-studio ${railOpen ? "has-rail" : ""} ${detailsOpen ? "has-details" : ""}`} role="dialog" aria-modal="true" aria-label="Article Designer">
       {confirmElement}
       {topBar}
@@ -1015,6 +1042,7 @@ function DesignerStudio({ articleId }: { articleId: string }) {
           </ol>
           <button type="button" className="ct-rail-add" onClick={() => setLayoutMenu({ index: article.pages.length })}><Plus size={14} /> Add Page</button>
         </aside> : null}
+        <div className="ct-format-bar">{toolbar && !toolbar.docked ? blockToolbar : batchMode ? null : <span className="ct-format-hint">Select a block to format it</span>}</div>
         <div className={`ct-canvas ${batchMode ? "is-batch-select" : ""}`} ref={canvasRef}
           onMouseDownCapture={(event) => {
             if (batchMode && (event.target as HTMLElement).closest(".ct-live-page [data-block-id]")) { event.preventDefault(); event.stopPropagation(); }
@@ -1085,7 +1113,7 @@ function DesignerStudio({ articleId }: { articleId: string }) {
       </div>
       {overflowPages.length && !flowing ? <button type="button" className="ct-overflow-pill" onClick={() => scrollToPage(overflowPages[0].page.id)}>
         {overflowPages.length === 1 ? `Page ${overflowPages[0].index + 1} overflows` : `${overflowPages.length} pages overflow`}</button> : null}
-      {blockToolbar}
+      {toolbar?.docked ? blockToolbar : null}
       {pageContext ? <div className="ct-page-context-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setPageContext(null); }} onContextMenu={(event) => { event.preventDefault(); setPageContext(null); }} onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); setPageContext(null); } }}>
         <div className="ct-menu-list ct-page-context" role="menu" aria-label="Page actions" style={{ left: Math.max(4, Math.min(pageContext.x, window.innerWidth - 232)), top: Math.max(4, Math.min(pageContext.y, window.innerHeight - 278)) }}>
           {pageMenuItems(article.pages.findIndex((page) => page.id === pageContext.pageId), article.pages.length, (action) => { const id = pageContext.pageId; setPageContext(null); void pageAction(action, id); }).map((item, index) => item === "divider" ? <hr key={index} /> : <button type="button" role="menuitem" key={item.label} autoFocus={index === 0} disabled={item.disabled} className={item.danger ? "is-danger" : ""} onClick={item.run}>{item.icon}{item.label}</button>)}
@@ -1124,7 +1152,7 @@ function DesignerStudio({ articleId }: { articleId: string }) {
     {previewing ? <DesignerContext.Provider value={null}>
       <ArticleReader articleId={article.id} preview={{ article, onClose: () => setPreviewing(false) }} />
     </DesignerContext.Provider> : null}
-  </Portal></DesignerContext.Provider>;
+  </Portal></FieldReveal.Provider></DesignerContext.Provider>;
 }
 
 // ---------------------------------------------------------------------------
@@ -1228,10 +1256,34 @@ function textCommand(blockId: string, command: "bold" | "italic" | "subheading" 
   }
 }
 
-function BlockToolbar({ block, pageIndex, pageCount, index, blocksOnPage, position, onPatch, onMove, onMovePage, onDelete, onDuplicate, onImage, onAdd, onClose }: {
+const FIELD_SELECTORS: Record<OptionalField, string> = {
+  kicker: ".ap-kicker.ap-editable", subtitle: ".ap-subtitle.ap-editable", author: ".ap-byline.ap-editable", intro: ".ap-standfirst.ap-editable",
+  caption: ".ap-caption-text.ap-editable", attribution: ".ap-quote-source.ap-editable", source: ".ap-caption-source.ap-editable",
+};
+/** The optional fields of a block that are still empty, as the toolbar offers them. */
+function optionalFields(block: Block, article: CatalogueArticle, pageIndex: number): { field: OptionalField; label: string }[] {
+  const out: { field: OptionalField; label: string }[] = [];
+  const add = (field: OptionalField, label: string, empty: boolean) => { if (empty) out.push({ field, label }); };
+  const coverIndex = article.pages.findIndex(isCoverPage);
+  if (block.type === "cover" || (block.type === "heading" && block.level === "opening" && !(coverIndex >= 0 && coverIndex < pageIndex))) {
+    add("kicker", "Label", !block.kicker.trim());
+    add("subtitle", "Subtitle", !article.subtitle.trim());
+    add("author", "Author", !article.author.trim());
+    if (block.type === "heading") add("intro", "Introduction", !block.intro.trim());
+  } else if (block.type === "heading" && block.level !== "opening") {
+    add("kicker", "Label", !block.kicker.trim());
+    add("intro", "Introduction", !block.intro.trim());
+  } else if ((block.type === "image" || block.type === "image-text") && block.image) add("caption", "Caption", !block.caption.trim());
+  else if (block.type === "quote") add("attribution", "Attribution", !block.attribution.trim());
+  else if (block.type === "caption") add("source", "Source", !block.source.trim());
+  return out;
+}
+
+function BlockToolbar({ block, pageIndex, pageCount, index, blocksOnPage, position, onPatch, onMove, onMovePage, onDelete, onDuplicate, onImage, onAdd, fields, onReveal, onClose }: {
   block: Block; pageIndex: number; pageCount: number; index: number; blocksOnPage: number; position: { top: number; left: number; docked: boolean };
   onPatch: (patch: Partial<Block>) => void; onMove: (delta: -1 | 1) => void; onMovePage: (direction: -1 | 1) => void;
-  onDelete: () => void; onDuplicate: () => void; onImage: () => void; onAdd: () => void; onClose: () => void;
+  onDelete: () => void; onDuplicate: () => void; onImage: () => void; onAdd: () => void;
+  fields: { field: OptionalField; label: string }[]; onReveal: (field: OptionalField) => void; onClose: () => void;
 }) {
   const keep = (event: React.MouseEvent) => event.preventDefault();
   const format = (command: Parameters<typeof textCommand>[1]) => () => textCommand(block.id, command);
@@ -1300,7 +1352,7 @@ function BlockToolbar({ block, pageIndex, pageCount, index, blocksOnPage, positi
     default: break;
   }
   const spacing = block.spaceBefore ?? "default";
-  return <div className={`ct-block-toolbar ${position.docked ? "is-docked" : ""}`} style={position.docked ? undefined : { top: position.top, left: position.left }}
+  return <div className={`ct-block-toolbar ${position.docked ? "is-docked" : "is-in-bar"}`}
     role="toolbar" aria-label={`${BLOCK_LABELS[block.type]} options`} onMouseDown={(event) => { if ((event.target as HTMLElement).tagName !== "SELECT") event.preventDefault(); }}>
     {block.type === "text" ? <label className="ct-preset-select ct-block-style" title="Block style">
       <select aria-label="Block style" value={block.callout ?? ""} onChange={(event) => {
@@ -1313,9 +1365,10 @@ function BlockToolbar({ block, pageIndex, pageCount, index, blocksOnPage, positi
       <ChevronDown size={13} aria-hidden="true" />
     </label> : <span className="ct-tool-label">{BLOCK_LABELS[block.type]}</span>}
     {specific}
+    {fields.length ? <Menu label="Add a field" align="left" trigger={<ListPlus size={15} />} items={fields.map(({ field, label }) => ({ label, run: () => onReveal(field) }))} /> : null}
     <span className="ct-tool-group">
-      <button type="button" aria-label="Move up" title="Move up (↑ when selected)" disabled={index === 0} onClick={() => onMove(-1)}><ArrowUp size={15} /></button>
-      <button type="button" aria-label="Move down" title="Move down (↓ when selected)" disabled={index >= blocksOnPage - 1} onClick={() => onMove(1)}><ArrowDown size={15} /></button>
+      <button type="button" aria-label="Move up" title="Move up (Alt+↑)" disabled={index === 0} onClick={() => onMove(-1)}><ArrowUp size={15} /></button>
+      <button type="button" aria-label="Move down" title="Move down (Alt+↓)" disabled={index >= blocksOnPage - 1} onClick={() => onMove(1)}><ArrowDown size={15} /></button>
       <button type="button" aria-label="Move block to previous page" title="Move to previous page" disabled={pageIndex === 0} onClick={() => onMovePage(-1)}><ChevronsUp size={15} /></button>
       <button type="button" aria-label="Move block to next page" title={pageIndex >= pageCount - 1 ? "Move to a new page" : "Move to next page"} onClick={() => onMovePage(1)}><ChevronsDown size={15} /></button>
     </span>
