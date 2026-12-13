@@ -80,6 +80,10 @@ const pdfText = (path) => (PDF_TOOLS ? execFileSync("pdftotext", ["-layout", pat
 const pdfPages = (path) => (PDF_TOOLS ? Number(/Pages:\s+(\d+)/.exec(execFileSync("pdfinfo", [path], { encoding: "utf8" }))?.[1] ?? 0) : 0);
 const pdfFonts = (path) => (PDF_TOOLS ? execFileSync("pdffonts", [path], { encoding: "utf8" }) : "");
 const squash = (text) => text.replace(/\s+/g, "");
+/** Labels set in spaced capitals: some pdftotext versions read the letter spacing as gaps, and
+ * the text layer may hold the CSS capitals or the typed case. Every letter must be there, in order. */
+const spacedIn = (text, phrase) => squash(text).toLowerCase().includes(squash(phrase).toLowerCase());
+const countSpaced = (text, word) => (squash(text).toLowerCase().match(new RegExp(squash(word).toLowerCase(), "g")) ?? []).length;
 
 // ---------------------------------------------------------------- older builds
 const USER = "11111111-1111-4111-8111-111111111111";
@@ -157,7 +161,7 @@ const scenarios = [
         check(/Über Umweltschutz sprechen/.test(text), "PDF: title");
         check(/16 December 2026/.test(text) && /Lingoda/.test(text), "PDF: date and source by default");
         check(/die Umwelt/.test(text) && /Meiner Meinung nach/.test(text), "PDF: vocabulary and expressions");
-        check(/ADDED · NOT IN THE SOURCE/i.test(text), "PDF: the addition keeps its label");
+        check(spacedIn(text, "Added · not in the source"), "PDF: the addition keeps its label");
         check(!/Write, or paste|Section heading|Add block/.test(text), "PDF: no editor controls");
         check(!/\{table:|\| *---/.test(text), "PDF: no raw Markdown");
         console.log(`  · ${pdfPages(path)} page(s)`);
@@ -190,7 +194,7 @@ const scenarios = [
       if (PDF_TOOLS) {
         const text = pdfText(path);
         check(!/\{table:|\| *---|\| das Wort/.test(text), "PDF: no raw Markdown");
-        check((text.match(/DEUTSCH/g) ?? []).length === doc.pages.filter((p) => p.blocks.some((b) => b.type === "text" && b.content.includes("| Deutsch |"))).length, "PDF: the header is printed on every page the table reaches");
+        check(countSpaced(text, "Deutsch") === doc.pages.filter((p) => p.blocks.some((b) => b.type === "text" && b.content.includes("| Deutsch |"))).length, "PDF: the header is printed on every page the table reaches");
       }
       check(!errors.length, "no page errors");
     } finally { await browser.close(); }
@@ -264,7 +268,7 @@ const scenarios = [
       const empty = await exportPdf(page, "chinese-empty-sheet");
       if (PDF_TOOLS) {
         const text = pdfText(empty);
-        check(/汉字/.test(text) && /PINYIN/i.test(text), "empty sheet: table columns printed");
+        check(/汉字/.test(text) && spacedIn(text, "Pinyin"), "empty sheet: table columns printed");
         check(!/—/.test(text.split("\n").filter((line) => /LEVEL|DATE/i.test(line)).join("")), "empty details are not printed");
       }
       check(!errors.length, "no page errors");
