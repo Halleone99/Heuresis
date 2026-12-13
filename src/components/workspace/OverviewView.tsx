@@ -7,6 +7,7 @@ import { supabase } from "../../lib/supabase";
 import { useOverviewStyle } from "../../lib/overviewStyle";
 import { useWorkspace } from "./WorkspaceContext";
 import "./overview-serif.css";
+import { quickQueueKind } from "../../lib/quickQueue";
 
 type Props = {
   packs: PackWithType[];
@@ -182,7 +183,8 @@ export function OverviewView({ packs, studyLoading, studyError, onOpenStudy }: P
     return new Map([...dayCards].map(([day, ids]) => [day, ids.size]));
   }, [reviews]);
 
-  const documents = useMemo(() => workspace.snapshot.entries.filter((entry) => entry.kind === "note"), [workspace.snapshot.entries]);
+  // Captures waiting in Captures are not notes yet.
+  const documents = useMemo(() => workspace.snapshot.entries.filter((entry) => entry.kind === "note" && !quickQueueKind(entry)), [workspace.snapshot.entries]);
   const noteDays = useMemo(() => {
     const days = new Map<string, number>();
     for (const note of documents) {

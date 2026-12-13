@@ -10,7 +10,7 @@ import { exportCachedKnowledgeForRecovery } from "../../lib/offlineFetch";
 import { HAND_NOTE_PREFIX } from "../../lib/handNote";
 import { inlinePlain } from "../../lib/noteFormat";
 import { DocumentPage } from "./DocumentPage";
-import { quickQueueKind } from "../../lib/quickQueue";
+import { quickQueueKind, isCaptureOnlySubject } from "../../lib/quickQueue";
 import { NoteIdentityPicker } from "./NoteIdentityPicker";
 import { NoteSymbol, noteSymbolKey, noteSymbolLabel } from "./NoteSymbol";
 import { openNoteWindow } from "../../lib/noteWindow";
@@ -254,7 +254,7 @@ export function NotebookView() {
           <label className="nb-create-label" htmlFor="nb-new-topic-subject">Subject</label>
           <select id="nb-new-topic-subject" value={targetSubjectId} onChange={(event) => setTargetSubjectId(event.target.value)}>
             <option value="">Choose subject…</option>
-            {snapshot.subjects.map((row) => <option key={row.id} value={row.id}>{row.name}</option>)}
+            {snapshot.subjects.filter((row) => !isCaptureOnlySubject(row, snapshot)).map((row) => <option key={row.id} value={row.id}>{row.name}</option>)}
           </select>
           {targetSubjectId ? <InlineNameForm label="New topic" placeholder="Grammar, Philosophy of mind…" onCancel={() => setCreatingKind(null)}
             onSubmit={async (name) => {
@@ -679,7 +679,8 @@ function ScopePage({ scope, navigate, newAction, notesV2, topicReferences }: {
 function NotebookHome({ navigate, newAction, onShowCaptures }: { navigate: (location: NotebookLocation) => void; newAction: React.ReactNode; onShowCaptures: () => void }) {
   const workspace = useWorkspace();
   const { snapshot } = workspace;
-  const subjects = [...snapshot.subjects].sort((a, b) => a.name.localeCompare(b.name));
+  // The capture-only "Unsorted" subject is the Captures page's storage, not a subject to browse.
+  const subjects = snapshot.subjects.filter((row) => !isCaptureOnlySubject(row, snapshot)).sort((a, b) => a.name.localeCompare(b.name));
   const docs = snapshot.entries.filter((entry) => isDocument(entry));
   const inboxIds = new Set(snapshot.topics.filter(isInboxTopic).map((row) => row.id));
   const pendingCaptures = snapshot.entries.filter((entry) => inboxIds.has(entry.topic_id) && quickQueueKind(entry)).length;
