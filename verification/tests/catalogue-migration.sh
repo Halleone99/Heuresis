@@ -15,6 +15,14 @@ DB=heuresis_catalogue_migration
 CATALOGUE=../supabase/migrations/20261030090000_catalogue_publications.sql
 DETAILS=../supabase/migrations/20261124211938_catalogue_collection_details.sql
 V2=20261012090000_knowledge_workspace_v2.sql
+# Later migrations that build on the Catalogue's tables (folders, folder appearance) come
+# after the Catalogue and its collection details, in their own order.
+LATER_CATALOGUE=()
+for f in ../supabase/migrations/*.sql; do
+  name="$(basename "$f")"
+  [[ "$name" > "$(basename "$DETAILS")" ]] && grep -qE "public\.catalogue_(subjects|articles|folders)" "$f" && LATER_CATALOGUE+=("$f")
+done
+is_later_catalogue() { local f; for f in "${LATER_CATALOGUE[@]}"; do [[ "$(basename "$f")" == "$1" ]] && return 0; done; return 1; }
 fail() { echo "✗ $1"; exit 1; }
 pass() { echo "  ✓ $1"; }
 
@@ -26,6 +34,7 @@ for f in ../supabase/migrations/*.sql; do
   [[ "$name" < "$V2" ]] && continue
   [[ "$name" == "$(basename "$CATALOGUE")" ]] && continue
   [[ "$name" == "$(basename "$DETAILS")" ]] && continue
+  is_later_catalogue "$name" && continue
   $P -d "$DB" -1 -f "$f" >/dev/null 2>&1 || fail "migration failed: $name"
 done
 $P -d "$DB" -f sql/20_showcase.sql >/dev/null
@@ -100,6 +109,17 @@ as "$B" "update catalogue_subjects set description = 'Taken' where id = '$SUBJEC
 if as "$A" "update catalogue_subjects set illustration = '{\"path\": \"$B/x.png\"}' where id = '$SUBJECT'" >/dev/null 2>&1; then fail "an illustration can reference another owner's folder"; fi
 if as "$A" "update catalogue_subjects set user_id = '$B' where id = '$SUBJECT'" >/dev/null 2>&1; then fail "the collection owner column can be changed"; fi
 pass "collection details preserve existing rows and can only reference images in the owner's folder"
+
+# Folders and their appearance arrive on a Catalogue that already holds articles and collections.
+# Articles gain an empty folder_id; everything else in them must stay as it was.
+article_before="$($P -d "$DB" -c 'select md5(string_agg((to_jsonb(a) - '"'"'folder_id'"'"')::text, '"'"'|'"'"' order by a.id)) from catalogue_articles a')"
+for f in "${LATER_CATALOGUE[@]}"; do $P -d "$DB" -1 -f "$f" >/dev/null || fail "migration failed after the Catalogue: $(basename "$f")"; done
+[ "$($P -d "$DB" -c 'select md5(string_agg((to_jsonb(a) - '"'"'folder_id'"'"')::text, '"'"'|'"'"' order by a.id)) from catalogue_articles a')" = "$article_before" ] \
+  && [ "$($P -d "$DB" -c 'select count(*) from catalogue_articles where folder_id is not null')" = "0" ] || fail "the folder migrations changed an existing article"
+as "$A" "insert into catalogue_folders(subject_id, name) values ('$SUBJECT', 'Drafts')" >/dev/null || fail "the owner cannot add a folder to their collection"
+if as "$B" "insert into catalogue_folders(subject_id, name) values ('$SUBJECT', 'Intruder')" >/dev/null 2>&1; then fail "a folder can be added to someone else's collection"; fi
+[ "$(as "$B" "select count(*) from catalogue_folders")" = "0" ] || fail "another person can see a folder"
+pass "the folder migrations (${#LATER_CATALOGUE[@]}) keep existing articles; folders belong to their collection's owner"
 
 $P -c "drop database $DB" >/dev/null
 echo "Catalogue migration checks passed."
