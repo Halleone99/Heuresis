@@ -28,9 +28,9 @@ Use a narrow sidebar, not a blocking mode-selection screen. Keep capture availab
 
 - `src/App.tsx` owns top navigation. Introduce workspace sections without changing the existing study view internals.
 - `src/lib/heuresis.ts` provides collections, packs, card data and card statistics.
-- `src/lib/study.ts`, `src/lib/learningSignals.ts` and `src/lib/learningStats.ts` track Heuresis's own study and retention. Do not import Personal OS Anki tracking into this application.
+- `src/lib/study.ts` and `src/lib/learningSignals.ts` track Heuresis's own study and retention. Do not import Personal OS Anki tracking into this application.
 - The existing app authenticates against the same Supabase project, allowing owner-scoped reads.
-- `src/lib/personalOsLanguageSources.ts` now supplies three read-only entry points for language objectives, lessons and captured language entries.
+- Heuresis no longer reads Personal OS language objectives, lessons or captured entries: the earlier read-only bridge (`personalOsLanguageSources.ts`) went with the old Quick Capture in December 2026. `scripts/check-architecture.mjs` still forbids any write to `knowledge_entries` or `language_notebooks`.
 
 ## Product boundary: learning versus capital tracking
 

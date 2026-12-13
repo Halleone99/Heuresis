@@ -5,6 +5,7 @@ import {
 import * as store from "../../lib/catalogue/store";
 import { subscribeReplayedRows } from "../../lib/offlineFetch";
 import { useWorkspace } from "../workspace/WorkspaceContext";
+import { useHistoryOwner } from "../../lib/backNavigation";
 
 export type CatalogueShelfRoute = { view: "library" } | { view: "independent" }
   | { view: "collection"; id: string; folderId?: string } | { view: "volume"; id: string };
@@ -77,6 +78,8 @@ function readRoute(userId: string): CatalogueRoute {
 }
 
 export function CatalogueProvider({ userId, children }: { userId: string; children: ReactNode }) {
+  // The Catalogue keeps its own history entries; app-wide Back leaves their pops to it.
+  useHistoryOwner("heuresisCatalogue");
   const workspace = useWorkspace();
   const [snapshot, setSnapshot] = useState<CatalogueSnapshot>(EMPTY_CATALOGUE);
   const [deleted, setDeleted] = useState<CatalogueArticle[]>([]);

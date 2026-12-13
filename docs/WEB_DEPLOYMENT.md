@@ -26,7 +26,7 @@ Both targets continue using the same Supabase schema as Personal OS. No database
 ## Checks
 
 ```sh
-npm ci
+npm install   # the repository has no lockfile, so `npm ci` cannot run
 node --experimental-strip-types scripts/check-web-runtime.mjs
 node scripts/check-architecture.mjs
 npm run build

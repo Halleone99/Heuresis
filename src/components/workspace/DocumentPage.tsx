@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import {
   ArrowLeft, ArrowRight, Check, ChevronRight, CircleHelp, Copy, FolderInput, GraduationCap, Layers, ListPlus,
@@ -487,6 +487,15 @@ export function DocumentPage({ entry, newDoc, onBack, onClose, navigate, onCreat
     return () => window.removeEventListener("keydown", onEscape);
   }, [editing, onClose]);
 
+  // Reading with a contents rail widens the page. Remember it, so Edit keeps the same
+  // left edge instead of re-centring a narrower column (the page jumped ~125 px).
+  const articleRef = useRef<HTMLElement>(null);
+  const [readingOutline, setReadingOutline] = useState(false);
+  useLayoutEffect(() => {
+    if (editing) return;
+    setReadingOutline(Boolean(articleRef.current?.querySelector(".nb-note-outline")));
+  });
+
   const statusText = save.kind === "saving" ? "Saving…"
     : save.kind === "dirty" ? "Unsaved changes"
       : save.kind === "local" ? save.message ?? "On device · waiting to sync"
@@ -495,7 +504,7 @@ export function DocumentPage({ entry, newDoc, onBack, onClose, navigate, onCreat
           : save.kind === "invalid" ? save.message ?? "" : entryIdRef.current ? "All changes saved" : "Not saved yet";
 
   const readerClass = readMode === "lesson" ? "is-lesson-view" : `is-${readMode}`;
-  return <article className={`nb-doc ${editing ? "is-editing" : readerClass} ${lesson ? "is-lesson" : ""}`} style={readerStyle} aria-label={title || "New note"}>
+  return <article ref={articleRef} className={`nb-doc ${editing ? "is-editing" : readerClass} ${lesson ? "is-lesson" : ""} ${editing && readingOutline ? "has-reading-outline" : ""}`} style={readerStyle} aria-label={title || "New note"}>
     {printing && createPortal(<div className="nb-print-root" aria-label="Printable note">
       <header className="nb-print-header">
         <small>{[path.subject?.name, ...path.chain.map((item) => item.name)].filter(Boolean).join(" · ")}</small>

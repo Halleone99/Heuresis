@@ -17,7 +17,7 @@ assert.doesNotMatch(overview, /key: "reading", label: "Reading"/, "Reading is no
 assert.match(overview, /loadStudyInventory/, "Study inventory still loads");
 assert.match(overview, /loadStudyActivity/, "Study activity still loads");
 assert.match(overview, /catalogue_articles/, "Article metadata still loads");
-assert.match(overview, /workspace\.snapshot\.entries\.filter\(\(entry\) => entry\.kind === "note"\)/, "Notes use the live Notebook");
+assert.match(overview, /workspace\.snapshot\.entries\.filter\(\(entry\) => entry\.kind === "note" && !quickQueueKind\(entry\)\)/, "Notes use the live Notebook, without captures still waiting in Captures");
 assert.match(overview, /const quotes = reading\.quotes/, "Quotations use the shared Reading library");
 assert.match(overview, /quote\.createdAt/, "Quote activity uses actual save dates");
 assert.match(overview, /quote\.attribution\.trim\(\)\.toLowerCase\(\)/, "Author count uses distinct non-empty attributions");

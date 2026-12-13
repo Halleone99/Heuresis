@@ -385,7 +385,7 @@ export default function CatalogueReadMode({ title, items, packs, onClose, onOpen
 
         <div className="crm-read-filters">
           <div className="crm-scope-tabs" aria-label="Read scope">
-            <button aria-pressed={scope === "all"} onClick={() => setScope("all")}>All catalogue</button>
+            <button aria-pressed={scope === "all"} onClick={() => setScope("all")}>All cards</button>
             <button aria-pressed={scope === "learning"} onClick={() => setScope("learning")}>In review</button>
             <button aria-pressed={scope === "reference"} onClick={() => setScope("reference")}>Reference</button>
           </div>

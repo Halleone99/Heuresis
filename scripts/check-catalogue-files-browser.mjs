@@ -21,13 +21,13 @@ writeFileSync(`${folder}/index.html`, '<!doctype html><html><body><div id="root"
 writeFileSync(`${folder}/fixture.tsx`, `
   import React from "react";
   import { createRoot } from "react-dom/client";
-  import CatalogueSection from "../src/components/catalogue/CatalogueSection";
+  import ArchiveSection from "../src/components/catalogue/ArchiveSection";
   import { WorkspaceProvider } from "../src/components/workspace/WorkspaceContext";
   import "../src/components/workspace/workspace.css";
   const userId = ${JSON.stringify(userId)};
   createRoot(document.getElementById("root")).render(
-    <WorkspaceProvider userId={userId} section="catalogue" onSection={() => {}}>
-      <CatalogueSection userId={userId} />
+    <WorkspaceProvider userId={userId} section="archive" onSection={() => {}}>
+      <ArchiveSection userId={userId} />
     </WorkspaceProvider>
   );
 `);
@@ -81,50 +81,52 @@ try {
 
   const page = await context.newPage();
   await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/${folder}/`);
-  const openFiles = page.getByRole("button", { name: "Saved files" });
-  await openFiles.click();
-  const dialog = page.getByRole("dialog", { name: "Saved files" });
-  await dialog.getByText("Add PDFs", { exact: false }).waitFor();
-  await dialog.getByPlaceholder("New or existing folder").fill("Legitimacy");
+  // Docs is the only place saved files live: the Catalogue no longer opens a second copy.
+  const docs = page.locator("section.ct-docs");
+  await docs.getByText("No documents here yet", { exact: false }).waitFor();
+  await docs.getByRole("button", { name: "New folder" }).click();
+  await docs.getByLabel("Folder name").fill("Legitimacy");
+  await docs.getByRole("button", { name: "Create", exact: true }).click();
+  await docs.getByRole("heading", { name: "Legitimacy" }).waitFor();
   const picker = page.waitForEvent("filechooser");
-  await dialog.getByRole("button", { name: "Add files" }).click();
+  await docs.getByRole("button", { name: "Add files" }).click();
   await (await picker).setFiles([
     { name: "Référence.pdf", mimeType: "application/pdf", buffer: pdf },
     { name: "Notes.txt", mimeType: "text/plain", buffer: text },
     { name: "Empty.txt", mimeType: "text/plain", buffer: Buffer.alloc(0) },
   ]);
-  await dialog.getByRole("alert").filter({ hasText: "Empty.txt" }).waitFor();
-  await dialog.getByText("Référence.pdf", { exact: true }).waitFor();
+  await docs.getByRole("alert").filter({ hasText: "Empty.txt" }).waitFor();
+  await docs.getByRole("button", { name: "Référence", exact: true }).waitFor();
   assert.equal(stored.size, 2);
-  await dialog.getByRole("button", { name: "Copied to Google Drive" }).waitFor();
-  await dialog.getByRole("button", { name: "Retry Google Drive backup" }).click();
+  assert.ok([...stored.values()].every(({ file }) => file.folder === "Legitimacy"), "files go to the folder that is open");
+  await docs.getByRole("button", { name: "Copied to Google Drive" }).waitFor();
+  await docs.getByRole("button", { name: "Retry Google Drive backup" }).click();
   await page.waitForFunction(() => document.querySelectorAll('button[aria-label="Copied to Google Drive"]').length === 2);
   assert.equal(backedUp.size, 2);
 
   await page.reload();
-  await openFiles.click();
-  await dialog.getByText("Notes.txt", { exact: true }).waitFor();
-  await dialog.getByRole("combobox", { name: "Filter folders" }).selectOption("Legitimacy");
-  assert.equal(await dialog.getByRole("button", { name: "Copied to Google Drive" }).count(), 2);
-  await dialog.getByRole("searchbox").fill("reference");
-  await dialog.getByText("Référence.pdf", { exact: true }).waitFor();
-  assert.equal(await dialog.getByText("Notes.txt", { exact: true }).count(), 0);
+  await docs.getByRole("button", { name: "Notes.txt", exact: true }).waitFor();
+  await docs.getByRole("complementary", { name: "Document folders" }).getByRole("button", { name: /Legitimacy/ }).click();
+  assert.equal(await docs.getByRole("button", { name: "Copied to Google Drive" }).count(), 2);
+  await docs.getByRole("searchbox").fill("reference");
+  await docs.getByRole("button", { name: "Référence", exact: true }).waitFor();
+  assert.equal(await docs.getByRole("button", { name: "Notes.txt", exact: true }).count(), 0);
 
-  await dialog.getByRole("button", { name: "Référence.pdf", exact: true }).click();
-  await dialog.locator('iframe[title="Référence.pdf"]').waitFor();
-  await dialog.getByRole("button", { name: "Back to files" }).click();
+  await docs.getByRole("button", { name: "Référence", exact: true }).click();
+  await docs.locator('iframe[title="Référence.pdf"]').waitFor();
+  await docs.getByRole("button", { name: "Back to files" }).click();
   const download = page.waitForEvent("download");
-  await dialog.getByRole("button", { name: "Download Référence.pdf" }).click();
+  await docs.getByRole("button", { name: "Download Référence.pdf" }).click();
   const saved = await download;
   assert.equal(saved.suggestedFilename(), "Référence.pdf");
   assert.deepEqual(readFileSync(await saved.path()), pdf);
 
-  await dialog.getByRole("button", { name: "Delete Référence.pdf" }).click();
+  await docs.getByRole("button", { name: "Delete Référence.pdf" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Delete file" }).click();
-  await dialog.getByText("No files match your search.").waitFor();
+  await docs.getByText("No files match your search.").waitFor();
   assert.equal(stored.size, 1);
   assert.equal(backedUp.size, 2, "deleting primary never deletes Drive backup");
-  console.log("Catalogue saved files: upload, reload, search, download and delete passed.");
+  console.log("Docs saved files: folders, upload, reload, search, download and delete passed.");
 } finally {
   await browser?.close();
   await server.close();

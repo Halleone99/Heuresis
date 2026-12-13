@@ -1,4 +1,6 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const data = readFileSync(new URL("../src/lib/heuresis.ts", import.meta.url), "utf8");
 const capture = readFileSync(new URL("../src/components/CaptureView.tsx", import.meta.url), "utf8");
@@ -10,7 +12,11 @@ const study = readFileSync(new URL("../src/lib/study.ts", import.meta.url), "utf
 const search = readFileSync(new URL("../src/lib/search.ts", import.meta.url), "utf8");
 const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
 const knowledge = readFileSync(new URL("../src/lib/knowledgeWorkspace.ts", import.meta.url), "utf8");
-const personalOs = readFileSync(new URL("../src/lib/personalOsLanguageSources.ts", import.meta.url), "utf8");
+// Every source file: Personal OS tables Heuresis may read must never be written from anywhere.
+const allSource = (function walk(dir) {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((item) => item.isDirectory() ? walk(join(dir, item.name))
+    : /\.(ts|tsx)$/.test(item.name) ? [readFileSync(join(dir, item.name), "utf8")] : []);
+})(fileURLToPath(new URL("../src", import.meta.url))).join("\n");
 const activity = readFileSync(new URL("../src/lib/activity.ts", import.meta.url), "utf8");
 const offline = readFileSync(new URL("../src/lib/offlineFetch.ts", import.meta.url), "utf8");
 
@@ -78,11 +84,11 @@ if (!(reading.includes('label: "Library"') || reading.includes('label: "Your lib
   throw new Error("Reading must provide library, authors and quotations under one navigation.");
 }
 
-if (knowledge.includes('.from("knowledge_entries")') || /\.from\("knowledge_entries"\)\s*\.(insert|update|upsert|delete)/.test(personalOs)) {
+if (knowledge.includes('.from("knowledge_entries")') || /\.from\("knowledge_entries"\)\s*\.(insert|update|upsert|delete)/.test(allSource)) {
   throw new Error("Personal OS knowledge_entries is a legacy capture queue: Heuresis may read it, never write it.");
 }
 
-if (/language_notebooks"\)\s*\.(insert|update|upsert|delete)/.test(personalOs)) {
+if (/language_notebooks"\)\s*\.(insert|update|upsert|delete)/.test(allSource)) {
   throw new Error("Personal OS language_notebooks objectives are read-only in Heuresis.");
 }
 

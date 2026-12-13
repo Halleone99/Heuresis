@@ -8,11 +8,12 @@ import {
 } from "../../lib/catalogue/model";
 import { coverFrameAspect, pageStyle } from "../../lib/catalogue/presets";
 import { attributionLine } from "../../lib/catalogue/wikimedia";
+import { insertMarkdown, isBlankField, pastedHtmlToMarkdown } from "./editing";
 
 /**
  * One A4 page. The same component draws a page in the Article Designer
  * ("edit"), the reader and the PDF export ("read"). Editing affordances are
- * either absolutely positioned or only shown for the selected block, so a page
+ * either absolutely positioned or only shown when asked for (see FieldReveal), so a page
  * occupies exactly the same space in every mode: what is laid out here is what
  * is printed.
  */
@@ -34,6 +35,18 @@ export const DesignerContext = createContext<DesignerApi | null>(null);
  */
 export const LayoutPlaceholders = createContext(false);
 const useDesigner = () => useContext(DesignerContext);
+/**
+ * Optional fields (a label, a subtitle, an introduction, a caption…) are shown when they
+ * have content or when they are asked for from the block toolbar, never merely because
+ * their block is selected: clicking a block leaves the page exactly where it was.
+ */
+export type FieldRevealApi = { shown: (blockId: string, field: OptionalField) => boolean };
+export type OptionalField = "kicker" | "subtitle" | "author" | "intro" | "caption" | "attribution" | "source";
+export const FieldReveal = createContext<FieldRevealApi | null>(null);
+function useShown(blockId: string) {
+  const reveal = useContext(FieldReveal);
+  return (field: OptionalField) => Boolean(reveal?.shown(blockId, field));
+}
 
 export function articleTextHtml(markdown: string) {
   return markdownToEditorHtml(markdown, true);
@@ -56,6 +69,36 @@ function RichField({ value, className, onChange, placeholder, label }: {
     const next = editorToMarkdown(root, true);
     if (next !== latest.current) { latest.current = next; onChange(next); }
   };
+  // "1. ", "- " or "* " at the start of a line becomes a list. Straight afterwards,
+  // Backspace or Ctrl+Z gives back the characters as typed (e.g. "1. Person Singular").
+  const autoList = useRef<{ marker: string; list: HTMLElement; item: HTMLElement } | null>(null);
+  const forgetAutoList = () => {
+    autoList.current = null;
+    if (ref.current) delete ref.current.dataset.autolist;
+  };
+  const revertAutoList = () => {
+    const made = autoList.current;
+    forgetAutoList();
+    if (!made?.list.isConnected) return;
+    const line = document.createElement("p");
+    const text = document.createTextNode(`${made.marker} ${made.item.textContent ?? ""}`);
+    line.append(text);
+    made.list.replaceWith(line);
+    const selection = window.getSelection();
+    const range = document.createRange();
+    range.setStart(text, made.marker.length + 1);
+    range.collapse(true);
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+    flush();
+  };
+  useEffect(() => {
+    const root = ref.current;
+    if (!root) return;
+    const onRevert = () => revertAutoList();
+    root.addEventListener("ap-revert-list", onRevert);
+    return () => root.removeEventListener("ap-revert-list", onRevert);
+  });
   useLayoutEffect(() => {
     if (!ref.current) return;
     if (timer.current !== null) {
@@ -70,18 +113,32 @@ function RichField({ value, className, onChange, placeholder, label }: {
   }, [designer?.resetKey]);
   useEffect(() => () => { if (timer.current) window.clearTimeout(timer.current); }, []);
   if (!designer) return <div className={className} dangerouslySetInnerHTML={{ __html: articleTextHtml(value) }} />;
+  // Empty means no text and no lines at all: empty lines typed on purpose are content,
+  // keep their space when the page is measured and are not covered by the placeholder.
   return <div ref={ref} className={`${className} ap-editable`} contentEditable suppressContentEditableWarning
     role="textbox" aria-multiline="true" aria-label={label} data-placeholder={placeholder}
-    data-empty={!value.trim() ? "true" : undefined}
+    data-empty={!value ? "true" : undefined}
     onInput={() => {
+      if (autoList.current?.item.textContent) forgetAutoList();
       if (timer.current) window.clearTimeout(timer.current);
       timer.current = window.setTimeout(flush, 220);
       const root = ref.current;
-      if (root) root.dataset.empty = (root.textContent ?? "").trim() ? "" : "true";
+      if (root) root.dataset.empty = isBlankField(root) ? "true" : "";
     }}
-    onBlur={flush}
+    onBlur={() => { forgetAutoList(); flush(); }}
     onKeyDown={(event) => {
       if ((event.ctrlKey || event.metaKey) && event.code === "KeyS" && !event.nativeEvent.isComposing) { flush(); return; }
+      if (autoList.current && !event.nativeEvent.isComposing && !["Shift", "Control", "Meta", "Alt"].includes(event.key)) {
+        const { item } = autoList.current;
+        const selection = window.getSelection();
+        if (event.key === "Backspace" && !event.ctrlKey && !event.metaKey && !event.altKey && selection?.isCollapsed
+          && item.contains(selection.anchorNode) && !(item.textContent ?? "").length) {
+          event.preventDefault();
+          revertAutoList();
+          return;
+        }
+        forgetAutoList();
+      }
       if (event.key !== " " || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229
         || event.ctrlKey || event.altKey || event.metaKey) return;
       const root = event.currentTarget;
@@ -105,12 +162,18 @@ function RichField({ value, className, onChange, placeholder, label }: {
       selection.removeAllRanges();
       selection.addRange(range);
       flush();
+      autoList.current = { marker, list, item };
+      root.dataset.autolist = "true";
     }}
     onPaste={(event) => {
       event.preventDefault();
+      // Formatted text (a web page, Word, Google Docs, another article) keeps its paragraphs,
+      // headings, lists, bold and italic; plain text is inserted exactly as it is.
+      const formatted = pastedHtmlToMarkdown(event.clipboardData.getData("text/html"));
       const text = event.clipboardData.getData("text/plain").replace(/\r\n?/g, "\n");
-      if (!text) return;
-      document.execCommand("insertText", false, text);
+      if (formatted) insertMarkdown(formatted);
+      else if (text) document.execCommand("insertText", false, text);
+      else return;
       flush();
     }} />;
 }
@@ -152,6 +215,8 @@ function PlainField({ value, className, onChange, placeholder, label, multiline 
     onInput={emit} onBlur={flush}
     onKeyDown={(event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.code === "KeyS" && !event.nativeEvent.isComposing) { flush(); return; }
+      // The designer moves on to the next line itself (and never leaves the caret nowhere).
+      if (event.defaultPrevented) return;
       if (!multiline && event.key === "Enter" && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229) {
         event.preventDefault();
         ref.current?.blur();
@@ -209,8 +274,8 @@ function blockClass(block: Block) {
 
 function Opening({ block, article, kicker, titleOnCover }: { block: HeadingBlock; article: CatalogueArticle; kicker: string; titleOnCover: boolean }) {
   const designer = useDesigner();
-  const selected = designer?.selectedId === block.id;
-  const showKicker = Boolean(block.kicker.trim() || kicker) || selected;
+  const shown = useShown(block.id);
+  const showKicker = Boolean(block.kicker.trim() || kicker) || shown("kicker");
   if (titleOnCover) {
     // The cover already carries the title, subtitle and author: the text page only
     // keeps the introduction, if there is one, so the title is not printed twice.
@@ -222,17 +287,17 @@ function Opening({ block, article, kicker, titleOnCover }: { block: HeadingBlock
     </>;
   }
   return <>
-    {showKicker ? (block.kicker.trim() || !kicker || selected
+    {showKicker ? (block.kicker.trim() || !kicker || shown("kicker")
       ? <PlainField className="ap-kicker" value={block.kicker} label="Kicker" placeholder={kicker || "Section or series label"}
         onChange={(kickerText) => designer?.patchBlock(block.id, { kicker: kickerText }, "typing")} />
       : <div className="ap-kicker">{kicker}</div>) : null}
     <PlainField as="h1" className="ap-title" value={article.title} label="Article title" placeholder="Title of the article"
       onChange={(title) => designer?.patchArticle({ title }, "typing")} />
-    {article.subtitle.trim() || selected ? <PlainField as="p" className="ap-subtitle" value={article.subtitle} label="Subtitle" placeholder="Subtitle (optional)" multiline
+    {article.subtitle.trim() || shown("subtitle") ? <PlainField as="p" className="ap-subtitle" value={article.subtitle} label="Subtitle" placeholder="Subtitle (optional)" multiline
       onChange={(subtitle) => designer?.patchArticle({ subtitle }, "typing")} /> : null}
-    {article.author.trim() || selected ? <PlainField className="ap-byline" value={article.author} label="Author" placeholder="Author (optional)"
+    {article.author.trim() || shown("author") ? <PlainField className="ap-byline" value={article.author} label="Author" placeholder="Author (optional)"
       onChange={(author) => designer?.patchArticle({ author }, "typing")} /> : null}
-    {block.intro.trim() || selected ? <RichField className="ap-standfirst" value={block.intro} label="Introduction" placeholder="Introduction (optional)"
+    {block.intro.trim() || shown("intro") ? <RichField className="ap-standfirst" value={block.intro} label="Introduction" placeholder="Introduction (optional)"
       onChange={(intro) => designer?.patchBlock(block.id, { intro }, "typing")} /> : null}
     <div className="ap-opening-rule" aria-hidden="true" />
   </>;
@@ -241,18 +306,18 @@ function Opening({ block, article, kicker, titleOnCover }: { block: HeadingBlock
 function Cover({ block, article, kicker }: { block: CoverBlock; article: CatalogueArticle; kicker: string }) {
   const designer = useDesigner();
   const placeholders = useContext(LayoutPlaceholders);
-  const selected = designer?.selectedId === block.id;
+  const shown = useShown(block.id);
   const aspect = coverFrameAspect(article.typography_preset, block.style);
   const text = <div className="ap-cover-text">
-    {block.kicker.trim() || kicker || selected ? (block.kicker.trim() || !kicker || selected
+    {block.kicker.trim() || kicker || shown("kicker") ? (block.kicker.trim() || !kicker || shown("kicker")
       ? <PlainField className="ap-kicker" value={block.kicker} label="Cover label" placeholder={kicker || "Series, subject or edition"}
         onChange={(value) => designer?.patchBlock(block.id, { kicker: value }, "typing")} />
       : <div className="ap-kicker">{kicker}</div>) : null}
     <PlainField as="h1" className="ap-title" value={article.title} label="Article title" placeholder="Title of the article"
       onChange={(title) => designer?.patchArticle({ title }, "typing")} />
-    {article.subtitle.trim() || selected ? <PlainField as="p" className="ap-subtitle" value={article.subtitle} label="Subtitle" placeholder="Subtitle (optional)" multiline
+    {article.subtitle.trim() || shown("subtitle") ? <PlainField as="p" className="ap-subtitle" value={article.subtitle} label="Subtitle" placeholder="Subtitle (optional)" multiline
       onChange={(subtitle) => designer?.patchArticle({ subtitle }, "typing")} /> : null}
-    {article.author.trim() || selected ? <PlainField className="ap-byline" value={article.author} label="Author" placeholder="Author (optional)"
+    {article.author.trim() || shown("author") ? <PlainField className="ap-byline" value={article.author} label="Author" placeholder="Author (optional)"
       onChange={(author) => designer?.patchArticle({ author }, "typing")} /> : null}
   </div>;
   if (block.style === "plain") return <div className="ap-cover-plain"><div className="ap-cover-ornament" aria-hidden="true" />{text}<div className="ap-cover-ornament" aria-hidden="true" /></div>;
@@ -266,7 +331,7 @@ function Cover({ block, article, kicker }: { block: CoverBlock; article: Catalog
 function BlockBody({ block, article, kicker, titleOnCover, folioOffset }: { block: Block; article: CatalogueArticle; kicker: string; titleOnCover: boolean; folioOffset: number }) {
   const designer = useDesigner();
   const placeholders = useContext(LayoutPlaceholders);
-  const selected = designer?.selectedId === block.id;
+  const shown = useShown(block.id);
   const patch = (value: Partial<Block>) => designer?.patchBlock(block.id, value, "typing");
   switch (block.type) {
     case "contents": {
@@ -287,10 +352,10 @@ function BlockBody({ block, article, kicker, titleOnCover, folioOffset }: { bloc
     case "heading":
       if (block.level === "opening") return <Opening block={block} article={article} kicker={kicker} titleOnCover={titleOnCover} />;
       return <>
-        {block.kicker.trim() || selected ? <PlainField className="ap-kicker" value={block.kicker} label="Section label" placeholder="Label (optional), e.g. I or Part One"
+        {block.kicker.trim() || shown("kicker") ? <PlainField className="ap-kicker" value={block.kicker} label="Section label" placeholder="Label (optional), e.g. I or Part One"
           onChange={(kickerText) => patch({ kicker: kickerText })} /> : null}
         <PlainField as={block.level === "subheading" ? "h3" : "h2"} className="ap-section-title" value={block.text} label={block.level === "subheading" ? "Subheading" : "Heading"} placeholder={block.level === "subheading" ? "Subheading" : "Section heading"} onChange={(text) => patch({ text })} />
-        {block.intro.trim() || selected ? <RichField className="ap-standfirst" value={block.intro} label="Section introduction" placeholder="Introduction (optional)"
+        {block.intro.trim() || shown("intro") ? <RichField className="ap-standfirst" value={block.intro} label="Section introduction" placeholder="Introduction (optional)"
           onChange={(intro) => patch({ intro })} /> : null}
       </>;
     case "text":
@@ -304,9 +369,9 @@ function BlockBody({ block, article, kicker, titleOnCover, folioOffset }: { bloc
     case "image":
       return <figure className="ap-figure">
         <ImageFrame image={block.image} blockId={block.id} aspect={block.image ? undefined : emptyFrameAspect(block.frame)} />
-        {block.caption.trim() || (block.showCredit && block.image?.attribution) || (selected && block.image)
+        {block.caption.trim() || (block.showCredit && block.image?.attribution) || (shown("caption") && block.image)
           ? <figcaption className="ap-figcaption">
-            {block.caption.trim() || selected ? <PlainField className="ap-caption-text" value={block.caption} label="Caption" placeholder="Caption (optional)" multiline onChange={(caption) => patch({ caption })} /> : null}
+            {block.caption.trim() || shown("caption") ? <PlainField className="ap-caption-text" value={block.caption} label="Caption" placeholder="Caption (optional)" multiline onChange={(caption) => patch({ caption })} /> : null}
             <Credit image={block.image} show={block.showCredit} />
           </figcaption> : null}
       </figure>;
@@ -316,9 +381,9 @@ function BlockBody({ block, article, kicker, titleOnCover, folioOffset }: { bloc
       return <div className="ap-image-text-grid">
         <figure className="ap-figure">
           <ImageFrame image={block.image} blockId={block.id} aspect={block.image ? undefined : emptyFrameAspect(block.frame)} />
-          {block.caption.trim() || (block.showCredit && block.image?.attribution) || (selected && block.image)
+          {block.caption.trim() || (block.showCredit && block.image?.attribution) || (shown("caption") && block.image)
             ? <figcaption className="ap-figcaption">
-              {block.caption.trim() || selected ? <PlainField className="ap-caption-text" value={block.caption} label="Caption" placeholder="Caption (optional)" multiline onChange={(caption) => patch({ caption })} /> : null}
+              {block.caption.trim() || shown("caption") ? <PlainField className="ap-caption-text" value={block.caption} label="Caption" placeholder="Caption (optional)" multiline onChange={(caption) => patch({ caption })} /> : null}
               <Credit image={block.image} show={block.showCredit} />
             </figcaption> : null}
         </figure>
@@ -327,7 +392,7 @@ function BlockBody({ block, article, kicker, titleOnCover, folioOffset }: { bloc
     case "quote":
       return <blockquote className="ap-quote-inner">
         <PlainField className="ap-quote-text" value={block.text} label="Quotation" placeholder="Quotation" multiline onChange={(text) => patch({ text })} />
-        {block.attribution.trim() || selected ? <PlainField className="ap-quote-source" value={block.attribution} label="Attribution" placeholder="Attribution (optional)" onChange={(attribution) => patch({ attribution })} /> : null}
+        {block.attribution.trim() || shown("attribution") ? <PlainField className="ap-quote-source" value={block.attribution} label="Attribution" placeholder="Attribution (optional)" onChange={(attribution) => patch({ attribution })} /> : null}
       </blockquote>;
     case "divider":
       return block.style === "ornament"
@@ -336,7 +401,7 @@ function BlockBody({ block, article, kicker, titleOnCover, folioOffset }: { bloc
     case "caption":
       return <div className="ap-caption-block">
         <PlainField className="ap-caption-text" value={block.text} label="Caption" placeholder="Caption" multiline onChange={(text) => patch({ text })} />
-        {block.source.trim() || selected ? <PlainField className="ap-caption-source" value={block.source} label="Source" placeholder="Source (optional)" onChange={(source) => patch({ source })} /> : null}
+        {block.source.trim() || shown("source") ? <PlainField className="ap-caption-source" value={block.source} label="Source" placeholder="Source (optional)" onChange={(source) => patch({ source })} /> : null}
       </div>;
   }
 }

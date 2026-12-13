@@ -140,54 +140,51 @@ const scenarios = {
   },
 
   async "a mistake is filed in the Notebook hierarchy and recurring errors stay distinct"(page) {
+    // Mistake Log cards (December 2026): one add form, a destination picker, "Made again".
     await page.click('.hw-sections button:has-text("Mistake Log")');
-    await page.waitForSelector(".ml-hierarchy");
-    check(await page.locator(".ml-organiser").count() === 0, "The old side rail has been replaced");
-    await page.click('button:has-text("Add mistake")');
-    const editor = page.locator(".ml-simple-edit");
-    check(await editor.locator(":scope > label.ws-field textarea").count() === 2, "A correction keeps only two main text fields");
-    await editor.locator("textarea").nth(0).fill("Wrong assumption");
-    await editor.locator("textarea").nth(1).fill("Corrected conclusion");
-    await editor.locator("button.ml-destination").click();
-    await page.locator(".ws-picker-list button").first().waitFor();
-    await page.locator(".ws-picker-search input").fill("B1.2");
-    await page.locator('.ws-picker-list button:has-text("German")').filter({ hasText: "B1.2" }).first().click();
-    await editor.locator('button:has-text("Save")').click();
-    await page.waitForSelector('.ml-simple-item:has-text("Corrected conclusion")');
+    await page.locator(".hc-card").first().waitFor();
+    const chooseB12 = async (form) => {
+      await form.locator("button.hc-destination").click();
+      await page.locator(".ws-picker-search input").fill("B1.2");
+      await page.locator('.ws-picker-list button:has-text("German")').filter({ hasText: "B1.2" }).first().click();
+    };
+    await page.click("button.hc-add-button");
+    const form = page.locator(".hc-addform");
+    check(await form.locator("form > textarea").count() === 3, "A correction has two main fields and an optional why");
+    await form.getByLabel("What you wrote").fill("Wrong assumption");
+    await form.getByLabel("What's right").fill("Corrected conclusion");
+    await chooseB12(form);
+    await form.locator('button.hc-primary:has-text("Add")').click();
+    await page.waitForSelector('.hc-card:has-text("Wrong assumption")');
     const destination = await sql("select s.name || ' › ' || t.name from knowledge_records r join knowledge_topics t on t.id=r.topic_id join knowledge_subjects s on s.id=t.subject_id where r.attempt='Wrong assumption'");
     check(destination === "German › B1.2", "Saving requires a real destination and never creates Unsorted");
 
-    await page.locator('.ml-simple-item:has-text("Corrected conclusion") [aria-label="Edit mistake"]').click();
+    const card = page.locator('.hc-card:has-text("Wrong assumption")');
+    await card.click();
+    await card.locator('button:has-text("Edit")').click();
     await page.locator(".ml-simple-edit input[maxlength='200']").fill("Cause and effect");
     await page.locator(".ml-simple-edit summary").click();
-    await page.locator('.ml-edit-notes [contenteditable="true"]').fill("Compare correlation and causation");
+    await page.locator('.ml-simple-edit [contenteditable="true"]').fill("Compare correlation and causation");
     await page.locator('.ml-simple-edit button:has-text("Save")').click();
-    await page.waitForSelector('.ml-simple-item:has-text("Cause and effect")');
-    check(await page.locator('.ml-simple-item:has-text("Compare correlation")').count() === 1,
+    await page.waitForSelector('.hc-card:has-text("Cause and effect")');
+    check(await sql("select title || '|' || (explanation like '%correlation%')::text from knowledge_records where attempt='Wrong assumption'") === "Cause and effect|true",
       "The rule and its formatted explanation are preserved");
 
-    await page.locator('.ml-crumbs button:has-text("Mistake Log")').click();
-    await page.locator('.nb-home-subject:has-text("German") .nb-subject-open').click();
-    const grammarTheme = page.locator('.ml-theme-tile:has-text("B1.2")').first();
-    await grammarTheme.locator(".ml-theme-pick").click();
-    check(await page.locator('.ml-study-selection:has-text("1 theme selected")').count() === 1,
-      "A whole theme can be selected for targeted practice without opening corrections");
-    check(await page.locator('.ml-study-selection button:has-text("Practise selected")').isEnabled(),
-      "The selected theme has correctable mistakes ready for practice");
-    await grammarTheme.locator(".ml-theme-open").click();
-    const quick = page.locator(".ml-quick-add");
-    await quick.locator("input").nth(0).fill("Wrong assumption");
-    await quick.locator("input").nth(1).fill("Corrected conclusion");
-    await quick.locator('button:has-text("Add")').click();
-    await page.waitForSelector(".ml-duplicate-check");
-    await page.locator('.ml-duplicate-check button:has-text("Made again")').click();
+    // The same correction again, in the same place, is a recurrence, not a second card.
+    await page.click("button.hc-add-button");
+    await form.getByLabel("What you wrote").fill("Wrong assumption");
+    await form.getByLabel("What's right").fill("Corrected conclusion");
+    await chooseB12(form);
+    await form.locator('button.hc-primary:has-text("Add")').click();
+    await page.locator('.hc-duplicate button:has-text("Made again")').click();
     await page.waitForTimeout(500);
     check(await sql("select count(*) from knowledge_records where attempt='Wrong assumption' and deleted_at is null") === "1",
       "A repeated mistake doesn't create a second card");
     check(await sql("select count(*) from knowledge_practice_events where source='repeated'") === "1",
       "Actual recurrence is distinguished from a failed recall");
 
-    await page.locator('.ml-bulk-add button:has-text("Paste a list")').click();
+    if (!await form.count()) await page.click("button.hc-add-button");
+    await form.locator('.ml-bulk-add button:has-text("Paste several")').click();
     await page.locator(".ml-bulk-panel textarea").fill("ein neue Haus → ein neues Haus // adjective endings\nich habe gegangen → ich bin gegangen");
     await page.locator('.ml-bulk-panel button:has-text("Add 2 mistakes")').click();
     await page.waitForTimeout(600);
@@ -203,21 +200,22 @@ const scenarios = {
     await page.reload();
     await page.waitForSelector(".heuresis-section-sidebar");
     await page.click('.hw-sections button:has-text("Mistake Log")');
-    await page.locator(".ml-search-field").fill("ich habe gegangen");
+    await page.getByLabel("Search mistakes").fill("ich habe gegangen");
     const card = page.locator('[data-mistake="' + id + '"]');
     await card.waitFor();
-    check(await card.locator(".ml-simple-wrong").innerText() === "ich habe gegangen", "Old attempt remains readable");
-    check(await card.locator(".ml-simple-right").innerText() === "ich bin gegangen", "Old correction remains readable");
-    await card.locator('[aria-label="Edit mistake"]').click();
+    check((await card.innerText()).includes("ich habe gegangen"), "Old attempt remains readable");
+    await card.click();
+    check((await card.innerText()).includes("ich bin gegangen"), "Old correction remains readable");
+    await card.locator('button:has-text("Edit")').click();
     await page.locator(".ml-simple-edit textarea").nth(1).fill("ich bin nach Hause gegangen");
     await page.locator('.ml-simple-edit button:has-text("Save")').click();
-    await page.waitForSelector('.ml-simple-item:has-text("ich bin nach Hause gegangen")');
+    await page.waitForTimeout(700);
+    check(await sql("select correction from knowledge_records where id='" + id + "'") === "ich bin nach Hause gegangen", "The edited correction is saved");
     const preserved = await sql("select category || '|' || mistake_mode_id::text from knowledge_records where id='" + id + "'");
     check(preserved === "grammar|" + mode, "Editing the text does not destroy historical classification");
 
     await page.keyboard.press("Control+Shift+KeyM");
     await page.waitForSelector(".qc-panel");
-    await page.locator('.q-capture-types button:has-text("Mistake")').click();
     check(await page.locator(".q-capture-editor textarea").count() === 2, "Quick Capture also uses two mistake fields");
     check(await page.locator(".qc-panel .qc-categories").count() === 0, "Quick Capture no longer demands a mistake type");
   },
@@ -255,10 +253,13 @@ const scenarios = {
 
   async "overview shows review coverage and daily activity"(page) {
     await page.click('.hw-sections button:has-text("Overview")');
-    await page.locator('.oh-track[role="progressbar"]').waitFor();
-    check(await page.locator(".oh-metric").count() === 3, "Overview shows card totals, additions and reviews");
-    await page.locator(".oh-days .oh-cell").first().waitFor({ timeout: 15000 });
-    check(await page.locator(".oh-days .oh-cell").count() >= 180, "Overview shows the last 26 weeks of daily review activity");
+    const flashcards = page.locator('.ov-card:has-text("Flashcards")');
+    await flashcards.waitFor();
+    await page.waitForFunction(() => /cards reviewed/.test(document.querySelector(".ov-card")?.textContent ?? "") && !/Loading/.test(document.querySelector(".ov-card")?.textContent ?? ""), null, { timeout: 15000 });
+    check(/\d+\s*cards[\s\S]*new[\s\S]*cards reviewed/.test(await flashcards.innerText()), "Overview shows card totals, additions and reviews");
+    // The grid can show "Loading activity…" again while a second fetch settles; wait for the full grid.
+    const grid = await page.waitForFunction(() => document.querySelectorAll(".ov-days .ov-cell").length >= 180, null, { timeout: 15000 }).then(() => true, () => false);
+    check(grid, "Overview shows the last 26 weeks of daily review activity");
   },
 
   async "tablet portrait: the Notebook drawer neither peeks out nor opens displaced"(page) {
@@ -285,7 +286,9 @@ const scenarios = {
     check(width <= 64, `the rail does not stay expanded over the page (${width}px)`);
   },
 
-  async "long lists render in pages and still reach old records"(page) {
+  async "long lists still reach old records"(page) {
+    // The redesigned Mistake Log lists every matching card (no "Show more" pages); what must
+    // hold is that a long log still renders and that search reaches its oldest records.
     await sql(`insert into knowledge_records(user_id,topic_id,kind,attempt,correction,status,created_at,updated_at)
       select '11111111-1111-4111-8111-111111111111','70b00000-0000-4000-8000-0000000000c1','mistake','错 ' || g,'对 ' || g,'needs_practice',
         now() - (g || ' minutes')::interval, now() - (g || ' minutes')::interval from generate_series(1,300) g`);
@@ -293,17 +296,16 @@ const scenarios = {
     await page.waitForSelector(".heuresis-section-sidebar");
     await page.waitForTimeout(1200);
     await page.click('.hw-sections button:has-text("Mistake Log")');
-    await page.locator(".ml-search-field").fill("错");
-    await page.waitForSelector(".ml-simple-item");
-    check(await page.locator(".ml-simple-item").count() === 60, "Only the first 60 matching corrections render initially");
-    await page.click(".ml-simple-more");
-    check(await page.locator(".ml-simple-item").count() === 120, "Show more progressively loads the next 60 corrections");
+    const started = Date.now();
+    await page.getByLabel("Search mistakes").fill("错");
+    await page.locator('.hc-card:has-text("错 300")').waitFor();
+    check(await page.locator(".hc-card").count() >= 300, `All 300 matching corrections are listed (${Date.now() - started} ms)`);
     await openPalette(page);
     await page.keyboard.type("对 299");
     await page.waitForTimeout(250);
     await page.locator(".ws-palette-row:not(.is-command):not(.is-cards)").first().click();
     await page.waitForTimeout(800);
-    check(await page.locator(".ml-simple-item.is-highlighted").count() === 1, "Searching opens and highlights an old correction");
+    check(await page.locator(".hc-card.is-highlighted").count() === 1, "Searching opens and highlights an old correction");
   },
 
   async "undo restores a move and a deletion, even after leaving the page"(page) {
@@ -325,8 +327,10 @@ const scenarios = {
     check(await sql("select count(*) from knowledge_records where id='" + RU + "' and deleted_at is null") === "1", "A seeded mistake exists");
     await page.click('.hw-sections button:has-text("Mistake Log")');
     const ruAttempt = await sql("select attempt from knowledge_records where id='" + RU + "'");
-    await page.locator(".ml-search-field").fill(ruAttempt);
-    await page.locator('[data-mistake="' + RU + '"] [aria-label="Edit mistake"]').click();
+    await page.getByLabel("Search mistakes").fill(ruAttempt);
+    const ruCard = page.locator('[data-mistake="' + RU + '"]');
+    await ruCard.click();
+    await ruCard.locator('button:has-text("Edit")').click();
     await page.locator(".ml-simple-edit .ml-delete-in-editor").click();
     await page.locator('[role="alertdialog"] button:has-text("Delete mistake")').click();
     await page.waitForTimeout(700);
@@ -377,26 +381,26 @@ const scenarios = {
     await page.goto(BASE);
     await page.locator(".heuresis-section-sidebar").waitFor();
     await page.click('.hw-sections button:has-text("Study")');
+    await page.mouse.move(900, 500); // the icon rail expands under the pointer
     await page.waitForTimeout(1200);
-    await page.locator('button:has-text("HSK 2 — Time")').first().click();
+    // A topic title on Study home opens its topic page.
+    await page.locator('.study-desk-topic-open:has-text("HSK 2 — Time")').first().click();
     await page.waitForTimeout(1200);
     await page.click("button.sort-command");
     await page.locator(".sort-setup").waitFor();
-    await page.fill(".sort-setup-search-row input", "再见");
-    check(/1 card selected/.test(await page.locator(".sort-setup-selection").innerText()),
-      "New session selects only the captured card");
+    check(/\b1\b/.test(await page.locator(".sort-setup-all").innerText()),
+      "New session offers only the captured card");
     await page.click(".sort-setup-start");
     await page.locator(".sort-card").waitFor();
     await page.click(".sort-new-details");
-    check(await page.locator(".sort-editing-tools.is-open").count() === 1,
-      "Details opens without covering the card");
+    check(await page.locator(".sort-editing-tools.is-open").count() >= 1 && await page.locator(".sort-card").isVisible(),
+      "Details opens beside the card without covering it");
     check(await page.locator('.sort-enrich-add-empty button:has-text("In context")').count() >= 1,
       "The empty In context section can be added from Details");
     await page.click(".sort-new-details");
-    // The selected Review destination persists through the one-click Core decision.
-    if (!/Review/.test((await page.locator(".sort-new-decision-heading button").innerText())))
-      await page.locator(".sort-new-decision-heading button").click();
-    await page.locator(".sort-new-ratings button:nth-child(1)").click();
+    // Core (the first importance), then straight to Review.
+    await page.locator(".sort-new-ratings button").first().click();
+    await page.locator('.sort-destination-actions button:has-text("Review")').click();
     await page.waitForTimeout(1200);
     // Core is stored on the existing 1–5 scale as 5.
     check(await sql("select interest_rank||'|'||((data->>'_sorted_at') is not null) from heuresis_cards where data->>'term'='再见'") === "5|true", "sorting stores importance (Core) and completion");

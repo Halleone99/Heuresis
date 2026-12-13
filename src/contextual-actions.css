@@ -254,7 +254,14 @@
 .heuresis-desktop summary:focus-visible {
   outline: 2px solid var(--h-focus) !important;
   outline-offset: 2px !important;
-  box-shadow: 0 0 0 4px rgba(135,92,67,.11);
+  /* The halo follows the palette accent (it was a brown left over from the retired Sepia palette). */
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--h-focus) 14%, transparent);
+}
+/* Search fields inside the palette are already framed by it: no second ring around the text. */
+.heuresis-desktop .ws-palette-input input:not(.py-input):focus-visible,
+.heuresis-desktop .search-head input:not(.py-input):focus-visible {
+  outline: none !important;
+  box-shadow: none;
 }
 
 @media (max-width: 1050px) {
