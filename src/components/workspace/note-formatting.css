@@ -54,19 +54,23 @@
 
 /* Editing mode: click the small arrow gutter, not the heading's words. */
 .nb-editor > :is(h2,h3,h4) { position: relative; padding-left: 0; }
+/* The same chevron as reading mode (lucide ChevronRight, 15 px in a 22 px box), so the
+   fold marker does not change shape when a note switches to Edit. */
 .nb-editor > :is(h2,h3,h4)::before {
-  content: "▾";
+  content: "";
   position: absolute;
-  top: 1px;
+  top: 50%;
   left: -28px;
   width: 22px;
-  text-align: center;
-  color: var(--ws-muted);
-  font: 15px/1.4 var(--ws-sans);
+  height: 22px;
+  background: var(--ws-muted);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 18 6-6-6-6'/%3E%3C/svg%3E") center / 15px 15px no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 18 6-6-6-6'/%3E%3C/svg%3E") center / 15px 15px no-repeat;
+  transform: translateY(-50%) rotate(90deg);
   cursor: pointer;
   user-select: none;
 }
-.nb-editor > :is(h2,h3,h4)[data-folded="true"]::before { content: "▸"; }
+.nb-editor > :is(h2,h3,h4)[data-folded="true"]::before { transform: translateY(-50%); }
 .nb-editor > [data-fold-hidden] { display: none !important; }
 
 /* A single unobtrusive palette for text and highlight colours. */
