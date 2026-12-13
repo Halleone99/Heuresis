@@ -26,12 +26,16 @@ import { clearDesignerNotice, peekDesignerNotice } from "./notices";
 import { Dialog, Field, Menu, PageThumb, Segmented, formatDate, type MenuItem } from "./parts";
 import { flowOverflow, pageOverflowPx } from "./stage";
 import { VolumeDialog } from "./VolumeView";
+import { PenLine, Tags } from "lucide-react";
+import { LINES_RANGE, PAGES_FORMAT, pagesFormat, type DetailItem } from "../../lib/catalogue/model";
+import { SaveTemplateButton } from "./DidacticaCreate";
 
 type SaveState = "saved" | "unsaved" | "saving" | "offline" | "error" | "conflict";
 const CONTENT_KEYS = ["title", "subtitle", "author", "subject_id", "folder_id", "volume_id", "volume_order", "status", "published_at",
   "typography_preset", "colour_preset", "page_numbers", "running_header", "cover", "pages"] as const;
 const draftKey = (userId: string, id: string) => `heuresis.catalogue.draft.v1:${userId}:${id}`;
-type LocalDraft = { article: CatalogueArticle; base: string; savedAt: string };
+/** format: the page format of the version that wrote the draft (absent before Didactica). */
+type LocalDraft = { article: CatalogueArticle; base: string; savedAt: string; format?: number };
 
 function contentPatch(base: CatalogueArticle, current: CatalogueArticle): ArticlePatch {
   const patch: Record<string, unknown> = {};
@@ -46,8 +50,15 @@ function readDraft(userId: string, id: string): LocalDraft | null {
   } catch { return null; }
 }
 function writeDraft(userId: string, article: CatalogueArticle, base: string) {
-  try { localStorage.setItem(draftKey(userId, article.id), JSON.stringify({ article, base, savedAt: new Date().toISOString() } satisfies LocalDraft)); }
+  try { localStorage.setItem(draftKey(userId, article.id), JSON.stringify({ article, base, savedAt: new Date().toISOString(), format: PAGES_FORMAT } satisfies LocalDraft)); }
   catch { /* storage full or unavailable: the server save still runs */ }
+}
+/**
+ * A draft written by a version that predates the article's format could not show some of
+ * its blocks (it dropped them on opening), so applying it would remove them.
+ */
+function draftLosesBlocks(draft: LocalDraft, server: CatalogueArticle) {
+  return (draft.format ?? 1) < pagesFormat(server.pages);
 }
 function clearDraft(userId: string, id: string) {
   try { localStorage.removeItem(draftKey(userId, id)); } catch { /* optional */ }
@@ -56,11 +67,17 @@ function clearDraft(userId: string, id: string) {
 const BLOCK_ICONS: Record<BlockType, ReactNode> = {
   text: <Type size={15} />, heading: <Heading size={15} />, image: <ImagePlus size={15} />, "image-text": <Columns2 size={15} />,
   contents: <ListOrdered size={15} />, quote: <Quote size={15} />, divider: <Minus size={15} />, caption: <Rows3 size={15} />, cover: <BookOpenCheck size={15} />,
+  details: <Tags size={15} />, unknown: <Info size={15} />,
 };
-type AddableBlock = BlockType | "subheading" | "space" | `callout-${CalloutVariant}`;
+type AddableBlock = BlockType | "subheading" | "space" | "lines" | `callout-${CalloutVariant}`;
 type PageAction = "before" | "after" | "duplicate" | "up" | "down" | "delete" | "rename";
 const CALLOUT_ICONS: Record<CalloutVariant, ReactNode> = { example: <BookOpen size={15} />, rule: <Scale size={15} />, comment: <MessageSquare size={15} />, correction: <CheckCircle size={15} />, tip: <Lightbulb size={15} /> };
-const ADDABLE: AddableBlock[] = ["text", "heading", "subheading", "contents", "image", "image-text", "quote", "divider", "space", "caption", "cover"];
+const ADDABLE: AddableBlock[] = ["text", "heading", "subheading", "contents", "image", "image-text", "quote", "divider", "space", "lines", "caption", "details", "cover"];
+const ADDABLE_NAMES: Partial<Record<AddableBlock, string>> = { space: "Space", subheading: "Subheading", lines: "Writing lines" };
+function addableLabel(type: AddableBlock) { return ADDABLE_NAMES[type] ?? BLOCK_LABELS[type as BlockType]; }
+function addableIcon(type: AddableBlock) {
+  return type === "space" ? <Rows3 size={14} /> : type === "subheading" ? <Heading size={14} /> : type === "lines" ? <PenLine size={14} /> : BLOCK_ICONS[type as BlockType];
+}
 
 type ImageTarget = { kind: "block"; blockId: string } | { kind: "cover" };
 
@@ -156,6 +173,8 @@ function DesignerStudio({ articleId }: { articleId: string }) {
   const canvasRef = useRef<HTMLDivElement>(null);
   const saveTimer = useRef<number | null>(null);
   const draftTimer = useRef<number | null>(null);
+  /** A device draft from an older version, set aside because applying it would remove blocks. */
+  const [olderDraft, setOlderDraft] = useState<LocalDraft | null>(null);
   const saving = useRef(false);
   const again = useRef(false);
   const deferred = useDeferredValue(article);
@@ -283,7 +302,10 @@ function DesignerStudio({ articleId }: { articleId: string }) {
   useEffect(() => {
     if (!initial) return;
     const draft = readDraft(catalogue.userId, initial.id);
-    if (draft && Object.keys(contentPatch(initial, draft.article)).length) {
+    if (draft && draftLosesBlocks(draft, initial)) {
+      // Never applied: it would remove blocks the older version could not show (see the bar below).
+      setOlderDraft(draft);
+    } else if (draft && Object.keys(contentPatch(initial, draft.article)).length) {
       if (draft.base === initial.updated_at) {
         articleRef.current = { ...draft.article, updated_at: initial.updated_at };
         setArticle(articleRef.current);
@@ -1003,6 +1025,19 @@ function DesignerStudio({ articleId }: { articleId: string }) {
           <button type="button" className="ws-button is-small" onClick={toggleBatchMode}>Done</button>
         </div>
       </> : null}
+      {olderDraft ? <div className="ct-notice is-error" role="alert">
+        <p>This device has unsaved changes made with an older version of Heuresis, which could not show every block of this article. They were not applied, so nothing was removed.</p>
+        <span className="ct-row">
+          <button type="button" className="ws-button is-small is-primary" onClick={() => void (async () => {
+            const copy = await createArticle({ ...olderDraft.article, id: crypto.randomUUID(), title: `${articleTitle(olderDraft.article)} (older version)`, status: "draft", published_at: null, created_at: new Date().toISOString(), updated_at: new Date().toISOString() });
+            catalogue.articleSaved(copy);
+            clearDraft(catalogue.userId, article.id);
+            setOlderDraft(null);
+            workspace.toast("The older changes were saved as a separate draft.");
+          })().catch((cause) => workspace.toast(catalogueError(cause), { tone: "error" }))}>Keep them as a separate draft</button>
+          <button type="button" className="ws-button is-small" onClick={() => { clearDraft(catalogue.userId, article.id); setOlderDraft(null); }}>Discard them</button>
+        </span>
+      </div> : null}
       {notice ? <div className="ct-notice" role="status">
         <div>{notice.map((line) => <p key={line}>{line}</p>)}</div>
         <button type="button" className="ws-icon-button" aria-label="Dismiss" onClick={() => { setNotice(null); clearDesignerNotice(article.id); }}><X size={15} /></button>
@@ -1210,7 +1245,7 @@ function AddBlockMenu({ onPick, onClose, quick }: { onPick: (type: AddableBlock)
   const quickList = useRef<HTMLDivElement>(null);
   useEffect(() => { if (quick) quickList.current?.querySelector(".is-active")?.scrollIntoView({ block: "nearest" }); }, [active, query, quick]);
   const items = [
-    ...ADDABLE.map((type) => ({ type, label: type === "space" ? "Space" : type === "subheading" ? "Subheading" : BLOCK_LABELS[type as BlockType], icon: type === "space" ? <Rows3 size={14} /> : type === "subheading" ? <Heading size={14} /> : BLOCK_ICONS[type as BlockType] })),
+    ...ADDABLE.map((type) => ({ type, label: addableLabel(type), icon: addableIcon(type) })),
     ...CALLOUT_VARIANTS.map((variant) => ({ type: `callout-${variant}` as AddableBlock, label: CALLOUTS[variant], icon: CALLOUT_ICONS[variant] })),
   ].filter((item) => item.label.toLowerCase().includes(query.trim().toLowerCase()));
   if (quick) return <div className="ws-dialog-backdrop ct-quick-block-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
@@ -1232,7 +1267,7 @@ function AddBlockMenu({ onPick, onClose, quick }: { onPick: (type: AddableBlock)
     <div className="ct-add-menu" role="dialog" aria-modal="true" aria-label="Add block" onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); onClose(); } }}>
       <h2>Add block</h2>
       <div>{ADDABLE.map((type, index) => <button key={type} type="button" autoFocus={index === 0} onClick={() => onPick(type)}>
-        {type === "space" ? <Rows3 size={14} /> : type === "subheading" ? <Heading size={14} /> : BLOCK_ICONS[type as BlockType]}<span>{type === "space" ? "Space" : type === "subheading" ? "Subheading" : BLOCK_LABELS[type as BlockType]}</span></button>)}</div>
+        {addableIcon(type)}<span>{addableLabel(type)}</span></button>)}</div>
       <h3 className="ct-callout-menu-title">Callouts</h3>
       <div>{CALLOUT_VARIANTS.map((variant) => <button key={variant} type="button" onClick={() => onPick(`callout-${variant}`)}>{CALLOUT_ICONS[variant]}<span>{CALLOUTS[variant]}</span></button>)}</div>
     </div>
@@ -1347,8 +1382,25 @@ function BlockToolbar({ block, pageIndex, pageCount, index, blocksOnPage, positi
       specific = <Segmented label="Quotation style" value={block.style} onChange={(style) => onPatch({ style })} options={[{ value: "centred", label: "Centred" }, { value: "pull", label: "Pull quote" }]} />;
       break;
     case "divider":
-      specific = <Segmented label="Divider style" value={block.style} onChange={(style) => onPatch({ style })} options={[{ value: "ornament", label: "Ornament" }, { value: "rule", label: "Rule" }, { value: "space", label: "Space" }]} />;
+      specific = <>
+        <Segmented label="Divider style" value={block.style} onChange={(style) => onPatch(style === "lines" ? { style, lines: block.lines ?? LINES_RANGE.default } : { style, lines: undefined })}
+          options={[{ value: "ornament", label: "Ornament" }, { value: "rule", label: "Rule" }, { value: "space", label: "Space" }, { value: "lines", label: "Lines" }]} />
+        {block.style === "lines" ? <Segmented label="Number of lines" value={block.lines ?? LINES_RANGE.default} onChange={(lines) => onPatch({ lines })}
+          options={[4, 6, 8, 12, 18].map((count) => ({ value: count, label: String(count), title: `${count} lines` }))} /> : null}
+      </>;
       break;
+    case "details": {
+      const items = block.items;
+      const add = (item: DetailItem) => onPatch({ items: [...items, item] });
+      specific = <>
+        <button type="button" className="ct-tool-text" disabled={items.length >= 8} onClick={() => add({ role: "other", label: "", value: "" })}><Plus size={14} /> Detail</button>
+        {items.some((item) => !item.value.trim()) ? <button type="button" className="ct-tool-text" title="Remove the details that have no value" onClick={() => onPatch({ items: items.filter((item) => item.value.trim()) })}>Remove empty</button> : null}
+        <button type="button" className={`ct-tool-text ${block.mark ? "is-on" : ""}`} aria-pressed={block.mark} title="The Heuresis mark at the end of the line" onClick={() => onPatch({ mark: !block.mark })}>Mark</button>
+        <button type="button" className={`ct-tool-text ${block.tone === "mono" ? "is-on" : ""}`} aria-pressed={block.tone === "mono"} title="Print the whole document in black and white" onClick={() => onPatch({ tone: block.tone === "mono" ? undefined : "mono" })}>Black and white</button>
+        <button type="button" className={`ct-tool-text ${block.density === "compact" ? "is-on" : ""}`} aria-pressed={block.density === "compact"} title="Slightly smaller type and tighter spacing, to keep the sheet on one page" onClick={() => onPatch({ density: block.density === "compact" ? undefined : "compact" })}>Compact</button>
+      </>;
+      break;
+    }
     case "cover":
       specific = <>
         <Segmented label="Cover style" value={block.style} onChange={(style) => onPatch({ style })} options={[{ value: "framed", label: "Framed" }, { value: "full-bleed", label: "Full image" }, { value: "plain", label: "Type only" }]} />
@@ -1452,7 +1504,8 @@ function DetailsPanel({ article, onPatch, onPublish, onClose, onCover, onNewVolu
         {article.cover ? <button type="button" className="ws-button is-small is-quiet" onClick={() => onPatch({ cover: null })}>Use the first page</button> : null}
       </div>
     </Field>
-    <p className="ct-quiet ct-source">{article.source_kind === "notebook" ? <>Copied from the Notebook note <em>{article.source_label}</em>. Changes to that note do not affect this article.</>
+    <SaveTemplateButton article={article} />
+    <p className="ct-quiet ct-source">{article.source_label.startsWith("Didactica") ? <>Made with Didactica ({article.source_label.replace(/^Didactica · /, "")}).</> : article.source_kind === "notebook" ? <>Copied from the Notebook note <em>{article.source_label}</em>. Changes to that note do not affect this article.</>
       : article.source_kind === "docx" ? <>Imported from <em>{article.source_label}</em>.</> : <>Started as a blank article.</>} Created {formatDate(article.created_at)}.</p>
     <button type="button" className="ws-button is-small ct-danger" onClick={onDelete}><Trash2 size={14} /> Delete article</button>
   </aside>;

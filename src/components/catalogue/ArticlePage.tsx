@@ -6,6 +6,9 @@ import { useCatalogueImage } from "../../lib/catalogue/media";
 import {
   contentsEntries, roman, articleTitle, emptyFrameAspect, isCoverPage, type ArticlePage as Page, type Block, type CatalogueArticle, type CoverBlock, type HeadingBlock, type ImageRef,
 } from "../../lib/catalogue/model";
+import { HEURESIS_MARK_GLYPH, HEURESIS_MARK_TILE, HEURESIS_MARK_VIEWBOX } from "../../lib/catalogue/mark";
+import { isStudyArticle, type DetailsBlock, type DetailItem } from "../../lib/catalogue/model";
+import "./didactica.css";
 import { coverFrameAspect, pageStyle } from "../../lib/catalogue/presets";
 import { attributionLine } from "../../lib/catalogue/wikimedia";
 import { insertMarkdown, isBlankField, pastedHtmlToMarkdown } from "./editing";
@@ -328,6 +331,31 @@ function Cover({ block, article, kicker }: { block: CoverBlock; article: Catalog
   </>;
 }
 
+/** The Heuresis mark, drawn as vectors on screen and in the PDF (see .ap-vector in pdf/export.ts). */
+export function PageMark({ className = "" }: { className?: string }) {
+  return <span className={`ap-mark ap-vector ${className}`} aria-hidden="true">
+    <svg viewBox={HEURESIS_MARK_VIEWBOX} focusable="false"><path className="ap-mark-tile" d={HEURESIS_MARK_TILE} /><path className="ap-mark-glyph" d={HEURESIS_MARK_GLYPH} /></svg>
+  </span>;
+}
+
+function Details({ block }: { block: DetailsBlock }) {
+  const designer = useDesigner();
+  const editing = Boolean(designer);
+  const update = (index: number, patch: Partial<DetailItem>) =>
+    designer?.patchBlock(block.id, { items: block.items.map((item, at) => at === index ? { ...item, ...patch } : item) }, "typing");
+  // Reading and PDFs show only the details that have a value.
+  const shown = block.items.map((item, index) => ({ item, index })).filter(({ item }) => editing || item.value.trim());
+  return <div className="ap-details-row">
+    <div className="ap-details-items">
+      {shown.map(({ item, index }) => <span key={index} className="ap-detail" data-role={item.role} data-empty={item.value.trim() ? undefined : "true"}>
+        {item.label.trim() || editing ? <PlainField className="ap-detail-label" value={item.label} label="Detail name" placeholder="Name" onChange={(label) => update(index, { label })} /> : null}
+        <PlainField className="ap-detail-value" value={item.value} label={item.label || "Detail"} placeholder={editing ? "—" : ""} onChange={(value) => update(index, { value })} />
+      </span>)}
+    </div>
+    {block.mark ? <PageMark className="ap-details-mark" /> : null}
+  </div>;
+}
+
 function BlockBody({ block, article, kicker, titleOnCover, folioOffset }: { block: Block; article: CatalogueArticle; kicker: string; titleOnCover: boolean; folioOffset: number }) {
   const designer = useDesigner();
   const placeholders = useContext(LayoutPlaceholders);
@@ -395,6 +423,12 @@ function BlockBody({ block, article, kicker, titleOnCover, folioOffset }: { bloc
         {block.attribution.trim() || shown("attribution") ? <PlainField className="ap-quote-source" value={block.attribution} label="Attribution" placeholder="Attribution (optional)" onChange={(attribution) => patch({ attribution })} /> : null}
       </blockquote>;
     case "divider":
+      // Exactly `lines` lines; at the end of a study document a clipped layer of further lines
+      // extends them to the foot of the page without changing the block's size (didactica.css).
+      if (block.style === "lines") return <div className="ap-lines" aria-hidden="true" style={{ "--ap-lines": block.lines ?? 6 } as CSSProperties}>
+        {Array.from({ length: block.lines ?? 6 }, (_, index) => <span key={index} className="ap-line" />)}
+        <span className="ap-lines-more">{Array.from({ length: 40 }, (_, index) => <span key={index} className="ap-line" />)}</span>
+      </div>;
       return block.style === "ornament"
         ? <div className="ap-ornament" aria-hidden="true"><span className="ap-orn-rule" /><span className="ap-orn-diamond" /><span className="ap-orn-rule" /></div>
         : <div className="ap-rule" aria-hidden="true" />;
@@ -403,6 +437,10 @@ function BlockBody({ block, article, kicker, titleOnCover, folioOffset }: { bloc
         <PlainField className="ap-caption-text" value={block.text} label="Caption" placeholder="Caption" multiline onChange={(text) => patch({ text })} />
         {block.source.trim() || shown("source") ? <PlainField className="ap-caption-source" value={block.source} label="Source" placeholder="Source (optional)" onChange={(source) => patch({ source })} /> : null}
       </div>;
+    case "details":
+      return <Details block={block} />;
+    case "unknown":
+      return <p className="ap-unknown ap-no-print">A block from a newer version of Heuresis. It is kept as it is; update Heuresis to see and edit it.</p>;
   }
 }
 
@@ -415,6 +453,8 @@ const BlockView = memo(function BlockView({ block, article, kicker, selected, ti
   const placeholders = useContext(LayoutPlaceholders);
   // An empty picture frame is a placeholder for the designer only: never read or printed.
   if (!designer && !placeholders && block.type === "image" && !block.image) return null;
+  // A block from a newer version is kept but only noted in the designer.
+  if (!designer && block.type === "unknown") return null;
   // An opening after a cover with no introduction prints nothing at all.
   const printsNothing = titleOnCover && block.type === "heading" && block.level === "opening" && !block.intro.trim();
   if (printsNothing && !designer) return null;
@@ -447,7 +487,7 @@ export type PageRenderProps = {
   folioOffset?: number;
 };
 
-export const ArticlePageView = memo(function ArticlePageView({ article, page, pageIndex, kicker = "", runningTitle, mode, className = "", scale, folioOffset = 0 }: PageRenderProps) {
+export const ArticlePageView = memo(function ArticlePageView({ article, page, pageIndex, pageCount, kicker = "", runningTitle, mode, className = "", scale, folioOffset = 0 }: PageRenderProps) {
   const designer = useDesigner();
   const cover = isCoverPage(page);
   const showFolio = article.page_numbers && !cover;
@@ -458,7 +498,10 @@ export const ArticlePageView = memo(function ArticlePageView({ article, page, pa
   const lastBlock = page.blocks[page.blocks.length - 1];
   const runsOnId = lastBlock?.type === "text" && nextFirst?.type === "text" && nextFirst.continued === true
     && lastBlock.callout === nextFirst.callout && lastBlock.calloutLabel === nextFirst.calloutLabel ? lastBlock.id : null;
-  return <div className={`ap-page ap-type-${article.typography_preset} ap-colour-${article.colour_preset} ${cover ? "is-cover" : ""} ${mode === "edit" ? "is-editing" : "is-reading"} ${className}`}
+  // A study document (Didactica) uses the study-sheet styles in didactica.css.
+  const studyDetails = article.pages.flatMap((item) => item.blocks).find((block): block is DetailsBlock => block.type === "details");
+  const study = isStudyArticle(article) ? `ap-study${studyDetails?.tone === "mono" ? " ap-study-mono" : ""}${studyDetails?.density === "compact" ? " ap-study-compact" : ""}${pageIndex >= pageCount - 1 ? " is-last-page" : ""}` : "";
+  return <div className={`ap-page ap-type-${article.typography_preset} ap-colour-${article.colour_preset} ${study} ${cover ? "is-cover" : ""} ${mode === "edit" ? "is-editing" : "is-reading"} ${className}`}
     style={scale && scale !== 1 ? { ...pageStyle(article.typography_preset), transform: `scale(${scale})`, transformOrigin: "0 0" } : pageStyle(article.typography_preset)}
     data-page-id={page.id} data-page-index={pageIndex}>
     {showRunning ? <div className="ap-running">{runningTitle || articleTitle(article)}</div> : null}

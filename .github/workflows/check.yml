@@ -57,6 +57,9 @@ jobs:
       - run: node scripts/check-notebook-sidebar.mjs
       - run: node scripts/check-catalogue.mjs
       - run: node scripts/check-catalogue-folders.mjs
+      - name: Didactica checks (reported even when an earlier check failed)
+        if: ${{ !cancelled() }}
+        run: node scripts/check-didactica.mjs
       - run: node scripts/check-reading-journal.mjs
       - run: node scripts/check-reading-authors.mjs
       - run: node scripts/check-reading-finished.mjs

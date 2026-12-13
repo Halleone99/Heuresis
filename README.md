@@ -35,6 +35,8 @@ The sidebar has nine sections, in the order knowledge moves through Heuresis: **
 
 **Applied:** the second knowledge mode, for rules, regulations, procedures and practical decisions. Same New → Learn → Review, points and Review; each round is chosen from a small library by what the card holds (identify the rule among its neighbours, scope, sequence, apply to a case, solve an unseen case). Apply `supabase/migrations/20261117160000_heuresis_applied_rule_card_type.sql` and `20261118090000_heuresis_card_type_teaching_shape.sql` (both additive). Details: `docs/APPLIED.md`. Each Applied card has a kind — **definition, rule, procedure, figure or question** — which decides its details in New (a Structure panel instead of Language), its Learn exercises and its Review questions; Applied Review follows the **knowledge curve** (1 · 3 · 7 · 16 · 35 · 80 days, asking harder as a card holds). No migration. Details: `docs/APPLIED-KNOWLEDGE-KINDS.md`.
 
+**Didactica:** *Catalogue → New article → Didactica template* makes a lesson preparation or synthesis (German or Chinese) from a template, empty or from content prepared by Claude or ChatGPT, as an ordinary editable Catalogue article. Apply `supabase/migrations/20261213180000_catalogue_keep_newer_blocks.sql` before releasing (a guard so older builds cannot strip its blocks). Details: `docs/DIDACTICA.md`.
+
 Details: `docs/KNOWLEDGE_WORKSPACE.md`. What changed in this version, how it was verified and what is still open: `docs/WORKSPACE_V2_REPORT.md`. Local end-to-end harness (PostgreSQL + PostgREST + Playwright, no real Supabase project needed): `verification/README.md`.
 
 ## Shared database contract
