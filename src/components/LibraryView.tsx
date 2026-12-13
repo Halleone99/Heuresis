@@ -17,6 +17,7 @@ import KnowledgeModeMenu from "./KnowledgeModeMenu";
 import LearningSession from "./LearningSession";
 import RedFlagsPanel from "./RedFlagsPanel";
 import ReviewCentre from "./ReviewCentre";
+import { useBackStep } from "../lib/backNavigation";
 import SortModal from "./SortModal";
 import TodayStudyPanel from "./TodayStudyPanel";
 
@@ -340,6 +341,8 @@ export default function LibraryView({ collections, packs, newCardsWallpaper, onO
   function backToCollections() {
     setCollectionId(null);
   }
+  // Browser and Android Back leave a collection page for Study home.
+  useBackStep(2, Boolean(activeCollection), backToCollections);
 
   if (redFlagsOpen) return <section className="reviews-centre" aria-label="Red flags review">
     <button type="button" className="reviews-centre-back" onClick={() => { setRedFlagsOpen(false); refreshReviews(); }}><ArrowLeft size={16} /> Study</button>

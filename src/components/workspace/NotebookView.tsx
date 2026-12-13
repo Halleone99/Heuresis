@@ -23,6 +23,7 @@ import { NotebookSidebarTree } from "./NotebookSidebarTree";
 import { NotebookBoard } from "./NotebookBoard";
 import { EmptyState, InlineNameForm, MOD_KEY, Portal, ShowMore, TopicPicker, entryKindLabel, formatDay, relativeTime, usePopover, useProgressiveList } from "./ui";
 import { useWorkspace } from "./WorkspaceContext";
+import { useBackStep } from "../../lib/backNavigation";
 import "./notebook-views.css";
 
 type ListFilter = "all" | "notes" | "questions";
@@ -138,6 +139,9 @@ export function NotebookView() {
     else if (topic) navigate({ topicId: null, docId: null, subjectId: topic.subject_id }, { push: false });
     else navigate({ topicId: null, docId: null }, { push: false });
   }, [doc, history, navigate, topic]);
+
+  // Browser and Android Back take the same step as the Notebook's own Back.
+  useBackStep(2, Boolean(location.topicId || location.docId || location.subjectId || newDoc), goBack);
 
   // Mouse "back" button and Alt+← go back inside the Notebook.
   useEffect(() => {

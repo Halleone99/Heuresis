@@ -53,6 +53,7 @@ import { synchroniseHeuresis } from "./lib/sync";
 import { readSection, writeSection, type WorkspaceSection } from "./lib/workspaceMemory";
 import SectionIcon, { iconFamily, type SectionIconId } from "./components/SectionIcon";
 import { useAppearance } from "./lib/theme";
+import { useBackStep } from "./lib/backNavigation";
 
 // Catalogue publications are an independent store and a large editor: load on first use.
 const ArchiveSection = lazy(() => import("./components/catalogue/ArchiveSection"));
@@ -474,6 +475,11 @@ function HeuresisShell({ session, section, setSection }: { session: Session; sec
     if (target === "study") openLibrary();
     workspace.goTo(target);
   }
+
+  // Browser and Android Back: a Study page returns to Study home; any other section returns
+  // to Overview, the start page. Deeper steps (Notebook, a Study collection) register themselves.
+  useBackStep(1, section !== "overview", () => navigateSection("overview"));
+  useBackStep(2, section === "study" && view !== "library", () => openLibrary());
 
   const sectionFamily = iconFamily(sidebarStyle);
   function sectionGroupHead(group: SectionGroup) {
