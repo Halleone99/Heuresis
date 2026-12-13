@@ -27,10 +27,12 @@ Catalogue already provided almost everything a lesson document needs:
 | Export preferences | Page numbers, running header per article | Mark, date, source, page numbers, printer-friendly, remembered |
 | Metadata line, writing space | — | *Details* block, *Writing lines* divider |
 
-Coordination: PR #201 (contextual Add Block) and PR #202 (consolidation pass) are open.
-This branch avoids the lines they change (the `DesignerApi` type, the block wrapper and
-imports in `ArticlePage.tsx`; the `requestAddBelow` code in `ArticleDesigner.tsx`; the
-Saved files button in `CatalogueLibrary.tsx`). Expected merge conflicts: none.
+Coordination: this branch is rebased on `main` after #202 (consolidation pass). It merges
+cleanly with #201 (contextual Add Block) and #203 (editor writing audit), alone or both,
+and the stacked tree passes the Catalogue, Didactica and #203 writing checks. Edits stay
+clear of the lines they change (the `DesignerApi` type, the block wrapper, the imports
+after `wikimedia` and the field components in `ArticlePage.tsx`; `requestAddBelow`, the
+`addBlock` creation line and the opening hunks in `ArticleDesigner.tsx`).
 
 ## 2. The workflow
 
@@ -255,14 +257,11 @@ Do step 1 before testing the preview with real data (the preview uses the same d
 4. **One page is preferred, not forced.** Of the four sample lessons, the Chinese
    preparation fits one page (Compact); the others need two, with the notes filling page 2.
 5. **Older builds** can read Didactica documents but not edit them until updated (section 8).
-6. **Existing failures seen while testing, not caused here**: on `main`,
-   `check-catalogue.mjs` fails (files.ts rule; fixed in #202), the Learn integration
-   checks and *Delete permanently* fail (fixed in #202), `verification/tests/catalogue.mjs`
-   clicks the first `button.ct-create`, which is *Saved files* (removed by #202), and
-   expects seven page layouts (there are more now), and `catalogue-migration.sh` fails on
-   the folders migration. Toasts are drawn behind the Catalogue designer (the app root
-   isolates its stacking context), so designer toasts are invisible; Didactica uses
-   in-designer bars instead.
+6. **Found while testing, not caused here**: toasts are drawn behind the Catalogue designer
+   (the app root isolates its stacking context), so designer toasts are invisible; Didactica
+   uses in-designer bars instead. (The CI failures seen on the first draft were fixed by
+   #202; on the rebased branch every static check, the Catalogue browser suite and the
+   Catalogue migration test pass.)
 7. **Future applications** (meeting preparation, E1 company research, LH Export reports)
    can reuse the same pieces: a template file per domain, the Details block (roles other
    than lesson details), the format and the export preferences. Different visual
