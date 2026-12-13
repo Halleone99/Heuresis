@@ -35,6 +35,19 @@
         } catch { document.documentElement.dataset.palette = "slate"; }
       })();
     </script>
+    <script>
+      // Opening (Dec 2026, "The Discovery"): decided before first paint so the figure starts at once.
+      // Secondary windows never show it; a reopening in the same session shows the formed mark only.
+      (() => {
+        const root = document.documentElement;
+        root.dataset.openingStart = String(performance.now());
+        try {
+          const query = new URLSearchParams(location.search);
+          if (["quick", "capture", "cosmos"].some((key) => query.get(key) === "1")) root.dataset.opening = "off";
+          else if (sessionStorage.getItem("heuresis.opening.v1")) root.dataset.opening = "warm";
+        } catch { /* storage unavailable: play the full opening */ }
+      })();
+    </script>
     <style>
       html,
       body,
@@ -47,147 +60,120 @@
         background: var(--ws-page, #1f2733);
       }
 
-      .heuresis-boot {
-        position: fixed;
-        inset: 0;
-        z-index: 999999;
-        display: grid;
-        place-items: center;
-        overflow: hidden;
-        background: radial-gradient(circle at 50% 44%, rgba(102,149,214,.17), transparent 40%), linear-gradient(140deg, #0d192a, #172940 63%, #0e1929);
-        color: #edf3fa;
-        font-family: Georgia, "Times New Roman", serif;
+      /* ── Opening veil: laid over the app while Heuresis loads, then handed over (src/lib/opening.ts). ── */
+      .heuresis-opening {
+        --ho-bg: #f3f5f8; --ho-glow: rgb(59 95 143 / .075); --ho-ink: #18212d; --ho-muted: #56636f;
+        --ho-glyph: #6b1420; --ho-shadow: rgb(62 7 16 / .5);
+        position: fixed; inset: 0; z-index: 999999; display: grid; place-items: center; overflow: hidden;
+        color: var(--ho-ink); font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+      }
+      html[data-theme="dark"] .heuresis-opening {
+        --ho-bg: #1b2330; --ho-glow: rgb(143 177 223 / .07); --ho-ink: #e8edf3; --ho-muted: #a2afbe;
+        --ho-glyph: #f3e4d0; --ho-shadow: rgb(0 0 0 / .6);
+      }
+      html[data-palette="neutral"][data-theme="light"] .heuresis-opening { --ho-bg: #efefed; --ho-glow: rgb(47 106 102 / .06); --ho-ink: #191a19; --ho-muted: #585b59; }
+      html[data-palette="neutral"][data-theme="dark"] .heuresis-opening { --ho-bg: #19191a; --ho-glow: rgb(134 197 192 / .05); --ho-ink: #f2f2ef; --ho-muted: #b2b4b1; }
+      html[data-palette="nocturne"] .heuresis-opening { --ho-bg: #0b1017; --ho-glow: rgb(156 188 236 / .06); --ho-ink: #eef3f9; --ho-muted: #98a6b6; }
+      html[data-palette="ledger"] .heuresis-opening { --ho-bg: #efe3d2; --ho-glow: rgb(125 42 32 / .05); --ho-ink: #2b2019; --ho-muted: #66513f; --ho-glyph: #6b1420; --ho-shadow: rgb(62 30 10 / .4); }
+      html[data-opening="off"] .heuresis-opening { display: none; }
+      .heuresis-opening.is-leaving { pointer-events: none; }
+      .ho-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+      .ho-bg { position: absolute; inset: 0; background: radial-gradient(circle at 50% 45%, var(--ho-glow), transparent min(440px, 70vw)), var(--ho-bg); }
+      .ho-stage { position: relative; display: grid; justify-items: center; transform: translateY(-3vh); }
+      /* Every moving part is its own element, animated only by transform and opacity, so the figure keeps
+         its pace on the compositor while the app's code loads underneath. */
+      .ho-mark { position: relative; width: 98px; height: 98px; }
+      .ho-mark::before { content: ""; position: absolute; inset: 1.2%; border-radius: 19.8%; opacity: 0;
+        box-shadow: 0 26px 46px -22px var(--ho-shadow), 0 8px 16px -8px color-mix(in srgb, var(--ho-shadow) 60%, transparent); }
+      .ho-mark > svg, .ho-flood { position: absolute; inset: 0; display: block; width: 100%; height: 100%; overflow: visible; }
+      .ho-piece { fill: var(--ho-glyph); will-change: transform, opacity; }
+      .ho-ll { transform-origin: 65.4% 74.2%; --ho-from: translate(100.6%, 68.4%) rotate(-24deg); --ho-d: 0ms; }
+      .ho-lu { transform-origin: 66.4% 68.4%; --ho-from: translate(108.4%, -74.2%) rotate(28deg); --ho-d: 70ms; }
+      .ho-lo { transform-origin: 37.1% 63.5%; --ho-from: translate(-116.2%, 42%) rotate(20deg); --ho-d: 170ms; }
+      .ho-up { transform-origin: 48.8% 29.3%; --ho-from: translate(-31.3%, -119.1%) rotate(-22deg); --ho-d: 290ms; }
+      .ho-ring { position: absolute; width: 29.3%; height: 29.3%; margin: -14.65% 0 0 -14.65%; border: 1px solid var(--ho-glyph); border-radius: 50%; opacity: 0; }
+      .ho-ring-1 { left: 49.1%; top: 82.6%; }
+      .ho-ring-2 { left: 45.9%; top: 45.9%; }
+      .ho-flood { clip-path: circle(0 at 45.9% 45.9%); }
+      .ho-word { margin: 21px 0 0; color: var(--ho-ink); font: 400 31px/1 "Libre Caslon Display", Georgia, "Times New Roman", serif; letter-spacing: -.01em; }
+      .ho-status { position: absolute; left: 0; right: 0; bottom: 17%; margin: 0; text-align: center; color: var(--ho-muted);
+        font-size: 10.5px; font-weight: 500; line-height: 1; letter-spacing: .16em; text-transform: uppercase; opacity: 0;
+        animation: ho-status .9s 2.4s ease forwards; }
+      .heuresis-opening.is-leaving .ho-status { animation: none; }
+      @media (min-width: 900px) {
+        .ho-mark { width: 118px; height: 118px; }
+        .ho-word { margin-top: 26px; font-size: 38px; }
       }
 
-      .heuresis-boot::before {
-        content: "";
-        position: absolute;
-        width: min(520px, 78vw);
-        height: min(520px, 78vw);
-        border-radius: 50%;
-        border: 1px solid rgba(131, 172, 221, 0.10);
-        box-shadow:
-          0 0 0 80px rgba(131, 172, 221, 0.035),
-          0 0 0 160px rgba(131, 172, 221, 0.020);
-        pointer-events: none;
-      }
+      /* First opening: four parts of the epsilon find their places; the bordeaux spreads from the last joint. */
+      .ho-piece { animation: ho-appear .3s var(--ho-d) ease-out both, ho-gather .74s var(--ho-d) cubic-bezier(.5, 0, .1, 1) both, ho-hide 1ms 1.38s linear forwards; }
+      .ho-ring-1 { animation: ho-ring .62s .74s cubic-bezier(.2, .7, .3, 1); }
+      .ho-ring-2 { animation: ho-ring .62s .88s cubic-bezier(.2, .7, .3, 1); }
+      .ho-flood { animation: ho-flood .46s .9s cubic-bezier(.4, 0, .15, 1) both; }
+      .ho-mark::before { animation: ho-show .42s 1.2s ease-out forwards; }
+      .ho-word { animation: ho-rise .56s 1s cubic-bezier(.16, 1, .3, 1) both; }
 
-      .heuresis-boot-inner {
-        position: relative;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        gap: 17px;
-        transform: translateY(-2vh);
-        text-align: center;
-      }
-
-      .heuresis-boot-mark {
-        width: 58px;
-        height: 58px;
-        display: grid;
-        place-items: center;
-        border-radius: 15px;
-        background:
-          radial-gradient(circle at 34% 24%, rgba(255, 255, 255, 0.08), transparent 34%),
-          linear-gradient(145deg, #334f72 0%, #1c324e 58%, #142439 100%);
-        color: #e4efff;
-        box-shadow:
-          inset 0 0 0 1px rgba(170, 204, 247, 0.28),
-          inset 0 1px 0 rgba(255, 255, 255, 0.08),
-          0 14px 34px rgba(2, 13, 32, 0.28);
-        font-size: 32px;
-        line-height: 1;
-        letter-spacing: -0.08em;
-        text-indent: -0.08em;
-      }
-
-      .heuresis-boot-name {
-        font-size: 34px;
-        font-weight: 400;
-        line-height: 1;
-        letter-spacing: -0.035em;
-      }
-
-      .heuresis-boot-name span {
-        color: #9abfe9;
-      }
-
-      .heuresis-boot-status {
-        min-width: 170px;
-        color: #a6b8cf;
-        font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-        font-size: 11px;
-        font-weight: 500;
-        letter-spacing: 0.14em;
-        text-transform: uppercase;
-      }
-
-      .heuresis-boot-dots {
-        display: inline-flex;
-        gap: 5px;
-        margin-top: 2px;
-      }
-
-      .heuresis-boot-dots i {
-        width: 4px;
-        height: 4px;
-        border-radius: 50%;
-        background: #a7c7ee;
-        opacity: 0.25;
-        animation: heuresis-boot-pulse 1.25s ease-in-out infinite;
-      }
-
-      .heuresis-boot-dots i:nth-child(2) {
-        animation-delay: 0.14s;
-      }
-
-      .heuresis-boot-dots i:nth-child(3) {
-        animation-delay: 0.28s;
-      }
-
-      @keyframes heuresis-boot-pulse {
-        0%,
-        70%,
-        100% {
-          opacity: 0.2;
-          transform: translateY(0);
-        }
-        35% {
-          opacity: 0.9;
-          transform: translateY(-2px);
-        }
-      }
-
-      html[data-theme="light"] .heuresis-boot {
-        background: radial-gradient(circle at 50% 44%, rgba(59,95,143,.09), transparent 44%), linear-gradient(140deg,#f8fafc,#eef1f4 63%,#e5eaf0);
-        color: #18212d;
-      }
-      html[data-theme="light"] .heuresis-boot-status { color: #56636f; }
-      html[data-theme="light"] .heuresis-boot-name span, html[data-theme="light"] .heuresis-boot-dots i { color: #3b5f8f; }
-      html[data-theme="light"] .heuresis-boot-dots i { background: #3b5f8f; }
-      .heuresis-boot--compact .heuresis-boot-name { display: none; }
+      /* Reopening in the same session, or reduced motion: the formed mark, still. */
+      html[data-opening="warm"] .heuresis-opening :is(.ho-piece, .ho-ring, .ho-flood, .ho-mark, .ho-word) { animation: none; }
+      html[data-opening="warm"] .heuresis-opening :is(.ho-piece, .ho-ring) { visibility: hidden; }
+      html[data-opening="warm"] .heuresis-opening .ho-flood { clip-path: none; }
+      html[data-opening="warm"] .heuresis-opening .ho-mark::before { animation: none; opacity: 1; }
       @media (prefers-reduced-motion: reduce) {
-        .heuresis-boot-dots i {
-          animation: none;
-          opacity: 0.55;
-        }
+        .heuresis-opening :is(.ho-piece, .ho-ring, .ho-flood, .ho-mark, .ho-word) { animation: none; }
+        .heuresis-opening :is(.ho-piece, .ho-ring) { visibility: hidden; }
+        .heuresis-opening .ho-flood { clip-path: none; }
+        .heuresis-opening .ho-mark::before { animation: none; opacity: 1; }
       }
+
+      @keyframes ho-appear { from { opacity: 0; } to { opacity: 1; } }
+      @keyframes ho-gather { from { transform: var(--ho-from); } to { transform: none; } }
+      @keyframes ho-hide { to { visibility: hidden; } }
+      @keyframes ho-ring { from { opacity: .75; transform: scale(.25); } to { opacity: 0; transform: scale(1.5); } }
+      @keyframes ho-flood { from { clip-path: circle(0 at 45.9% 45.9%); } to { clip-path: circle(78% at 45.9% 45.9%); } }
+      @keyframes ho-show { to { opacity: 1; } }
+      @keyframes ho-rise { from { opacity: 0; transform: translateY(9px); } }
+      @keyframes ho-status { to { opacity: .9; } }
+
+      /* Secondary windows (Capture, Review) while their code loads: the mark, still. */
+      .heuresis-boot { position: fixed; inset: 0; z-index: 999999; display: grid; place-items: center; background: #1b2330; }
+      html[data-theme="light"] .heuresis-boot { background: #f3f5f8; }
+      .heuresis-boot svg { width: 58px; height: 58px; display: block; }
     </style>
   </head>
   <body>
-    <div id="root">
-      <div class="heuresis-boot" role="status" aria-live="polite" aria-label="Heuresis is opening">
-        <div class="heuresis-boot-inner">
-          <div class="heuresis-boot-mark" aria-hidden="true">H</div>
-          <div class="heuresis-boot-name">Heure<span>sis</span></div>
-          <div class="heuresis-boot-status">Opening your library</div>
-          <div class="heuresis-boot-dots" aria-hidden="true">
-            <i></i><i></i><i></i>
-          </div>
+    <div id="heuresis-opening" class="heuresis-opening" role="status" aria-live="polite">
+      <span class="ho-sr">Opening Heuresis</span>
+      <div class="ho-bg" aria-hidden="true"></div>
+      <div class="ho-stage" aria-hidden="true">
+        <div class="ho-mark">
+          <svg viewBox="0 0 1024 1024" width="0" height="0" focusable="false" style="position: absolute; width: 0; height: 0">
+            <defs>
+              <linearGradient id="ho-bordeaux" x1="0" y1="0" x2="0.8" y2="1"><stop offset="0" stop-color="#792029"/><stop offset=".45" stop-color="#630d19"/><stop offset="1" stop-color="#3e0710"/></linearGradient>
+              <linearGradient id="ho-ivory" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff8e8"/><stop offset=".95" stop-color="#f5e7d5"/></linearGradient>
+              <path id="ho-eps" d="M677,203 L641,195 L635,195 L634,194 L628,194 L627,193 L619,193 L609,191 L596,191 L595,190 L561,190 L560,189 L559,190 L530,190 L529,191 L501,193 L500,194 L494,194 L488,196 L473,198 L449,204 L415,216 L390,228 L370,240 L350,255 L333,271 L319,288 L313,297 L305,313 L300,328 L298,338 L298,365 L301,378 L308,394 L315,405 L331,422 L354,438 L370,446 L388,453 L417,461 L451,466 L452,467 L460,467 L461,468 L455,470 L435,471 L434,472 L408,476 L389,481 L357,493 L338,503 L318,516 L297,533 L285,545 L274,558 L261,578 L250,602 L244,626 L244,633 L243,634 L243,657 L247,678 L252,692 L262,711 L274,727 L290,743 L310,758 L320,764 L352,779 L376,787 L423,798 L449,807 L465,815 L482,826 L502,846 L504,845 L514,831 L524,821 L547,803 L562,794 L588,781 L615,770 L636,763 L673,753 L710,746 L733,744 L734,743 L763,742 L764,741 L786,741 L787,742 L813,743 L822,745 L822,696 L779,699 L778,700 L765,701 L728,708 L700,715 L657,729 L621,744 L589,760 L572,770 L539,793 L521,808 L514,816 L513,815 L519,805 L536,785 L563,760 L577,749 L605,730 L649,706 L689,689 L733,675 L780,665 L801,663 L802,662 L822,661 L822,610 L775,621 L722,640 L659,671 L614,699 L592,715 L569,734 L532,771 L516,791 L505,808 L505,818 L504,819 L504,829 L503,830 L501,826 L499,816 L495,808 L437,747 L408,711 L398,695 L390,679 L384,662 L379,636 L379,614 L380,613 L380,605 L383,590 L389,572 L399,552 L409,537 L419,525 L441,505 L460,493 L478,485 L506,477 L512,477 L520,475 L543,474 L544,473 L568,474 L568,465 L554,465 L553,464 L539,464 L538,463 L523,462 L503,458 L483,451 L468,443 L456,434 L446,424 L435,409 L427,393 L421,374 L420,364 L419,363 L419,353 L418,352 L418,335 L419,334 L420,319 L425,299 L430,286 L438,271 L448,257 L466,239 L483,227 L499,219 L516,213 L530,210 L537,210 L538,209 L578,210 L592,213 L609,219 L628,229 L642,240 L652,250 L664,266 L675,286 L683,308 L743,245 L747,239 L736,230 L714,217 L712,217 L698,210 Z"/>
+              <!-- The upper bowl, the lower bowl, and the two pages of the book. -->
+              <clipPath id="ho-c-up"><rect x="-200" y="-200" width="1424" height="667"/></clipPath>
+              <clipPath id="ho-c-lo"><path d="M-200 467H600V590H505.5V1224H-200Z"/></clipPath>
+              <clipPath id="ho-c-lu"><path d="M505.5 560H900V678L780 682 733 691 689 704 649 719 605 741 563 768 536 790 513 815.5 505.5 816Z"/></clipPath>
+              <clipPath id="ho-c-ll"><path d="M505.5 816 513 815.5 536 790 563 768 605 741 649 719 689 704 733 691 780 682 900 678V1000H505.5Z"/></clipPath>
+            </defs>
+          </svg>
+          <svg class="ho-piece ho-ll" viewBox="0 0 1024 1024" focusable="false"><use href="#ho-eps" clip-path="url(#ho-c-ll)"/></svg>
+          <svg class="ho-piece ho-lu" viewBox="0 0 1024 1024" focusable="false"><use href="#ho-eps" clip-path="url(#ho-c-lu)"/></svg>
+          <svg class="ho-piece ho-lo" viewBox="0 0 1024 1024" focusable="false"><use href="#ho-eps" clip-path="url(#ho-c-lo)"/></svg>
+          <svg class="ho-piece ho-up" viewBox="0 0 1024 1024" focusable="false"><use href="#ho-eps" clip-path="url(#ho-c-up)"/></svg>
+          <i class="ho-ring ho-ring-1"></i>
+          <i class="ho-ring ho-ring-2"></i>
+          <svg class="ho-flood" viewBox="0 0 1024 1024" focusable="false">
+            <rect x="12" y="12" width="1000" height="1000" rx="205" fill="url(#ho-bordeaux)"/>
+            <use href="#ho-eps" fill="url(#ho-ivory)"/>
+          </svg>
         </div>
+        <p class="ho-word">Heuresis</p>
       </div>
+      <p class="ho-status" aria-hidden="true">Opening your library</p>
     </div>
+    <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
