@@ -7,6 +7,7 @@ import {
   readJournalNotes, type JournalDraft, type JournalKind,
 } from "../../lib/readingJournal";
 import "./reading-journal.css";
+import { friendlyError } from "../../lib/knowledgeWorkspace";
 
 type EntryKind = JournalKind | "quote";
 type Filter = EntryKind | "all";
@@ -75,7 +76,7 @@ export function ReadingJournal({ book, api }: { book: ReadingBook; api: ReadingA
       }
       setDraft(null); setEditing(null); setSaved("Saved to this book.");
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      setError(friendlyError(cause));
     } finally { setBusy(false); }
   }
   async function remove() {
@@ -86,7 +87,7 @@ export function ReadingJournal({ book, api }: { book: ReadingBook; api: ReadingA
       else await api.removeJournalEntry(book.id, deleting.id);
       setDeleting(null); setSaved("Entry deleted.");
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      setError(friendlyError(cause));
     } finally { setBusy(false); }
   }
 

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { supabase } from "./supabase";
 import { removeEntryFromNotes, saveEntryToNotes, type JournalDraft } from "./readingJournal";
 import { notesWithFinishedYear, parseFinishedDate } from "./readingCompletion";
+import { friendlyError } from "./knowledgeWorkspace";
 
 /** Same rows as Personal OS Reading. There is no second book or quotation store. */
 export type ReadingStatus = "To read" | "Reading" | "Read" | "Abandoned";
@@ -146,7 +147,7 @@ export function useReadingLibrary(userId: string) {
   useEffect(() => {
     let mounted = true;
     setLoading(true);
-    void reload().catch((cause) => { if (mounted) setError(cause instanceof Error ? cause.message : String(cause)); })
+    void reload().catch((cause) => { if (mounted) setError(friendlyError(cause)); })
       .finally(() => { if (mounted) setLoading(false); });
     return () => { mounted = false; };
   }, [reload]);

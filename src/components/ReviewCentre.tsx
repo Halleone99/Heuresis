@@ -98,7 +98,7 @@ export default function ReviewCentre({ collections, packs, overview, initialColl
 
   return (
     <section className="reviews-centre" aria-label="Review Centre">
-      <button type="button" className="reviews-centre-back" onClick={leave}><ArrowLeft size={16} /> Library</button>
+      <button type="button" className="reviews-centre-back" onClick={leave}><ArrowLeft size={16} /> Study</button>
       <header className="reviews-centre-header">
         <div className="reviews-centre-intro">
           <span className="reviews-centre-eyebrow"><Brain size={14} /> YOUR PRACTICE SPACE</span>

@@ -198,11 +198,13 @@
 .heuresis-desktop .desktop-content.is-study .modern-topic-page { width: 100% !important; max-width: 1220px !important; }
 .heuresis-desktop .desktop-content.is-study .library-page { width: 100% !important; }
 
-/* An older pass hides every header icon below 1100px while another hides the
-   search label below 980px, which left an empty search button. Keep its icon. */
+/* An older pass (standalone-v2.css) hides every header icon below 1100px while another
+   hides the search label below 980px, which left an empty search button. Keep its icon,
+   and the sidebar toggle's where touch devices show it. */
 @media (max-width: 1100px) {
-  .desktop-header-actions .desktop-search-action svg,
   .desktop-header-actions .desktop-search-action { min-width: 36px; justify-content: center; }
+  .desktop-header-actions .desktop-search-action svg,
+  .desktop-chrome .hw-sidebar-header-toggle svg { display: block; }
 }
 @media (max-width: 760px) {
 }

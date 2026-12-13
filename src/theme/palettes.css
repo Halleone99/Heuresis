@@ -266,6 +266,16 @@
   cursor:not-allowed;
   color:var(--ws-muted);
 }
+/* Filled buttons share the sunken disabled state of .primary-button and
+   .ws-button.is-primary. Without it, the rule above leaves muted text on a full-strength
+   fill (1.07:1 on the Mistake Log's Add, 2.48:1 on Capture and File as note). */
+:root[data-theme] :is(.hc-primary, .q-primary, .sh-start, .study-desk-action.resume, .sort-command):disabled {
+  background:var(--ws-sunken);
+  border-color:var(--ws-line);
+  color:var(--ws-muted);
+  opacity:1;
+  box-shadow:none;
+}
 
 /* Paper-style text halos disappear against dark surfaces; retain them on
    light paper and whenever the user chooses the existing wallpaper treatment. */

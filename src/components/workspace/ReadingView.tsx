@@ -4,6 +4,7 @@ import { ReadingJournal } from "./ReadingJournal";
 import { QuotationsView } from "./QuotationsView";
 import { ReadingAuthors } from "./ReadingAuthors";
 import { completedInYear, completedOn, sortFinished } from "../../lib/readingCompletion";
+import { friendlyError } from "../../lib/knowledgeWorkspace";
 import {
   bookDomain, bookProgress, bookShelf, notesWithShelf, useReadingLibrary,
   type BookDraft, type ReadingBook, type ReadingStatus,
@@ -68,7 +69,7 @@ export function ReadingView({ userId, initialArea = "library" }: { userId: strin
     if (busy) return;
     setProblem(""); setBusy(true);
     try { await operation(); after?.(); }
-    catch (error) { setProblem(error instanceof Error ? error.message : String(error)); }
+    catch (error) { setProblem(friendlyError(error)); }
     finally { setBusy(false); }
   }
   function openBook(book: ReadingBook) {

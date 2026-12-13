@@ -363,7 +363,7 @@ export default function LibraryView({ collections, packs, newCardsWallpaper, onO
 
     return (
       <section className="library-page collection-page" data-accent={activeCollection.accent}>
-        <button className="text-button back-button" onClick={backToCollections}><ArrowLeft size={15} /> Library</button>
+        <button className="text-button back-button" onClick={backToCollections}><ArrowLeft size={15} /> Study</button>
         <header className="collection-page-head">
           <div className="collection-title-block">
             <span className="collection-page-glyph" aria-hidden="true">{glyph}</span>
@@ -372,7 +372,7 @@ export default function LibraryView({ collections, packs, newCardsWallpaper, onO
           <div className="collection-metrics" aria-label="Collection totals">
             <span><strong>{collectionPacks.length.toLocaleString()}</strong><em>{collectionPacks.length === 1 ? "topic" : "topics"}</em></span>
             <span><strong>{collectionCards.toLocaleString()}</strong><em>{collectionCards === 1 ? "card" : "cards"}</em></span>
-            {newWordsCount ? <span><strong>{newWordsCount.toLocaleString()}</strong><em>uncatalogued</em></span> : null}
+            {newWordsCount ? <span><strong>{newWordsCount.toLocaleString()}</strong><em>not yet cards</em></span> : null}
           </div>
         </header>
 
@@ -386,7 +386,7 @@ export default function LibraryView({ collections, packs, newCardsWallpaper, onO
               <span className="topic-ghost">+</span>
               <p className="eyebrow">INBOX</p>
               <h3>Inbox</h3>
-              <p>Uncatalogued discoveries and drafts waiting in this collection.</p>
+              <p>Discoveries and drafts in this collection that are not cards yet.</p>
               <div className="topic-meta"><span>{plural(newWordsCount, "discovery", "discoveries")}</span><span>·</span><span>{plural(captureCount, "draft")}</span></div>
             </div>
             <div className="topic-card-tools topic-card-footer-actions">
@@ -457,7 +457,9 @@ export default function LibraryView({ collections, packs, newCardsWallpaper, onO
               const canStudy = actionable ? actionable.some((count) => count > 0) : true;
               return <div className={"study-desk-topic" + (chosen ? " chosen" : "")} key={pack.id}>
                 <div className="study-desk-topic-copy">
-                  <strong>{pack.title}</strong>
+                  {/* The title opens the topic page (cards, Browse, settings); Study starts a session. */}
+                  <strong><button type="button" className="study-desk-topic-open" onClick={() => onOpen(pack)}
+                    title={`Open ${pack.title}`}>{pack.title}</button></strong>
                   <small>{plural(pack.card_count, "card")}{resume ? <span className="study-desk-session"> · New · {Math.max(0, resume.total - (resume.validated ?? 0))} of {resume.total} left</span> : null}</small>
                 </div>
                 <div className="study-desk-counts" aria-label="New, Learn and Review cards available today">

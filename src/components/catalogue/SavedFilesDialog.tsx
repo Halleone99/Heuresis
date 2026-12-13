@@ -85,7 +85,7 @@ export function SavedFilesDialog({ userId, onClose, embedded = false }: { userId
     void listSavedFiles().then((items) => {
       if (!active) return;
       if (items) setFiles(items);
-      else setError("Saved files storage has not been set up yet.");
+      else setError("Docs storage has not been set up yet.");
     }).catch((cause) => { if (active) setError(catalogueError(cause)); });
     return () => { active = false; };
   }, [retry, userId]);
@@ -170,7 +170,7 @@ export function SavedFilesDialog({ userId, onClose, embedded = false }: { userId
       <button type="button" className="ws-button" onClick={() => void download(preview.file)}>Download PDF</button></div>
       <iframe title={preview.file.filename} src={preview.url} style={{width: "100%", height: embedded ? "72vh" : "55vh", border: 0}} />
     </div> : null}
-    {busy || (files === null && !error) ? <p className="ct-quiet" role="status">{busy || "Loading saved files…"}</p> : null}
+    {busy || (files === null && !error) ? <p className="ct-quiet" role="status">{busy || "Loading documents…"}</p> : null}
     {error ? <p className="ct-error ct-files-error" role="alert">{error}</p> : null}
     {files === null && error ? <button type="button" className="ws-button" onClick={() => { setError(""); setRetry((value) => value + 1); }}>Try again</button> : null}
     {files !== null && matches.length === 0 ? <p className="ct-quiet" role="status">

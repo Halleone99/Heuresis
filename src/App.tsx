@@ -848,7 +848,8 @@ function ShortcutsDialog({ onClose }: { onClose: () => void }) {
     [`${MOD_KEY} K  or  /`, "Search notes, Study cards and run commands"],
     [`${MOD_KEY} \\`, "Toggle full sidebar and icon rail"],
     [`${MOD_KEY} ⇧ \\`, "Focus mode: hide or restore the sidebar"],
-    ["Alt 1 – 8", "Overview · Study · Notebook · Mistake Log · Reading · Catalogue · Captures · Docs"],
+    // Built from SECTIONS so the help always matches the real Alt+number order.
+    [`Alt 1 – ${SECTIONS.length}`, SECTIONS.map((item) => item.label).join(" · ")],
     ["E", "Edit the open note"],
     ["Alt ←", "Back in the Notebook"],
     [`${MOD_KEY} B · I · ⇧H`, "Bold · italic · highlight while editing"],

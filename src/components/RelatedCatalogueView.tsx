@@ -254,7 +254,7 @@ export default function RelatedCatalogueView({ packs, collections, collection = 
 
   return <>
     <section className="related-catalogue-page vocabulary-page">
-      <button className="text-button back-button vocabulary-back" onClick={onBack}><ArrowLeft size={15} /> {collection ? collection.title : "Library"}</button>
+      <button className="text-button back-button vocabulary-back" onClick={onBack}><ArrowLeft size={15} /> {collection ? collection.title : "Study"}</button>
 
       <header className="vocabulary-heading">
         <div><p className="eyebrow">{collection ? "INBOX" : "CONNECTIONS"}</p><h1>{collection ? "Discoveries" : "Connections"}</h1><p>{collection ? `Words and expressions connected to ${collection.title} that are not flashcards yet.` : "Connected knowledge across Heuresis."}</p></div>
