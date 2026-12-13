@@ -97,6 +97,14 @@ inserted as HTML); plain text is pasted exactly as it is. Empty lines are conten
 their space on the printed page. The words being typed are committed before the page is
 refreshed, closed or hidden.
 
+On a desktop the block toolbar has its own row above the pages, so it never covers the text
+and nothing moves when a block is selected (phones keep it docked at the bottom). Optional
+fields (a label, subtitle, author, introduction, caption, attribution or source) appear when
+they have content or are asked for with *Add a field* in the toolbar. After Escape, a selected
+block is removed only with Delete and moved only with Alt+↑/↓; the plain arrows go to the
+next block. "1. ", "- " or "* " at the start of a line starts a list; Backspace or Ctrl+Z
+straight afterwards gives back the characters as typed.
+
 Blocks: cover (framed, full-bleed or plain), title & introduction, section heading with
 introduction, text in one or two columns (optional drop initial), image (full, wide, half,
 third; left/centre/right; edge to edge), image beside text, quotation (centred or pull),
