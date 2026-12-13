@@ -1,5 +1,5 @@
 import { createContext, memo, useContext, useEffect, useLayoutEffect, useRef, type CSSProperties, type KeyboardEvent } from "react";
-import { ImagePlus } from "lucide-react";
+import { ImagePlus, Plus } from "lucide-react";
 import { CALLOUTS, editorToMarkdown, markdownToEditorHtml } from "../../lib/noteFormat";
 import { frameGeometry } from "../../lib/catalogue/crop";
 import { useCatalogueImage } from "../../lib/catalogue/media";
@@ -22,6 +22,7 @@ export type DesignerApi = {
   patchBlock: (id: string, patch: Partial<Block>, kind?: "typing" | "change") => void;
   patchArticle: (patch: Partial<Pick<CatalogueArticle, "title" | "subtitle" | "author">>, kind?: "typing" | "change") => void;
   requestImage: (blockId: string) => void;
+  requestAddBelow?: (blockId: string) => void;
   /** Changes when content is replaced from outside (undo, redo, reload): editable fields re-read their value. */
   resetKey: number;
 };
@@ -358,6 +359,7 @@ const BlockView = memo(function BlockView({ block, article, kicker, selected, ti
     onMouseDown={designer ? (event) => { if (!(event.target as HTMLElement).closest(".ap-no-print")) designer.select(block.id); } : undefined}
     onFocusCapture={designer ? () => designer.select(block.id) : undefined}>
     <BlockBody block={block} article={article} kicker={kicker} titleOnCover={titleOnCover} folioOffset={folioOffset} />
+    {selected && designer?.requestAddBelow && block.type !== "cover" && <button type="button" className="ap-no-print ap-inline-add" aria-label="Add block below current block" title="Add block below" onMouseDown={(event) => event.preventDefault()} onClick={(event) => { event.stopPropagation(); designer.requestAddBelow?.(block.id); }}><Plus size={16} aria-hidden="true" /></button>}
   </section>;
 });
 
