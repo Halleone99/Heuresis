@@ -17,7 +17,6 @@ import { CreateArticleDialog } from "./CreateArticleDialog";
 import { ExportDialog } from "./ExportDialog";
 import { ImageDialog } from "./ImageDialog";
 import { Dialog, Field, Menu, PageThumb, formatDate } from "./parts";
-import { SavedFilesDialog } from "./SavedFilesDialog";
 import { VolumeDialog } from "./VolumeView";
 
 const ILLUSTRATION_ASPECT = 16 / 9;
@@ -307,7 +306,6 @@ export function CatalogueLibrary({ route }: { route: LibraryRoute }) {
   const [creatingVolume, setCreatingVolume] = useState(false);
   const [searching, setSearching] = useState(false);
   const [deletedOpen, setDeletedOpen] = useState(false);
-  const [filesOpen, setFilesOpen] = useState(false);
   const [exporting, setExporting] = useState<CatalogueArticle | null>(null);
   const [confirmElement, confirm] = useConfirm();
   const [query, setQuery] = useState("");
@@ -440,9 +438,6 @@ export function CatalogueLibrary({ route }: { route: LibraryRoute }) {
   </div>;
 
   const actions = <div className="ct-masthead-actions">
-    {home ? <button type="button" className="ct-create" onClick={() => setFilesOpen(true)}>
-      <FolderClosed size={15} aria-hidden="true" /> Saved files
-    </button> : null}
     {home ? <button type="button" className="ws-icon-button ct-catalogue-search" aria-label="Search the Catalogue"
       onClick={() => setSearching(true)}><Search size={17} /></button> : null}
     {subject && !folder ? <button type="button" className="ct-create ct-folder-create" onClick={() => setFolderDialog({ folder: null })}><FolderPlus size={15} /> New folder</button> : null}
@@ -472,7 +467,6 @@ export function CatalogueLibrary({ route }: { route: LibraryRoute }) {
       onSaved={(volume) => catalogue.navigate({ view: "volume", id: volume.id })} /> : null}
     {searching ? <ArticleSearch onClose={() => setSearching(false)} /> : null}
     {deletedOpen ? <DeletedDialog onClose={() => setDeletedOpen(false)} /> : null}
-    {filesOpen ? <SavedFilesDialog userId={catalogue.userId} onClose={() => setFilesOpen(false)} /> : null}
     {exporting ? <ExportDialog articles={[exporting]} title={articleTitle(exporting)} onClose={() => setExporting(null)} /> : null}
 
     {home ? <>

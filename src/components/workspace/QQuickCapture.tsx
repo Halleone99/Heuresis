@@ -7,6 +7,7 @@ import { friendlyError, LIMITS } from "../../lib/knowledgeWorkspace";
 import { getOfflineSyncState } from "../../lib/offlineFetch";
 import { quickQueueBody, quickQueueDescription, type QuickQueueKind } from "../../lib/quickQueue";
 import { useWorkspace } from "./WorkspaceContext";
+import { MOD_KEY } from "./ui";
 import { useCaptureOptions } from "../../lib/quickCapturePrefs";
 import "./q-queue.css";
 
@@ -170,9 +171,12 @@ export function QQuickCapture({ floating = false, onRequestClose }: {
       const next = blank();
       setDraft(next);
       try { localStorage.removeItem(key); } catch { /* optional */ }
+      // The panel closes on save, taking its own status line with it: confirm in a toast.
+      const closing = !floating && !options.keepOpen;
       if (getOfflineSyncState().pending) workspace.toast("Saved on this device; waiting to sync.");
+      else if (closing) workspace.toast("Saved to Captures.", { action: { label: "Open", run: () => workspace.goTo("queue") } });
       setSaved(true);
-      if (!floating && !options.keepOpen) workspace.closeCapture();
+      if (closing) workspace.closeCapture();
     } catch (reason) { setError(friendlyError(reason)); }
     finally { setSaving(false); }
   }
@@ -220,7 +224,7 @@ export function QQuickCapture({ floating = false, onRequestClose }: {
     </div>
     {error ? <p className="q-capture-error" role="alert">{error}</p> : null}
     <footer className="q-capture-footer">
-      <span role="status">{saved ? "Saved to Captures." : "Captures · Ctrl+Enter"}</span>
+      <span role="status">{saved ? "Saved to Captures." : `Captures · ${MOD_KEY}+Enter`}</span>
       <button type="button" className="q-primary" disabled={saving || !valid} onClick={() => void save()}>
         {saving ? "Saving…" : "Capture"}
       </button>

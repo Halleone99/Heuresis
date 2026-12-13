@@ -19,6 +19,8 @@ assert.match(chrome, /height: 48px/);
 assert.match(css, /top: 48px/);
 assert.match(css, /100dvh - 48px/);
 assert.match(refresh, /data-sidebar="rail"\] \.hw-sections button/);
+// Expanding the sidebar in a narrow window overlays the page; the page keeps its own column.
+assert.match(css, /\.heuresis-desktop\[data-sidebar="full"\] \.desktop-content \{ grid-column: 2; \}/, "Narrow-window sidebar overlay must not squeeze the page into the rail column");
 assert.match(refresh, /\.nb-subject-icon/);
 assert.match(subject, /chinese: "#d9828f", german: "#70a8dc", russian: "#82c49a"/);
 assert.match(css, /@media \(prefers-reduced-motion: no-preference\)/);

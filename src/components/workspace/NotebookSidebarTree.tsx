@@ -6,6 +6,7 @@ import { useWorkspace } from "./WorkspaceContext";
 import { RowMenu, requestNewNote } from "./NotebookView";
 import { KnowledgeRemovalDialog, type KnowledgeRemovalTarget } from "./KnowledgeRemovalDialog";
 import { useConfirm } from "./ui";
+import { isCaptureOnlySubject } from "../../lib/quickQueue";
 
 type CreateTarget = { subjectId: string | null; parentId: string | null };
 type RenameTarget = { kind: "subject" | "topic"; id: string; name: string };
@@ -30,8 +31,8 @@ export function NotebookSidebarTree({ onNavigate, onNewNote, drawer = false }: {
     : memory.notebook.subjectId;
   const expanded = new Set(memory.notebook.expanded);
 
-  const subjects = useMemo(() => [...snapshot.subjects].sort((a,b) => a.name.localeCompare(b.name)),
-    [snapshot.subjects]);
+  const subjects = useMemo(() => snapshot.subjects.filter((row) => !isCaptureOnlySubject(row, snapshot)).sort((a,b) => a.name.localeCompare(b.name)),
+    [snapshot]);
   const counts = useMemo(() => {
     const counts = new Map<string, { notes: number; questions: number }>();
     for (const entry of snapshot.entries) {

@@ -5,7 +5,7 @@ import { markCaptureCleaned, useCaptureReviewIds } from "../../lib/captureReview
 import { decodeHandNote, HAND_NOTE_PREFIX } from "../../lib/handNote";
 import { friendlyError, type KnowledgeEntry } from "../../lib/knowledgeWorkspace";
 import { isInboxTopic } from "../../lib/lessonCleanup";
-import { quickQueueKind, quickQueuePair, type QuickQueueKind } from "../../lib/quickQueue";
+import { quickQueueKind, quickQueuePair, type QuickQueueKind, isCaptureOnlySubject } from "../../lib/quickQueue";
 import { HandNoteDrawing } from "./HandNotePad";
 import { useWorkspace } from "./WorkspaceContext";
 import "./q-queue.css";
@@ -57,7 +57,8 @@ export function QQueuePage({ onCapture }: { onCapture: () => void }) {
   const selected = visible.find((entry) => entry.id === activeId) ?? visible[0] ?? null;
   const originalKind = selected ? kindOf(selected, legacy, inboxIds) : null;
   const kind = selected && reviewChoice?.id === selected.id ? reviewChoice.kind : originalKind;
-  const subjects = workspace.snapshot.subjects;
+  // Filing a capture into the capture-only "Unsorted" subject would leave it where it was.
+  const subjects = workspace.snapshot.subjects.filter((subject) => !isCaptureOnlySubject(subject, workspace.snapshot));
   const topics = workspace.snapshot.topics.filter((topic) => topic.subject_id === subjectId);
   const shownPacks = packs.filter((pack) => pack.collection_id === collectionId);
   const strokesStart = body.indexOf(HAND_NOTE_PREFIX);

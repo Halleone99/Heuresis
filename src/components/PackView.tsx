@@ -646,6 +646,10 @@ export default function PackView({ pack, collection, newCardsWallpaper, focusCar
 
   if (relatedOpen) return <RelatedView pack={pack} onBack={() => setRelatedOpen(false)} onChanged={() => void refreshAll()} />;
 
+  // The filled style marks the first stage with cards to work on, not always New.
+  const primaryStage = unsortedCards.length ? "new" : acquisitionCards.length ? "learn" : reviewCards.length ? "review" : null;
+  const stageEmphasis = (stage: "new" | "learn" | "review") => stage === primaryStage ? "topic-action-primary" : "topic-action-review";
+
   return (
     <section className="pack-page desktop-pack-page intelligent-topic modern-topic-page" data-accent={collection?.accent ?? "ink"}>
       <button className="text-button back-button modern-topic-back" onClick={onBack}><ArrowLeft size={15} /> {collection?.title || "Home"}</button>
@@ -687,9 +691,9 @@ export default function PackView({ pack, collection, newCardsWallpaper, focusCar
       <div className="topic-command-bar topic-smooth-actions">
         <div className="topic-learning-actions">
           <div className="topic-session-control" role="group" aria-label="Card sessions">
-            <button type="button" className="sort-command new-session-command topic-action-primary" disabled={!unsortedCards.length} onClick={() => setSortOpen(true)} title="Classify new cards"><BookOpen size={15} /> New <small>{unsortedCards.length}</small></button>
-            <button type="button" className="review-command topic-action-review" disabled={!acquisitionCards.length} onClick={openLearning} title="Five exercises per card, then on to Review"><Brain size={15} /> Learn <small>{acquisitionCards.length}</small></button>
-             <button type="button" className="review-command topic-action-review" disabled={!reviewCards.length} onClick={() => setStudyOpen(true)} title="Review prepared cards"><BookOpen size={15} /> Review <small>{reviewCards.length}</small></button>
+            <button type="button" className={"sort-command new-session-command " + stageEmphasis("new")} disabled={!unsortedCards.length} onClick={() => setSortOpen(true)} title="Classify new cards"><BookOpen size={15} /> New <small>{unsortedCards.length}</small></button>
+            <button type="button" className={"review-command " + stageEmphasis("learn")} disabled={!acquisitionCards.length} onClick={openLearning} title="Five exercises per card, then on to Review"><Brain size={15} /> Learn <small>{acquisitionCards.length}</small></button>
+            <button type="button" className={"review-command " + stageEmphasis("review")} disabled={!reviewCards.length} onClick={() => setStudyOpen(true)} title="Review prepared cards"><BookOpen size={15} /> Review <small>{reviewCards.length}</small></button>
           </div>
           <button type="button" className="secondary-button topic-action-browse" disabled={!cards.length} onClick={() => setBrowseOpen(true)}><Compass size={15} /> Browse</button>
           <button type="button" className="secondary-button topic-action-add" onClick={onCapture}><Plus size={15} /> Add</button>

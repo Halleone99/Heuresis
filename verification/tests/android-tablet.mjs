@@ -100,7 +100,9 @@ async function sortByTouch(page, name) {
     "Learn saves the Active card with the keyboard open");
   await page.setViewportSize(full);
   await page.locator(".sort-finished").waitFor({ timeout: 8000 });
-  check(/3 new cards met/.test(await page.locator(".sort-finished").innerText()), "the pass ends with its redesigned summary");
+  const finished = (await page.locator(".sort-finished").innerText()).replace(/\s+/g, " ");
+  check(/\b3 of \d+ new cards validated/.test(finished) && /2 to Learn/.test(finished) && /1 to Review/.test(finished),
+    `the pass ends with its summary: 3 validated, 2 to Learn, 1 to Review (“${finished.slice(0, 120)}”)`);
   const expected = [[first, `${first}:5:review:true:`], [second, `${second}:1:learning:true:`], [third, `${third}:3:learning:true:seen in lesson 4`]]
     .sort((a, b) => a[0] < b[0] ? -1 : 1).map((entry) => entry[1]).join(",");
   const actual = await sql(`select string_agg(data->>'term' || ':' || interest_rank || ':' || ((data->>'_acquisition_v1')::jsonb->>'phase') || ':' || ((data->>'_sorted_at') is not null) || ':' || coalesce(note,''), ',' order by data->>'term') from heuresis_cards where data->>'term' in ('${first}','${second}','${third}')`);

@@ -11,7 +11,7 @@ const migration = read("supabase/migrations/20261116165000_heuresis_review_mista
 const context = read("src/components/workspace/WorkspaceContext.tsx");
 const notebook = read("src/components/workspace/NotebookView.tsx");
 const knowledge = read("src/lib/knowledgeWorkspace.ts");
-const capture = read("src/components/workspace/QuickCapture.tsx");
+const capture = read("src/components/workspace/QQuickCapture.tsx");
 const diff = read("src/lib/mistakeDiff.ts");
 
 // The old hierarchy and theme selection must not be rendered alongside cards.
@@ -81,5 +81,5 @@ assert.match(context, /const removeTopic = useCallback[\s\S]*deletedEntryIds[\s\
 assert.match(context, /const removeSubject = useCallback[\s\S]*deletedEntryIds[\s\S]*practice: current\.practice\.filter/);
 assert.match(notebook, /const mistakeCount = snapshot\.entries\.filter/);
 assert.match(knowledge, /if \(children\.count > 0 \|\| contents\.count > 0\)/);
-assert.match(capture, /mode === "mistake" \? <>[\s\S]*<span>Mistake<\/span>[\s\S]*<span>Correction<\/span>/);
+assert.match(capture, /<label>Mistake<textarea[\s\S]*<label>Correction<textarea/);
 console.log("Mistake Log cards: selection, Review resolution, recall and capture invariants passed.");

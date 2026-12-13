@@ -118,9 +118,22 @@ async function stat(page, label) {
   const stageNumber = async (stage) => (await page.locator(".sh-stage.tone-" + stage + " strong").innerText()).trim();
   if (label === "New cards") return stageNumber("new");
   if (label === "Due now") return stageNumber("review");
+  // The Learn tile shows what is left today, and the Today pane's main number counts cards
+  // completed today. The pane's note has the stage's cards: "N left in this selection (ready ones
+  // included) · N ready for Review · N waiting until another day". A disabled tile means nothing
+  // is left today; the stage cannot be opened then, so the caller checks the tile instead.
+  if (label === "Learning" || label === "Ready for Review") {
+    const tile = page.locator(".sh-stage.tone-learn");
+    if (!(await tile.isEnabled())) return "0";
+    await chooseStage(page, "learn");
+    await chooseView(page, "Today");
+    const note = await page.locator(".sh-today-note").innerText();
+    if (!/left in this selection/.test(note)) return label === "Learning" ? stageNumber("learn") : "0"; // availability unknown
+    const n = (pattern) => Number(note.match(pattern)?.[1] ?? 0);
+    const ready = n(/(\d+) ready for Review/);
+    return String(label === "Ready for Review" ? ready : n(/(\d+) left in this selection/) - ready + n(/(\d+) waiting until another day/));
+  }
   const learningTotal = Number(await stageNumber("learn"));
-  if (label === "Learning" && !learningTotal) return "0";
-  if (label === "Ready for Review" && !learningTotal) return "0";
   if (label === "Exercises today" && !learningTotal) {
     return sql("select count(*) from heuresis_learn_attempts where created_at >= current_date");
   }
@@ -130,8 +143,7 @@ async function stat(page, label) {
   await chooseStage(page, stage);
   await chooseView(page, "Today");
   const main = (await page.locator(".sh-today-n strong").innerText()).trim();
-  if (label === "Learning") return String(learningTotal - Number(main));
-  if (label === "Ready for Review" || label === "Introduced today" || label === "Reviewed today") return main;
+  if (label === "Introduced today" || label === "Reviewed today") return main;
   if (label === "Exercises today") return (await page.locator(".sh-today-facts li:first-child strong").innerText()).trim();
   throw new Error("Unknown Study statistic: " + label);
 }
@@ -159,6 +171,15 @@ async function startAllNew(page) {
   await hit(page.locator(".sh-launch .sh-session-confirm"));
 }
 
+
+/** Sort shows the term as selectable text (a pencil makes it editable). */
+const sortTerm = async (page) => (await page.locator(".sort-new-term .sort-selectable.term > span").first().innerText()).trim();
+/** Sort: choose an importance tab (1 Core, 2 Active, 3 Passive), then send the card to Learn or Review. */
+async function sortCard(page, importance, destination) {
+  await page.locator(`.sort-new-ratings button:nth-child(${importance})`).click();
+  await page.locator(destination === "learn" ? ".sort-destination-actions .sort-learn-primary"
+    : '.sort-destination-actions button:has-text("Review")').click();
+}
 
 /** The round on screen, as the server stored it. */
 async function activeRound(term) {
@@ -212,10 +233,49 @@ async function playRound(page, term, wrong = [], options = {}) {
   return round;
 }
 
+/**
+ * Learning is cumulative (20261123120000): mastery runs 0–100, +10 right, −10 wrong, 0 with a hint.
+ * The first round gives at most 50; later days add at most 20 each, so readiness takes days.
+ * This moves a card's Learn history back two days and adds yesterday's completed round at
+ * `score`. Only the past is seeded; today's answers still go through the app and its functions.
+ */
+async function seedEarlierLearning(term, score = 90) {
+  const card = await cardId(term);
+  await sql(`update heuresis_learn_rounds set started_at = started_at - interval '2 days', completed_at = completed_at - interval '2 days' where card_id = '${card}'`);
+  await sql(`update heuresis_learn_attempts set created_at = created_at - interval '2 days' where card_id = '${card}'`);
+  await sql(`insert into heuresis_learn_rounds (id, user_id, card_id, pack_id, cycle, round_number, plan, base_score, score, correct_count, status, started_at, completed_at)
+    select gen_random_uuid(), r.user_id, r.card_id, r.pack_id, r.cycle, r.round_number + 1, r.plan, r.score, ${score}, 5, 'completed', now() - interval '1 day', now() - interval '1 day'
+    from heuresis_learn_rounds r where r.card_id = '${card}' order by r.cycle desc, r.round_number desc limit 1`);
+}
+/** With 90 already earned, one right answer reaches 100 and ends the cycle: Ready for Review. */
+async function finishReady(page, term) {
+  // Mixed learning labels the step "Daily practice", not "Exercise n/5".
+  await page.locator(".lrn-stage:not(.is-summary)").waitFor({ timeout: 10000 });
+  await page.waitForTimeout(300);
+  const round = await activeRound(term);
+  await answer(page, round.plan[0], true);
+  await proceed(page);
+  await page.locator(".lrn-summary").waitFor();
+  await page.waitForTimeout(400);
+  return round;
+}
+/** After a first round on screen: leave, let the days pass (90 points), come back and finish the cycle. */
+async function learnToReady(page, term) {
+  await page.click('.lrn-actions button:has-text("Return to Learn")');
+  await page.locator(".lrn").waitFor({ state: "detached" });
+  await seedEarlierLearning(term, 90);
+  await page.reload();
+  await page.locator('.hw-sections button:has-text("Study")').first().waitFor({ timeout: 20000 });
+  await openStudy(page);
+  await startLearn(page);
+  return finishReady(page, term);
+}
+const summaryText = async (page) => (await page.locator(".lrn-summary").innerText()).replace(/\n/g, " ");
+
 const points = async (page) => (await page.locator(".lrn-points").innerText()).replace(/\s+/g, " ").trim();
 
 const scenarios = {
-  async "new card → learn → five exercises → ready → review"(page) {
+  async "new card → learn → first five exercises → ready → review"(page) {
     await openStudy(page);
     check(await stat(page, "New cards") === "17", "New counts every unsorted card (17)");
     // NEW: classify one German card and send it to Learn.
@@ -224,8 +284,8 @@ const scenarios = {
     // from the scoped batch, leaving the other New cards for another session.
     await startAllNew(page);
     await page.locator(".sort-card").waitFor();
-    const term = await page.locator(".sort-inline-text.term").inputValue();
-    await page.locator(".sort-new-ratings button:nth-child(2)").click();
+    const term = await sortTerm(page);
+    await sortCard(page, 2, "learn");
     await page.waitForTimeout(500);
     const afterSort = await phaseOf(term);
     check(afterSort.phase === "learning" && afterSort.cycle === 1, `New → Learn: “${term}” is in Learn, first cycle`);
@@ -241,7 +301,7 @@ const scenarios = {
     await page.locator(".sh-stage.tone-learn:not([disabled])").waitFor({ timeout: 12000 });
     await startLearn(page);
     await waitExercise(page, 1);
-    check(await points(page) === "0/50 points", "the points indicator starts at 0/50");
+    check(await points(page) === "0/100 points", "the points indicator starts at 0/100");
     check(await page.locator(".lrn-stage").count() === 1 && await page.locator(".lrn-prompt").count() === 1, "exactly one exercise is on screen");
     await page.screenshot({ path: `${shots}/02-exercise-1.png` });
     const round = await activeRound(term);
@@ -251,7 +311,7 @@ const scenarios = {
 
     await answer(page, round.plan[0], true);
     const gained = await points(page);
-    check(/^\+10 · ?10\/50 points$/.test(gained), `a correct first answer shows +10 · 10/50 (“${gained}”)`);
+    check(/^\+10 · ?10\/100 points$/.test(gained), `a correct first answer shows +10 · 10/100 (“${gained}”)`);
     check(await sql(`select count(*) || '|' || coalesce(sum(points),0) from heuresis_learn_attempts where round_id = '${round.id}'`) === "1|10", "the answer is saved at once, with 10 points");
     await page.screenshot({ path: `${shots}/03-correct.png` });
     await proceed(page);
@@ -259,17 +319,18 @@ const scenarios = {
     await waitExercise(page, 2);
     await answer(page, round.plan[1], false);
     check(/Not quite/.test(await page.locator(".lrn-feedback").innerText()), "a wrong answer says so and shows the right one");
-    check(await points(page) === "10/50 points", "a wrong first answer earns 0 points");
+    const lost = await points(page);
+    check(/^-10 · ?0\/100 points$/.test(lost), `a wrong answer costs 10 points (“${lost}”)`);
     await page.screenshot({ path: `${shots}/04-wrong.png` });
     // Correcting it afterwards is practice: it never returns the points.
     if (await page.locator('.lrn-feedback-actions button:has-text("Try again")').count()) {
       await page.click('.lrn-feedback-actions button:has-text("Try again")');
       await page.locator(".lrn-practice").waitFor();
       await answer(page, round.plan[1], true);
-      check(await points(page) === "10/50 points", "correcting the answer after feedback does not award the missed points");
+      check(/(^|· ?)0\/100 points$/.test(await points(page)), "correcting the answer after feedback does not give the points back");
       await page.waitForTimeout(400);
-      check(await sql(`select correct::text || '|' || points || '|' || (corrected_at is not null) from heuresis_learn_attempts where round_id = '${round.id}' and position = 2`) === "false|0|true",
-        "the first answer stays recorded as wrong (0 points); the correction is noted");
+      check(await sql(`select correct::text || '|' || points || '|' || (corrected_at is not null) from heuresis_learn_attempts where round_id = '${round.id}' and position = 2`) === "false|-10|true",
+        "the first answer stays recorded as wrong (−10); the correction is noted");
     }
     await proceed(page);
     for (const position of [3, 4, 5]) {
@@ -280,14 +341,33 @@ const scenarios = {
     await page.locator(".lrn-summary").waitFor();
     await page.waitForTimeout(500);
     await page.screenshot({ path: `${shots}/05-summary-ready.png` });
-    const summary = await page.locator(".lrn-summary").innerText();
-    check(/Learning round complete/.test(summary) && /40\s*\/ 50/.test(summary.replace(/\n/g, " ")), "the summary shows the score 40/50");
-    check(/Successful exercises\s*4\/5/.test(summary.replace(/\n/g, " ")), "the summary shows 4/5 successful exercises");
-    check(/Ready for Review/.test(summary), "40/50 with the final recall right is Ready for Review");
-    check(await sql(`select status || '|' || score || '|' || correct_count || '|' || ready from heuresis_learn_rounds where id = '${round.id}'`) === "completed|40|4|true",
-      "the round is stored as completed, 40 points, ready");
+    const summary = await summaryText(page);
+    check(/First learning complete/.test(summary) && /30\s*\/ 100/.test(summary), "the summary shows the score 30/100 (+10 four times, −10 once)");
+    check(/Successful exercises\s*4\/5/.test(summary), "the summary shows 4/5 successful exercises");
+    check(/Keep learning/.test(summary) && !/Ready for Review/.test(summary), "one round never makes a card Ready for Review");
+    check(await page.locator('.lrn-actions button:has-text("Move to Review")').count() === 0 && await page.locator('.lrn-actions button:has-text("Start another round")').count() === 0,
+      "no Move to Review, and no second scored round on the day of the first");
+    check(await sql(`select status || '|' || score || '|' || correct_count || '|' || ready from heuresis_learn_rounds where id = '${round.id}'`) === "completed|30|4|false",
+      "the round is stored as completed, 30 points, not ready");
     check(await sql(`select count(*) || '|' || string_agg(position::text, '' order by position) from heuresis_learn_attempts where round_id = '${round.id}'`) === "5|12345",
       "exactly five answers are stored, one per exercise");
+    const again = await rpc("heuresis_learn_begin_round_v2", { p_round_id: crypto.randomUUID(), p_card_id: await cardId(term), p_cycle: 1, p_plan: round.plan, p_day_start: new Date(new Date().setHours(0, 0, 0, 0)).toISOString() });
+    check(again.status >= 400, "the server also refuses a second round today");
+    check((await phaseOf(term)).phase === "learning", "the card stays in Learn");
+
+    // Days later the card has 90 points; one more right answer completes it.
+    await page.click('.lrn-actions button:has-text("Return to Learn")');
+    await page.locator(".lrn").waitFor({ state: "detached" });
+    await seedEarlierLearning(term, 90);
+    await page.reload();
+    await page.locator(".sh-stage-bar").waitFor({ timeout: 20000 });
+    await page.waitForTimeout(1200);
+    await startLearn(page);
+    const last = await finishReady(page, term);
+    const ready = await summaryText(page);
+    check(/Learning complete/.test(ready) && /100\s*\/ 100/.test(ready) && /Ready for Review/.test(ready), "at 100 the card is Ready for Review, even before the fifth exercise");
+    check(await sql(`select round_number || '|' || status || '|' || score || '|' || ready from heuresis_learn_rounds where id = '${last.id}'`) === "3|completed|100|true",
+      "the round that reached 100 is stored completed and ready");
     check((await phaseOf(term)).phase === "learning", "the card stays in Learn until it is moved");
 
     // REVIEW: one obvious action; nothing is fabricated.
@@ -308,104 +388,104 @@ const scenarios = {
     await chooseStage(page, "review");
     check(await stat(page, "Due now") === "1", "Review now has the card due; the interface updated without a reload");
     await chooseStage(page, "learn");
-    check(await stat(page, "Learning") === "0" && await stat(page, "Exercises today") === "5", "Learn shows 0 cards learning and 5 exercises today");
-    check(await sql("select count(*)::text || '|' || count(*) filter (where points > 0)::text from heuresis_learn_attempts") === "5|4",
-      "Learning activity preserves five graded exercises and four first-try successes");
+    check(await stat(page, "Learning") === "0" && await stat(page, "Exercises today") === "1", "Learn shows 0 cards learning and today's 1 exercise");
+    check(await sql("select count(*)::text || '|' || count(*) filter (where points > 0)::text from heuresis_learn_attempts") === "6|5",
+      "Learning activity preserves six graded exercises and five first-try successes");
     await chooseStage(page, "new");
     check(await stat(page, "New cards") === "16" && await stat(page, "Introduced today") === "1", "New shows 16 cards left and 1 introduced today");
     await page.screenshot({ path: `${shots}/07-library-after.png` });
   },
 
-  async "points and readiness: 40 without recall, a hint, then a clean round"(page) {
-    await sendToLearn("die Entwicklung, -en", "der Vorschlag, ¨-e", "anrufen");
+  async "points build over days: a mistake costs 10, a hint earns 0, 20 a day at most"(page) {
+    const term = "die Entwicklung, -en";
+    await sendToLearn(term);
     await openStudy(page);
     await page.locator('button:has-text("German")').first().click();
     await page.locator('button:has-text("B1.2 — Lesson 7")').first().click();
     await page.locator(".topic-session-control").waitFor();
     await page.locator('.topic-session-control button:has-text("Learn"):not([disabled])').waitFor();
     const learnButton = (await page.locator('.topic-session-control button:has-text("Learn")').innerText()).replace(/\s+/g, " ").trim();
-    check(learnButton === "Learn 3", `the topic's Learn button counts the three cards in Learn (“${learnButton}”)`);
+    check(learnButton === "Learn 1", `the topic's Learn button counts the card in Learn (“${learnButton}”)`);
     await page.click('.topic-session-control button:has-text("Learn")');
     await page.locator(".lrn").waitFor();
-    const term = "die Entwicklung, -en";
 
-    // Round 1: four right, the final recall wrong → 40/50 but not ready.
-    const first = await playRound(page, term, [5]);
+    // Day 1, first round: exercise 3 wrong, the final recall right with a hint → 10+10−10+10+0 = 20.
+    await waitExercise(page, 1);
+    const first = await activeRound(term);
     check(first.plan.some((item) => item.kind === "choose-article"), "a German noun is asked for its article (der / die / das)");
+    for (let position = 1; position <= 4; position += 1) { await waitExercise(page, position); await answer(page, first.plan[position - 1], position !== 3); await proceed(page); }
+    await waitExercise(page, 5);
+    await page.click(".lrn-type .lrn-link");
+    await page.locator(".lrn-hint").waitFor();
+    await page.screenshot({ path: `${shots}/11-recall-hint.png` });
+    await answer(page, first.plan[4], true);
+    check(/with a hint/.test(await page.locator(".lrn-feedback").innerText()) && await points(page) === "20/100 points", "a hinted answer is accepted but earns no points");
+    await proceed(page);
+    await page.locator(".lrn-summary").waitFor();
     await page.waitForTimeout(400);
-    let summary = (await page.locator(".lrn-summary").innerText()).replace(/\n/g, " ");
-    check(/40\s*\/ 50/.test(summary) && /Keep learning/.test(summary) && !/Ready for Review/.test(summary), "40/50 with the final recall wrong is not Ready for Review");
-    check(/final active-recall exercise/.test(summary), "the summary says what is missing: the final recall");
+    const summary = await summaryText(page);
+    check(/20\s*\/ 100/.test(summary) && /Keep learning/.test(summary) && !/Ready for Review/.test(summary), "20/100 after the first round: keep learning");
+    check(/Done for today/.test(summary), "the summary says the card continues tomorrow");
     check(await page.locator('.lrn-actions button:has-text("Move to Review")').count() === 0, "no Move to Review is offered");
-    check(await sql(`select score || '|' || recall_correct || '|' || ready from heuresis_learn_rounds where id = '${first.id}'`) === "40|false|false", "stored: 40 points, recall wrong, not ready");
+    check(await sql(`select score || '|' || correct_count || '|' || recall_correct || '|' || ready from heuresis_learn_rounds where id = '${first.id}'`) === "20|3|false|false",
+      "stored: 20 points, three unaided successes, recall assisted, not ready");
+    check(await sql(`select string_agg(correct::text || ':' || assisted || ':' || points, ',' order by position) from heuresis_learn_attempts where round_id = '${first.id}'`) === "true:false:10,true:false:10,false:false:-10,true:false:10,true:true:0",
+      "each answer is stored with its points: +10, +10, −10, +10, 0 for the hinted one");
     await page.screenshot({ path: `${shots}/10-summary-keep-learning.png` });
 
     // Review mistakes: practice only.
     await page.click('.lrn-actions button:has-text("Review mistakes")');
     await page.locator(".lrn-practice").waitFor();
-    await answer(page, first.plan[4], true);
+    await answer(page, first.plan[2], true);
     check(/Practice does not change your score/.test(await page.locator(".lrn-feedback").innerText()), "reviewing a mistake is practice and says so");
     await proceed(page);
     await page.locator(".lrn-summary").waitFor();
-    check(await sql(`select score from heuresis_learn_rounds where id = '${first.id}'`) === "40", "practice leaves the round's score at 40");
+    check(await sql(`select score from heuresis_learn_rounds where id = '${first.id}'`) === "20", "practice leaves the score at 20");
+    await page.click('.lrn-actions button:has-text("Return to Learn")');
+    await page.locator(".lrn").waitFor({ state: "detached" });
 
-    // Round 2: new exercises; everything right but the recall with a hint → 40, assisted, not ready.
-    await page.click('.lrn-actions button:has-text("Start another round")');
-    await waitExercise(page, 1);
+    // Day 2: mixed learning picks up at 20; two right answers use the day's 20 points.
+    const card = await cardId(term);
+    await sql(`update heuresis_learn_rounds set started_at = started_at - interval '1 day', completed_at = completed_at - interval '1 day' where card_id = '${card}'`);
+    await sql(`update heuresis_learn_attempts set created_at = created_at - interval '1 day' where card_id = '${card}'`);
+    await page.reload();
+    await page.locator('.hw-sections button:has-text("Study")').first().waitFor({ timeout: 20000 });
+    await openStudy(page);
+    await startLearn(page);
+    await page.locator(".lrn-stage:not(.is-summary)").waitFor();
+    await page.waitForTimeout(300);
+    check(await points(page) === "20/100 points", "the next day starts from the 20 points already earned");
     const second = await activeRound(term);
-    check(second.id !== first.id && JSON.stringify(second.plan) !== JSON.stringify(first.plan), "another round is a new round with different exercises");
-    check(second.plan.map((item) => item.kind).join() !== first.plan.map((item) => item.kind).join(), `the exercise types change too (${second.plan.map((item) => item.kind).join(", ")})`);
-    for (let position = 1; position <= 4; position += 1) { await waitExercise(page, position); await answer(page, second.plan[position - 1], true); await proceed(page); }
-    await waitExercise(page, 5);
-    await page.click('.lrn-type .lrn-link');
-    await page.locator(".lrn-hint").waitFor();
-    await page.screenshot({ path: `${shots}/11-recall-hint.png` });
-    await answer(page, second.plan[4], true);
-    check(/with a hint/.test(await page.locator(".lrn-feedback").innerText()) && await points(page) === "40/50 points", "a hinted answer is accepted but earns no points");
-    await proceed(page);
+    check(second.id !== first.id && JSON.stringify(second.plan) !== JSON.stringify(first.plan), "the next day is a new round with different exercises");
+    for (const position of [1, 2]) {
+      await page.locator(".lrn-stage:not(.is-summary)").waitFor();
+      await answer(page, second.plan[position - 1], true);
+      await proceed(page);
+    }
     await page.locator(".lrn-summary").waitFor();
     await page.waitForTimeout(400);
-    check(await sql(`select round_number || '|' || score || '|' || correct_count || '|' || recall_correct || '|' || ready from heuresis_learn_rounds where id = '${second.id}'`) === "2|40|4|false|false",
-      "stored: round 2, 40 points, four unaided successes, recall assisted, not ready");
-    check(await sql(`select correct::text || '|' || assisted || '|' || points from heuresis_learn_attempts where round_id = '${second.id}' and position = 5`) === "true|true|0", "the hinted answer is stored as correct, assisted, 0 points");
-
-    // Round 3: two wrong at the start → 30/50, recall right → still not ready.
-    await page.click('.lrn-actions button:has-text("Start another round")');
-    await playRound(page, term, [1, 2]);
-    await page.waitForTimeout(400);
-    summary = (await page.locator(".lrn-summary").innerText()).replace(/\n/g, " ");
-    check(/30\s*\/ 50/.test(summary) && /Reach at least 40 of 50 points/.test(summary), "30/50 is not ready even with the recall right");
-
-    // Round 4: clean → 50/50, ready.
-    await page.click('.lrn-actions button:has-text("Start another round")');
-    const fourth = await playRound(page, term, []);
-    await page.waitForTimeout(400);
-    summary = (await page.locator(".lrn-summary").innerText()).replace(/\n/g, " ");
-    check(/50\s*\/ 50/.test(summary) && /Ready for Review/.test(summary) && /No mistakes/.test(summary), "50/50 is Ready for Review");
-    check(await sql(`select string_agg(round_number || ':' || score, ',' order by round_number) from heuresis_learn_rounds r join heuresis_cards c on c.id = r.card_id where c.data->>'term' = '${term}'`) === "1:40,2:40,3:30,4:50",
-      "each round keeps its own score; the latest (50) does not overwrite the history");
-    check(await sql(`select count(*) || '|' || count(distinct (round_id, position)) || '|' || max(points) from heuresis_learn_attempts`) === "20|20|10", "20 answers for 4 rounds, never more than 10 points each");
+    check(/Done for today/.test(await summaryText(page)), "after +20 the card is done for today");
+    check(await sql(`select round_number || '|' || score || '|' || status from heuresis_learn_rounds where id = '${second.id}'`) === "2|40|active",
+      "stored: round 2 at 40 points, left open for another day");
+    const extra = await rpc("heuresis_learn_record_attempt_v2", { p_round_id: second.id, p_position: 3, p_stage: second.plan[2].stage, p_exercise_type: second.plan[2].kind, p_correct: true, p_assisted: false, p_response: "x", p_expected: "x", p_day_start: new Date(new Date().setHours(0, 0, 0, 0)).toISOString() });
+    check(extra.status === 200 && extra.data.score === 40 && extra.data.attempts.length === 2, "a third answer sent straight to the server today earns nothing");
+    check(await sql(`select string_agg(round_number || ':' || score, ',' order by round_number) from heuresis_learn_rounds where card_id = '${card}'`) === "1:20,2:40",
+      "each round keeps its own score");
+    check(await sql("select count(*) || '|' || count(distinct (round_id, position)) || '|' || max(points) from heuresis_learn_attempts") === "7|7|10", "7 answers, each once, never more than 10 points");
     check(await sql("select count(*) from heuresis_review_mistakes") === "0" && await gradeCount() === 0, "wrong Learning answers are not reviews and do not enter the Mistake Log");
-    check(fourth.plan.length === 5, "every round has exactly five exercises");
-    await page.screenshot({ path: `${shots}/12-summary-50.png` });
+    await page.screenshot({ path: `${shots}/12-done-for-today.png` });
 
-    // Leave it ready, continue with the next card, then come back through the library.
-    await page.click('.lrn-actions button:has-text("Continue learning another card")');
-    await waitExercise(page, 1);
-    check(/Card 2 of 3/.test(await page.locator(".lrn-context").innerText()), "Continue goes straight to the next card (Card 2 of 3)");
-    await page.keyboard.press("Escape");
+    await page.click('.lrn-actions button:has-text("Return to Learn")');
     await page.locator(".lrn").waitFor({ state: "detached" });
-    await page.locator(".topic-session-control").waitFor();
-    await page.click(".modern-topic-back");
-    await page.locator(".sh-stage-bar").waitFor();
     await page.waitForTimeout(1200);
     await chooseStage(page, "learn");
-    check(await stat(page, "Learning") === "2" && await stat(page, "Ready for Review") === "1", "Learn shows 2 cards learning and 1 ready for Review");
-    check(await stat(page, "Exercises today") === "20", "20 learning exercises today");
-    await chooseStage(page, "learn");
-    await chooseView(page, "Quality");
-    check((await page.locator('.sh-quality:has-text("Right first time") .sh-quality-head strong').innerText()).trim() === "80%",
-      "Learning quality shows 16 of 20 right first time (80%)");
+    // The Study home refreshes its counts shortly after Learn closes.
+    await page.waitForFunction(() => /\b0 left today/i.test(document.querySelector(".sh-stage.tone-learn")?.textContent ?? ""), null, { timeout: 15000 }).catch(() => undefined);
+    const learnTile = (await page.locator(".sh-stage.tone-learn").innerText()).replace(/\s+/g, " ").trim();
+    check(/\b0 left today/i.test(learnTile), `the Learn tile shows nothing left today (“${learnTile}”)`);
+    check((await phaseOf(term)).phase === "learning" && await sql(`select count(*) from heuresis_learn_rounds where card_id = '${card}' and ready`) === "0",
+      "the card is still in Learn, not ready for Review");
+    check(await sql("select count(*) from heuresis_learn_attempts where created_at >= current_date") === "2", "today's 2 learning exercises are counted");
     await chooseStage(page, "review");
     check(await stat(page, "Due now") === "0" && await stat(page, "Reviewed today") === "0" && await gradeCount() === 0,
       "none of this counts as a review");
@@ -431,7 +511,7 @@ const scenarios = {
     await page.locator(".lrn").waitFor({ timeout: 20000 });
     await waitExercise(page, 3);
     check(await page.locator(".lrn-prompt").innerText() === prompt, "after a refresh Learn reopens on the same exercise (3/5), unchanged");
-    check(await points(page) === "10/50 points", "the points earned so far are still there (10/50)");
+    check(await points(page) === "0/100 points", "the score so far is still there (+10 −10 = 0/100)");
     check(await page.locator('.lrn-progress i[data-state="right"]').count() === 1 && await page.locator('.lrn-progress i[data-state="wrong"]').count() === 1, "the progress bar shows one right and one wrong");
     check(await sql("select count(*) from heuresis_learn_rounds") === "1" && (await activeRound(term)).id === round.id, "it is the same round: none was created by the refresh");
     await answer(page, round.plan[2], true); await proceed(page);
@@ -448,13 +528,13 @@ const scenarios = {
     await startFromPopup(page);
     await page.locator(".lrn").waitFor();
     await waitExercise(page, 4);
-    check(await points(page) === "20/50 points", "Start resumes the unfinished card first, at exercise 4 with 20/50");
+    check(await points(page) === "10/100 points", "Start resumes the unfinished card first, at exercise 4 with 10/100");
     await answer(page, round.plan[3], true); await proceed(page);
     await waitExercise(page, 5);
     await answer(page, round.plan[4], true); await proceed(page);
     await page.locator(".lrn-summary").waitFor();
     await page.waitForTimeout(400);
-    check(await sql(`select count(*) || '|' || sum(points) from heuresis_learn_attempts where round_id = '${round.id}'`) === "5|40", "five answers, 40 points, no duplicate from the refreshes");
+    check(await sql(`select count(*) || '|' || sum(points) from heuresis_learn_attempts where round_id = '${round.id}'`) === "5|30", "five answers, 30 points, no duplicate from the refreshes");
     check(await sql("select count(*) from heuresis_learn_rounds") === "1", "still exactly one round");
   },
 
@@ -472,7 +552,7 @@ const scenarios = {
     await page.locator(".lrn-feedback").waitFor();
     await page.waitForTimeout(500);
     check(await sql(`select count(*) || '|' || sum(points) from heuresis_learn_attempts where round_id = '${round.id}'`) === "1|10", "a double click records one answer and 10 points");
-    check(await points(page).then((text) => /10\/50 points$/.test(text)), "the indicator shows 10/50, not 20");
+    check(await points(page).then((text) => /10\/100 points$/.test(text)), "the indicator shows 10/100, not 20");
 
     // The same request again, as a retry or an offline replay would send it.
     const again = await rpc("heuresis_learn_record_attempt", { p_round_id: round.id, p_position: 1, p_stage: "recognition", p_exercise_type: "choose-meaning", p_correct: true, p_assisted: false, p_response: "x", p_expected: "x" });
@@ -480,17 +560,17 @@ const scenarios = {
     // Trying to turn a recorded answer around, to skip ahead, or to invent a sixth exercise.
     await rpc("heuresis_learn_record_attempt", { p_round_id: round.id, p_position: 2, p_stage: "reconstruction", p_exercise_type: "build-term", p_correct: false, p_assisted: false, p_response: "", p_expected: "" });
     const flipped = await rpc("heuresis_learn_record_attempt", { p_round_id: round.id, p_position: 2, p_stage: "reconstruction", p_exercise_type: "build-term", p_correct: true, p_assisted: false, p_response: "", p_expected: "" });
-    check(flipped.data.score === 10 && flipped.data.attempts[1].correct === false, "a recorded wrong answer cannot be re-sent as right");
+    check(flipped.data.score === 0 && flipped.data.attempts[1].correct === false, "a recorded wrong answer (−10) cannot be re-sent as right");
     const skipped = await rpc("heuresis_learn_record_attempt", { p_round_id: round.id, p_position: 5, p_stage: "recall", p_exercise_type: "recall-type", p_correct: true, p_assisted: false, p_response: "", p_expected: "" });
     check(skipped.status >= 400, "exercise 5 cannot be recorded before 3 and 4");
     const sixth = await rpc("heuresis_learn_record_attempt", { p_round_id: round.id, p_position: 6, p_stage: "recall", p_exercise_type: "x", p_correct: true, p_assisted: false, p_response: "", p_expected: "" });
     check(sixth.status >= 400, "there is no sixth exercise");
     // Writing to the tables directly is refused; points cannot be edited.
     const insert = await rest("POST", "heuresis_learn_attempts", { round_id: round.id, position: 3, user_id: USER, card_id: card, pack_id: HSK, stage: "completion", exercise_type: "x", correct: true, points: 10 });
-    const update = await rest("PATCH", `heuresis_learn_rounds?id=eq.${round.id}`, { score: 50, ready: true, status: "completed" });
+    const update = await rest("PATCH", `heuresis_learn_rounds?id=eq.${round.id}`, { score: 100, ready: true, status: "completed" });
     const erase = await rest("DELETE", `heuresis_learn_attempts?round_id=eq.${round.id}`);
     check(insert.status >= 400 && update.status >= 400 && erase.status >= 400, "direct inserts, updates and deletes are refused: only the functions write");
-    check(await sql(`select score || '|' || status from heuresis_learn_rounds where id = '${round.id}'`) === "10|active", "the round is untouched");
+    check(await sql(`select score || '|' || status from heuresis_learn_rounds where id = '${round.id}'`) === "0|active", "the round is untouched");
     // A second start for the same card resumes the round instead of creating another.
     const second = await rpc("heuresis_learn_begin_round", { p_round_id: crypto.randomUUID(), p_card_id: card, p_cycle: 1, p_plan: round.plan });
     check(second.status === 200 && second.data.id === round.id && await sql("select count(*) from heuresis_learn_rounds") === "1", "starting again (another tab or device) returns the same unfinished round");
@@ -507,7 +587,7 @@ const scenarios = {
       "another account cannot read, answer or start a round on this card");
     const anonymous = await fetch(`${GATEWAY}/rest/v1/rpc/heuresis_learn_overview`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ p_card_ids: [card], p_day_start: new Date(0).toISOString(), p_week_start: new Date(0).toISOString() }) });
     check(anonymous.status >= 400, "without a session the functions cannot be called");
-    check(await sql(`select count(*) || '|' || sum(points) from heuresis_learn_attempts where round_id = '${round.id}'`) === "2|10", "after all of that: two answers, 10 points");
+    check(await sql(`select count(*) || '|' || sum(points) from heuresis_learn_attempts where round_id = '${round.id}'`) === "2|0", "after all of that: two answers, +10 and −10");
   },
 
   async "direct new → review bypasses learn without a fabricated review"(page) {
@@ -515,9 +595,8 @@ const scenarios = {
     await pickScope(page, "Chinese", "HSK 2 — Time");
     await startAllNew(page);
     await page.locator(".sort-card").waitFor();
-    const term = await page.locator(".sort-inline-text.term").inputValue();
-    await page.locator(".sort-new-decision-heading button").click();
-    await page.locator(".sort-new-ratings button:nth-child(1)").click();
+    const term = await sortTerm(page);
+    await sortCard(page, 1, "review");
     await page.waitForTimeout(500);
     const id = await cardId(term);
     const state = await phaseOf(term);
@@ -620,6 +699,7 @@ const scenarios = {
     await openStudy(page);
     await startLearn(page);
     await playRound(page, "已经", []);
+    await learnToReady(page, "已经");
     await page.click('.lrn-actions button:has-text("Move to Review")');
     await page.locator('.lrn-facts dd:has-text("Moved to Review")').waitFor();
     await page.click('.lrn-actions button:has-text("Return to Learn")');
@@ -686,7 +766,7 @@ const scenarios = {
     // Count distinct card identities, not the three actions performed.
     const expectedInLearn = new Set([manual, hard, "已经"]).size;
     check(Number(learningCount) === expectedInLearn && readyCount === "0",
-      "each distinct relearned card counts once; an earlier Ready round never carries into a new cycle");
+      `each distinct relearned card counts once; an earlier Ready round never carries into a new cycle (${learningCount} learning of ${expectedInLearn}, ${readyCount} ready)`);
     await startFromPopup(page);
     await page.locator(".lrn").waitFor();
     await waitExercise(page, 1);
@@ -789,20 +869,22 @@ const scenarios = {
     check(/говорить: [^|]*cloze-choice/.test(kinds), "Russian: the inflected form in a sentence is recognised (говорю)");
     check(/的时候: [^|]*(missing-character|choose-reading)/.test(kinds) && /的时候: [^|]*cloze-choice/.test(kinds), "Chinese: characters and the word in its sentence");
     check(/sich freuen auf: [^|]*choose-preposition/.test(kinds), "German: the verb's preposition is asked for");
-    // All three met the criteria (one of them with 40/50), so nothing is left to learn.
+    // A first round gives at most 50 of the 100 points: each card continues another day.
     check(await page.locator('.lrn-actions button:has-text("Continue learning another card")').count() === 0, "after the last card no further card is offered");
-    await page.locator('.lrn-actions button:has-text("Move to Review")').tap();
-    await page.locator('.lrn-facts dd:has-text("Moved to Review")').waitFor();
+    check(await page.locator('.lrn-actions button:has-text("Move to Review")').count() === 0, "no card is ready after its first round");
+    await page.locator('.lrn-actions button:has-text("Finish for today")').tap();
+    await page.locator(".lrn-title").waitFor();
+    check(/Done for today/.test(await page.locator(".lrn-title").innerText()), "the session ends with Done for today");
+    await page.screenshot({ path: `${shots}/43-phone-finished.png` });
     await page.locator('.lrn-actions button:has-text("Return to Learn")').tap();
     await page.locator(".lrn").waitFor({ state: "detached" });
     await page.waitForTimeout(1200);
     check(await sql("select count(*) from heuresis_learn_rounds where status = 'completed'") === "3", "three rounds completed and stored");
     check(await page.evaluate(() => document.documentElement.style.overflow) === "", "leaving Learn lets the page behind scroll again");
-    // Start now offers the two cards that are ready and were not moved yet.
-    await startFromPopup(page, { tap: true });
-    await page.locator(".lrn-summary").waitFor();
-    check(/2 cards are ready for Review/.test(await page.locator(".lrn-title").innerText()), "Start then shows the two cards still waiting to be moved");
-    await page.screenshot({ path: `${shots}/43-phone-finished.png` });
+    // The Study home refreshes its counts shortly after Learn closes.
+    await page.waitForFunction(() => /\b0 left today/i.test(document.querySelector(".sh-stage.tone-learn")?.textContent ?? ""), null, { timeout: 15000 }).catch(() => undefined);
+    const learnTile = (await page.locator(".sh-stage.tone-learn").innerText()).replace(/\s+/g, " ").trim();
+    check(/\b0 left today/i.test(learnTile), `Learn has nothing left today (“${learnTile}”)`);
   },
 
   async "android tablet (MagicPad): learn by touch, in the one WebView"(page, context, { popups }) {
@@ -855,15 +937,16 @@ const scenarios = {
       await page.locator(".lrn-summary").waitFor();
       await page.waitForTimeout(400);
       await page.screenshot({ path: `${shots}/45-tablet-${label.split(" ")[0]}-summary.png` });
-      await tap('.lrn-actions button:has-text("Move to Review")', "Move to Review");
-      await page.locator('.lrn-facts dd:has-text("Moved to Review")').waitFor();
+      // A first round ends the card's learning for today; the next card follows.
       if (label.startsWith("landscape")) await tap('.lrn-actions button:has-text("Continue learning another card")', "Continue learning another card");
+      else await tap('.lrn-actions button:has-text("Finish for today")', "Finish for today");
     }
     await tap('.lrn-actions button:has-text("Return to Learn")', "Return to Learn");
     await page.locator(".lrn").waitFor({ state: "detached" });
     check(!(await webviewDestroyed(page)) && popups.length === 0, "Learn runs inside the app's one WebView: no window is opened or closed");
     check(await page.locator(".sh-stage-bar").isVisible(), "leaving Learn returns to Study");
-    check((await phaseOf("以前")).phase === "review" && (await phaseOf("anrufen")).phase === "review" && await gradeCount() === 0, "both cards moved to Review; no review recorded");
+    check((await phaseOf("以前")).phase === "learning" && (await phaseOf("anrufen")).phase === "learning" && await gradeCount() === 0
+      && await sql("select count(*) from heuresis_learn_rounds where status = 'completed'") === "2", "both first rounds are stored; the cards stay in Learn; no review recorded");
   },
 
   async "keyboard only, reduced motion and the finished screen"(page) {
@@ -890,31 +973,32 @@ const scenarios = {
           await page.keyboard.press("Enter");
           await page.locator(".lrn-feedback").waitFor();
         } else await answer(page, exercise, true, { keyboard: true });
-        check(await page.evaluate(() => document.activeElement?.classList.contains("lrn-primary")), `exercise ${position}: focus moves to Continue`);
+        // The button is disabled while the answer saves; focus reaches it as soon as it is enabled.
+        const focused = await page.waitForFunction(() => document.activeElement?.classList.contains("lrn-primary"), null, { timeout: 4000 }).then(() => true, () => false);
+        check(focused, `exercise ${position}: focus moves to Continue`);
         await page.keyboard.press("Enter");
       }
       await page.locator(".lrn-summary").waitFor();
       await page.waitForTimeout(300);
-      // Leave both ready without moving them, to reach the end-of-session screen.
-      if (card === 1) { await page.locator('.lrn-actions button:has-text("Continue learning another card")').focus(); await page.keyboard.press("Enter"); }
+      // The summary's main action has the keyboard: the next card, then the end of today's session.
+      const next = card === 1 ? "Continue learning another card" : "Finish for today";
+      check(await page.evaluate(() => document.activeElement?.textContent ?? "").then((text) => text.includes(next)), `the summary focuses “${next}”`);
+      await page.keyboard.press("Enter");
     }
+    await page.locator('.lrn-title:has-text("Done for today")').waitFor();
+    await page.screenshot({ path: `${shots}/50-finished-today.png` });
+    check(/2 cards are ready to practise tomorrow/.test(await page.locator(".lrn-summary .lrn-note").innerText()), "the finished screen says both cards continue tomorrow");
     check(await page.evaluate(() => document.querySelector("#root").hasAttribute("inert")), "the app behind Learn is inert while it is open");
     await page.keyboard.press("Escape");
     await page.locator(".lrn").waitFor({ state: "detached" });
     check(!(await page.evaluate(() => document.querySelector("#root").hasAttribute("inert"))), "closing Learn gives the app back");
     await page.waitForTimeout(1200);
-    check(await stat(page, "Ready for Review") === "2" && await stat(page, "Learning") === "0", "two cards are ready for Review, none still learning");
-    await startFromPopup(page);
-    await page.locator(".lrn-summary").waitFor();
-    await page.screenshot({ path: `${shots}/50-finished-ready.png` });
-    check(/2 cards are ready for Review/.test(await page.locator(".lrn-title").innerText()), "with nothing left to learn, Start shows the cards that are ready");
-    await page.click('.lrn-actions button:has-text("Move all 2 to Review")');
-    await page.locator('.lrn-title:has-text("Everything ready has moved to Review")').waitFor();
-    check((await phaseOf("anrufen")).phase === "review" && (await phaseOf("teilnehmen an")).phase === "review", "both cards are in Review");
+    await page.waitForFunction(() => /\b0 left today/i.test(document.querySelector(".sh-stage.tone-learn")?.textContent ?? ""), null, { timeout: 15000 }).catch(() => undefined);
+    const learnTile = (await page.locator(".sh-stage.tone-learn").innerText()).replace(/\s+/g, " ").trim();
+    check(/\b0 left today/i.test(learnTile), `Learn has nothing left today (“${learnTile}”)`);
+    check((await phaseOf("anrufen")).phase === "learning" && (await phaseOf("teilnehmen an")).phase === "learning" && await sql("select count(*) from heuresis_learn_rounds where ready") === "0",
+      "both cards are still in Learn, none ready yet");
     check(await gradeCount() === 0, "and no review was recorded");
-    await page.click('.lrn-actions button:has-text("Return to Learn")');
-    await page.waitForTimeout(1200);
-    check(await page.locator(".sh-stage.tone-learn").isDisabled(), "Learn is disabled once nothing is in Learn");
   },
 
   async "answers given offline reach the server once"(page, context) {
@@ -924,7 +1008,7 @@ const scenarios = {
     const round = await playRoundOffline(page, context, "молоко");
     await page.waitForTimeout(2500);
     check(await sql(`select count(*) || '|' || sum(points) || '|' || (select status from heuresis_learn_rounds where id = '${round.id}')
-      from heuresis_learn_attempts where round_id = '${round.id}'`) === "5|40|completed", "after reconnecting all five answers are on the server, once each (40 points)");
+      from heuresis_learn_attempts where round_id = '${round.id}'`) === "5|30|completed", "after reconnecting all five answers are on the server, once each (+40 −10 = 30)");
   },
 
   async "cards from the earlier ten-exercise learning keep their place"(page) {
@@ -962,22 +1046,19 @@ const scenarios = {
     await page.locator(".heuresis-section-sidebar").waitFor({ timeout: 20000 });
     await openStudy(page);
     check(await stat(page, "New cards") === "16", "New still counts its cards");
-    await chooseStage(page, "learn");
-    check(await stat(page, "Learning") === "1", "Learn still knows which cards are in Learn");
-    check(/database update/.test(await page.locator(".sh-notice").innerText()), "Learn says that a database update is needed");
-    await page.click(".sh-start");
-    if (await page.locator(".sh-launch .sh-session-confirm:not([disabled])").count()) await page.click(".sh-launch .sh-session-confirm");
-    // The same element first says "Preparing your exercises…".
-    const explained = await page.locator('.lrn-state:has-text("Learn is almost ready")').waitFor({ timeout: 10000 }).then(() => true, () => false);
-    check(explained && /database update/.test(await page.locator(".lrn-state").innerText()), "starting Learn explains it instead of failing");
+    // Without its tables Learn cannot know what is due today: its stage is not offered, and the
+    // Study home says why instead of failing.
+    check(await page.locator(".sh-stage.tone-learn").isDisabled(), "Learn is not offered while its tables are missing");
+    check(await page.locator(".sh-notice", { hasText: "database update" }).count() === 1, "Learn says that a database update is needed");
     await page.screenshot({ path: `${shots}/60-before-migration.png` });
-    await page.click('.lrn-state button:has-text("Return to Learn")');
     // Review remains selectable even with no due cards, to reach red-flag recovery.
     check(await stat(page, "Due now") === "0" && await page.locator(".sh-stage.tone-review").isEnabled(),
       "Review remains empty but offers access to red-flag recovery");
     await page.locator(".sh-stage.tone-review").click();
-    check(await page.locator(".sh-start").isDisabled(), "Ordinary review cannot start with zero due cards");
+    // Start opens the session menu (it holds Red flags); its ordinary Review start stays disabled.
     await page.click(".sh-start");
+    const confirm = page.locator(".sh-launch .sh-session-confirm");
+    check(!(await confirm.count()) || await confirm.isDisabled(), "Ordinary review cannot start with zero due cards");
     check(await page.getByRole("button", { name: "Red flags", exact: true }).isEnabled(), "Red-flag recovery remains accessible");
   },
 };
@@ -994,7 +1075,7 @@ async function playRoundOffline(page, context, term) {
   for (const position of [3, 4, 5]) { await waitExercise(page, position); await answer(page, round.plan[position - 1], true); await proceed(page); }
   await page.locator(".lrn-summary").waitFor();
   check(await sql(`select count(*) from heuresis_learn_attempts where round_id = '${round.id}'`) === "1", "while offline only the first answer is on the server");
-  check(/40\s*\/ 50/.test((await page.locator(".lrn-summary").innerText()).replace(/\n/g, " ")), "the round still completes on the device (40/50)");
+  check(/30\s*\/ 100/.test((await page.locator(".lrn-summary").innerText()).replace(/\n/g, " ")), "the round still completes on the device (30/100)");
   await page.screenshot({ path: `${shots}/55-offline-summary.png` });
   await context.setOffline(false);
   await page.evaluate(() => window.dispatchEvent(new Event("online")));
@@ -1025,6 +1106,10 @@ for (const [name, run] of Object.entries(scenarios)) {
   const tablet = name.includes("android");
   touch = phone || tablet;
   const { browser, context, page, errors, popups } = phone ? await launchPhone() : tablet ? await launchTablet() : await launch({ width: 1440, height: 900 });
+  // These scenarios count whole backlogs. Study's tiles show what is left of the daily
+  // target (check-daily-study.mjs covers that), so give this learner a target that never caps.
+  await context.addInitScript(() => localStorage.setItem("heuresis.dailyStudy.v1",
+    JSON.stringify({ total: 1000, shares: { new: 34, learn: 33, review: 33 } })));
   try {
     if (phone) {
       await page.goto(BASE);

@@ -51,6 +51,13 @@
 
 /* Notebook: one well-spaced reading column and a quiet, optional contents rail. */
 .nb-doc.is-document:has(.nb-note-outline) { max-width: min(1110px, 100%); }
+/* Edit keeps the reading page's width and left edge (DocumentPage adds has-reading-outline
+   when the reading view had a contents rail); the editor takes the reading column. */
+@media (min-width: 1101px) {
+  .nb-doc.is-editing.has-reading-outline { max-width: min(1110px, 100%); }
+  .nb-notes-v2 .nb-doc.is-editing.has-reading-outline { max-width: min(1250px, 100%); }
+  .nb-doc.is-editing.has-reading-outline .nb-doc-editor { max-width: calc(100% - 220px); }
+}
 .nb-doc-body .nb-prose.nb-reading {
   font-family: var(--nb-reader-font, var(--ws-sans));
   font-size: var(--nb-reader-size, 17px);

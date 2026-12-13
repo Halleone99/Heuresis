@@ -53,6 +53,7 @@ import { synchroniseHeuresis } from "./lib/sync";
 import { readSection, writeSection, type WorkspaceSection } from "./lib/workspaceMemory";
 import SectionIcon, { iconFamily, type SectionIconId } from "./components/SectionIcon";
 import { useAppearance } from "./lib/theme";
+import { useBackStep } from "./lib/backNavigation";
 
 // Catalogue publications are an independent store and a large editor: load on first use.
 const ArchiveSection = lazy(() => import("./components/catalogue/ArchiveSection"));
@@ -475,6 +476,11 @@ function HeuresisShell({ session, section, setSection }: { session: Session; sec
     workspace.goTo(target);
   }
 
+  // Browser and Android Back: a Study page returns to Study home; any other section returns
+  // to Overview, the start page. Deeper steps (Notebook, a Study collection) register themselves.
+  useBackStep(1, section !== "overview", () => navigateSection("overview"));
+  useBackStep(2, section === "study" && view !== "library", () => openLibrary());
+
   const sectionFamily = iconFamily(sidebarStyle);
   function sectionGroupHead(group: SectionGroup) {
     return <span className="hw-group-head" data-group={group} aria-hidden="true">
@@ -848,7 +854,8 @@ function ShortcutsDialog({ onClose }: { onClose: () => void }) {
     [`${MOD_KEY} K  or  /`, "Search notes, Study cards and run commands"],
     [`${MOD_KEY} \\`, "Toggle full sidebar and icon rail"],
     [`${MOD_KEY} ⇧ \\`, "Focus mode: hide or restore the sidebar"],
-    ["Alt 1 – 8", "Overview · Study · Notebook · Mistake Log · Reading · Catalogue · Captures · Docs"],
+    // Built from SECTIONS so the help always matches the real Alt+number order.
+    [`Alt 1 – ${SECTIONS.length}`, SECTIONS.map((item) => item.label).join(" · ")],
     ["E", "Edit the open note"],
     ["Alt ←", "Back in the Notebook"],
     [`${MOD_KEY} B · I · ⇧H`, "Bold · italic · highlight while editing"],

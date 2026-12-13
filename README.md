@@ -17,19 +17,19 @@ npm run tauri dev
 
 ## Learning workspace
 
-The app has five sections in a compact sidebar: **Overview, Study, Notebook, Mistake Log, Progress**. Study is the original Heuresis flashcard system, unchanged internally. Notes, lessons and mistakes are captured from anywhere:
+The sidebar has nine sections, in the order knowledge moves through Heuresis: **Overview, Study, Polysemy, Mistake Log, Reading, Notebook, Catalogue, Docs** and, at the foot, **Captures**. Study is the original Heuresis flashcard system. Notes and mistakes are captured from anywhere:
 
 | Keys | Action |
 | --- | --- |
-| `Ctrl/⌘ ⇧ N` / `M` / `L` | Quick note / mistake / start a lesson |
-| `Ctrl/⌘ K` or `/` | Search (notes in the workspace, cards in Study) |
-| `Alt 1–5` | Switch section · `?` lists every shortcut |
+| `Ctrl/⌘ ⇧ N` / `M` | Quick note / record a mistake |
+| `Ctrl/⌘ K` or `/` | Search notes, Study cards and commands |
+| `Alt 1–9` | Switch section, in sidebar order · `?` lists every shortcut |
 
 **Database requirement:** apply `supabase/migrations/20261012090000_knowledge_workspace_v2.sql` (additive; it does not change existing rows). Until it is applied the Notebook and Mistake Log are read-only and say so; Study works either way.
 
 **Catalogue:** a separate editorial studio for designed A4 articles and volumes, with PDF export. It never changes Notebook notes; *From Notebook* copies a note into a new draft. Apply `supabase/migrations/20261030090000_catalogue_publications.sql` (additive; new tables and a private image bucket only). Until it is applied the Catalogue says so and the rest of the app is unaffected. Details: `docs/CATALOGUE.md`.
 
-**Saved files:** open **Catalogue → Saved files** to upload and find PDFs and other documents. The files are available to the same account across devices, with a 25 MB limit per file. Apply `supabase/migrations/20261203164905_catalogue_saved_files.sql` to enable private storage.
+**Docs:** open the **Docs** section to upload, file and find PDFs and other documents. The files are available to the same account across devices, with a 25 MB limit per file. Apply `supabase/migrations/20261203164905_catalogue_saved_files.sql` to enable private storage, and `20261203223000_document_titles_and_folders.sql` for titles and folders.
 
 **Learn:** Study has three connected stages, **New → Learn → Review**, on the same card. Learn is a round of exactly five exercises per card (10 points each, 50 at most); a card is Ready for Review after reaching 100 cumulative points across learning rounds. Apply `supabase/migrations/20261110120000_heuresis_learn_rounds.sql` (additive; two new tables and their functions). Until it is applied Learn says so, and New and Review are unaffected. Details: `docs/LEARN.md`.
 

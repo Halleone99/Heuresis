@@ -5,7 +5,7 @@ const read = (path) => readFileSync(path, "utf8");
 const notebook = read("src/components/workspace/NotebookView.tsx");
 const document = read("src/components/workspace/DocumentPage.tsx");
 const mistakes = read("src/components/workspace/MistakeLog.tsx");
-const capture = read("src/components/workspace/QuickCapture.tsx");
+const capture = read("src/components/workspace/QQuickCapture.tsx");
 const overview = read("src/components/workspace/OverviewView.tsx");
 const css = read("src/components/workspace/workspace.css");
 
@@ -15,9 +15,8 @@ assert.doesNotMatch(notebook, /<button type="button" className="nb-back"/, "No d
 assert.doesNotMatch(document, /<button type="button" className="nb-back"/, "No duplicate arrow in note breadcrumbs");
 assert.match(document, /onClose\(\)/, "Note close still returns to its topic");
 
-assert.match(capture, /<span className="qc-label">Save in<\/span>/, "Capture has one destination label");
-assert.doesNotMatch(capture, /mode === "lesson" \? "In" : "To"/, "No inconsistent destination label");
-assert.match(capture, /You can save straight away in Unsorted/, "Quick capture works without forced categorisation");
+assert.match(capture, /workspace\.addSubject\("Unsorted"\)/, "Quick capture saves straight away to Unsorted, without forced categorisation");
+assert.match(capture, /No final categorisation at capture time/, "Filing is deferred to Captures");
 assert.match(mistakes, /<h1>Mistake Log<\/h1>/, "Mistake Log heading is now stable across filters");
 assert.match(mistakes, /className="hc-filters"/, "Subject and topic filters replace the breadcrumb hierarchy");
 assert.doesNotMatch(mistakes, /Mistake → Correction → Practice → Progress/, "No developer-style headings");
