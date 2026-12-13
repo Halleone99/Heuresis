@@ -157,10 +157,15 @@ export function CreateArticleDialog({ onClose, defaultSubjectId = null, defaultV
     </Field>
   </div>;
 
-  return <Dialog title={step === "notebook" ? "From Notebook" : step === "didactica" ? "Didactica" : "Create Article"} onClose={() => { if (!busy) onClose(); }} wide label="Create article">
+  const title = step === "didactica" ? <>
+    {!busy ? <button type="button" className="ws-icon-button dd-back" aria-label="Back to article choices" onClick={() => setStep("choose")}><ArrowLeft size={16} /></button> : null}
+    Didactica
+  </> : step === "notebook" ? "From Notebook" : "Create Article";
+
+  return <Dialog title={title} onClose={() => { if (!busy) onClose(); }} wide label={step === "didactica" ? "Didactica" : "Create article"}>
     {busy ? <div className="ct-busy" role="status"><span className="ws-spinner" /> {busy}</div> : null}
     {step === "didactica" ? <div hidden={Boolean(busy)}>
-      <DidacticaCreate onBack={() => setStep("choose")} defaultSubjectId={defaultSubjectId}
+      <DidacticaCreate defaultSubjectId={defaultSubjectId}
         onCreate={(article, notice) => run(() => finish(article, notice))} />
     </div> : busy ? null : step === "choose" ? <>
       <div className="ct-choices">
