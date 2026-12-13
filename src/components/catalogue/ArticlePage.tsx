@@ -8,6 +8,7 @@ import {
 } from "../../lib/catalogue/model";
 import { coverFrameAspect, pageStyle } from "../../lib/catalogue/presets";
 import { attributionLine } from "../../lib/catalogue/wikimedia";
+import { insertMarkdown, isBlankField, pastedHtmlToMarkdown } from "./editing";
 
 /**
  * One A4 page. The same component draws a page in the Article Designer
@@ -69,14 +70,16 @@ function RichField({ value, className, onChange, placeholder, label }: {
   }, [designer?.resetKey]);
   useEffect(() => () => { if (timer.current) window.clearTimeout(timer.current); }, []);
   if (!designer) return <div className={className} dangerouslySetInnerHTML={{ __html: articleTextHtml(value) }} />;
+  // Empty means no text and no lines at all: empty lines typed on purpose are content,
+  // keep their space when the page is measured and are not covered by the placeholder.
   return <div ref={ref} className={`${className} ap-editable`} contentEditable suppressContentEditableWarning
     role="textbox" aria-multiline="true" aria-label={label} data-placeholder={placeholder}
-    data-empty={!value.trim() ? "true" : undefined}
+    data-empty={!value ? "true" : undefined}
     onInput={() => {
       if (timer.current) window.clearTimeout(timer.current);
       timer.current = window.setTimeout(flush, 220);
       const root = ref.current;
-      if (root) root.dataset.empty = (root.textContent ?? "").trim() ? "" : "true";
+      if (root) root.dataset.empty = isBlankField(root) ? "true" : "";
     }}
     onBlur={flush}
     onKeyDown={(event) => {
@@ -107,9 +110,13 @@ function RichField({ value, className, onChange, placeholder, label }: {
     }}
     onPaste={(event) => {
       event.preventDefault();
+      // Formatted text (a web page, Word, Google Docs, another article) keeps its paragraphs,
+      // headings, lists, bold and italic; plain text is inserted exactly as it is.
+      const formatted = pastedHtmlToMarkdown(event.clipboardData.getData("text/html"));
       const text = event.clipboardData.getData("text/plain").replace(/\r\n?/g, "\n");
-      if (!text) return;
-      document.execCommand("insertText", false, text);
+      if (formatted) insertMarkdown(formatted);
+      else if (text) document.execCommand("insertText", false, text);
+      else return;
       flush();
     }} />;
 }
@@ -151,6 +158,8 @@ function PlainField({ value, className, onChange, placeholder, label, multiline 
     onInput={emit} onBlur={flush}
     onKeyDown={(event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.code === "KeyS" && !event.nativeEvent.isComposing) { flush(); return; }
+      // The designer moves on to the next line itself (and never leaves the caret nowhere).
+      if (event.defaultPrevented) return;
       if (!multiline && event.key === "Enter" && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229) {
         event.preventDefault();
         ref.current?.blur();
