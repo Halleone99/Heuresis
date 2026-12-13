@@ -140,6 +140,32 @@ const detailsBlock = model.normaliseBlock({ id: "d", type: "details", items: [{ 
 assert.deepEqual(detailsBlock, { id: "d", type: "details", items: [{ role: "other", label: "X", value: "Y" }], mark: false });
 assert.equal(model.blockText({ type: "details", items: [{ value: "B1.2" }, { value: "Lingoda" }] }), "B1.2 Lingoda", "details are searchable");
 
+// ---------------------------------------------------------------- older and newer versions
+// A block type from a later version is kept exactly and written back unchanged.
+const future = { id: "f1", type: "flashcards", deck: "B1", cards: [1, 2], spaceBefore: "small" };
+const futurePages = model.normalisePages([{ id: "p1", blocks: [{ id: "t1", type: "text", content: "x" }, future] }]);
+assert.equal(futurePages[0].blocks[1].type, "unknown", "an unknown block type is kept, not dropped");
+assert.deepEqual(model.serialisePages(futurePages)[0].blocks[1], future, "and stored again exactly as it was");
+assert.equal(model.normaliseBlock({ id: "x" }), null, "a block without a type is still dropped (malformed)");
+assert.equal(model.blockText(futurePages[0].blocks[1]), "", "an unknown block has no searchable text");
+// The format mark: 1 for ordinary articles, 2 with Didactica blocks; never kept in memory.
+assert.equal(model.serialisePages(model.normalisePages([{ id: "p", blocks: [{ id: "t", type: "text", content: "a" }] }]))[0].format, 1, "an ordinary article is marked format 1");
+assert.equal(model.serialisePages(filled.article.pages)[0].format, 2, "a Didactica document is marked format 2");
+assert.equal(model.serialisePages(filled.article.pages).slice(1).every((page) => !("format" in page)), true, "only the first page carries the mark");
+assert.equal("format" in model.normalisePages(model.serialisePages(filled.article.pages))[0], false, "the mark is not part of the edited article");
+assert.equal(model.isStudyArticle({ ...filled.article, pages: filled.article.pages.map((page) => ({ ...page, blocks: page.blocks.filter((b) => b.type !== "details") })) }), true, "a Didactica document keeps its look without the Details line");
+const store = readFileSync("src/lib/catalogue/store.ts", "utf8");
+assert.match(store, /pages: serialisePages\(article\.pages\)/, "created articles are stored through serialisePages");
+assert.match(store, /changed\.pages = serialisePages\(/, "saved pages are stored through serialisePages");
+const guard = readFileSync("supabase/migrations/20261213180000_catalogue_keep_newer_blocks.sql", "utf8");
+assert.match(guard, /to_regclass\('public\.catalogue_articles'\) is null/, "the guard migration is safe without the Catalogue");
+assert.match(guard, /before update of pages on public\.catalogue_articles/, "it watches only changes of pages");
+assert.match(guard, /create or replace function[\s\S]*drop trigger if exists/, "it can be applied twice");
+assert.doesNotMatch(guard, /\b(alter table|drop table|delete from|update public)\b/i, "it changes no table and no row");
+assert.match(guard, /\$\[\*\]\.format/, "a save is recognised as format-aware by the mark on its pages");
+const designer = readFileSync("src/components/catalogue/ArticleDesigner.tsx", "utf8");
+assert.match(designer, /draftLosesBlocks\(draft, initial\)/, "a device draft from an older version is never applied over newer blocks");
+
 // ---------------------------------------------------------------- integration
 const create = readFileSync("src/components/catalogue/CreateArticleDialog.tsx", "utf8");
 assert.match(create, /Didactica template/, "New article offers the Didactica templates");

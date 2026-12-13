@@ -6,11 +6,11 @@ import { useCatalogueImage } from "../../lib/catalogue/media";
 import {
   contentsEntries, roman, articleTitle, emptyFrameAspect, isCoverPage, type ArticlePage as Page, type Block, type CatalogueArticle, type CoverBlock, type HeadingBlock, type ImageRef,
 } from "../../lib/catalogue/model";
+import { HEURESIS_MARK_GLYPH, HEURESIS_MARK_TILE, HEURESIS_MARK_VIEWBOX } from "../../lib/catalogue/mark";
+import { isStudyArticle, type DetailsBlock, type DetailItem } from "../../lib/catalogue/model";
+import "./didactica.css";
 import { coverFrameAspect, pageStyle } from "../../lib/catalogue/presets";
 import { attributionLine } from "../../lib/catalogue/wikimedia";
-import { HEURESIS_MARK_GLYPH, HEURESIS_MARK_TILE, HEURESIS_MARK_VIEWBOX } from "../../lib/catalogue/mark";
-import type { DetailsBlock, DetailItem } from "../../lib/catalogue/model";
-import "./didactica.css";
 
 /**
  * One A4 page. The same component draws a page in the Article Designer
@@ -370,6 +370,8 @@ function BlockBody({ block, article, kicker, titleOnCover, folioOffset }: { bloc
       </div>;
     case "details":
       return <Details block={block} />;
+    case "unknown":
+      return <p className="ap-unknown ap-no-print">A block from a newer version of Heuresis. It is kept as it is; update Heuresis to see and edit it.</p>;
   }
 }
 
@@ -382,6 +384,8 @@ const BlockView = memo(function BlockView({ block, article, kicker, selected, ti
   const placeholders = useContext(LayoutPlaceholders);
   // An empty picture frame is a placeholder for the designer only: never read or printed.
   if (!designer && !placeholders && block.type === "image" && !block.image) return null;
+  // A block from a newer version is kept but only noted in the designer.
+  if (!designer && block.type === "unknown") return null;
   // An opening after a cover with no introduction prints nothing at all.
   const printsNothing = titleOnCover && block.type === "heading" && block.level === "opening" && !block.intro.trim();
   if (printsNothing && !designer) return null;
@@ -424,9 +428,9 @@ export const ArticlePageView = memo(function ArticlePageView({ article, page, pa
   const lastBlock = page.blocks[page.blocks.length - 1];
   const runsOnId = lastBlock?.type === "text" && nextFirst?.type === "text" && nextFirst.continued === true
     && lastBlock.callout === nextFirst.callout && lastBlock.calloutLabel === nextFirst.calloutLabel ? lastBlock.id : null;
-  // A document with a Details block (Didactica templates) uses the study-sheet styles in didactica.css.
+  // A study document (Didactica) uses the study-sheet styles in didactica.css.
   const studyDetails = article.pages.flatMap((item) => item.blocks).find((block): block is DetailsBlock => block.type === "details");
-  const study = studyDetails ? `ap-study${studyDetails.tone === "mono" ? " ap-study-mono" : ""}` : "";
+  const study = isStudyArticle(article) ? `ap-study${studyDetails?.tone === "mono" ? " ap-study-mono" : ""}` : "";
   return <div className={`ap-page ap-type-${article.typography_preset} ap-colour-${article.colour_preset} ${study} ${cover ? "is-cover" : ""} ${mode === "edit" ? "is-editing" : "is-reading"} ${className}`}
     style={scale && scale !== 1 ? { ...pageStyle(article.typography_preset), transform: `scale(${scale})`, transformOrigin: "0 0" } : pageStyle(article.typography_preset)}
     data-page-id={page.id} data-page-index={pageIndex}>

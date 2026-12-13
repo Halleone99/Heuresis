@@ -25,14 +25,15 @@ import { Dialog, Field, Menu, PageThumb, Segmented, formatDate, type MenuItem } 
 import { flowOverflow, pageOverflowPx } from "./stage";
 import { VolumeDialog } from "./VolumeView";
 import { GraduationCap, PenLine, Tags } from "lucide-react";
-import { LINES_RANGE, type DetailItem } from "../../lib/catalogue/model";
+import { LINES_RANGE, PAGES_FORMAT, pagesFormat, type DetailItem } from "../../lib/catalogue/model";
 import { SaveTemplateButton } from "./DidacticaCreate";
 
 type SaveState = "saved" | "unsaved" | "saving" | "offline" | "error" | "conflict";
 const CONTENT_KEYS = ["title", "subtitle", "author", "subject_id", "folder_id", "volume_id", "volume_order", "status", "published_at",
   "typography_preset", "colour_preset", "page_numbers", "running_header", "cover", "pages"] as const;
 const draftKey = (userId: string, id: string) => `heuresis.catalogue.draft.v1:${userId}:${id}`;
-type LocalDraft = { article: CatalogueArticle; base: string; savedAt: string };
+/** format: the page format of the version that wrote the draft (absent before Didactica). */
+type LocalDraft = { article: CatalogueArticle; base: string; savedAt: string; format?: number };
 
 function contentPatch(base: CatalogueArticle, current: CatalogueArticle): ArticlePatch {
   const patch: Record<string, unknown> = {};
@@ -47,8 +48,15 @@ function readDraft(userId: string, id: string): LocalDraft | null {
   } catch { return null; }
 }
 function writeDraft(userId: string, article: CatalogueArticle, base: string) {
-  try { localStorage.setItem(draftKey(userId, article.id), JSON.stringify({ article, base, savedAt: new Date().toISOString() } satisfies LocalDraft)); }
+  try { localStorage.setItem(draftKey(userId, article.id), JSON.stringify({ article, base, savedAt: new Date().toISOString(), format: PAGES_FORMAT } satisfies LocalDraft)); }
   catch { /* storage full or unavailable: the server save still runs */ }
+}
+/**
+ * A draft written by a version that predates the article's format could not show some of
+ * its blocks (it dropped them on opening), so applying it would remove them.
+ */
+function draftLosesBlocks(draft: LocalDraft, server: CatalogueArticle) {
+  return (draft.format ?? 1) < pagesFormat(server.pages);
 }
 function clearDraft(userId: string, id: string) {
   try { localStorage.removeItem(draftKey(userId, id)); } catch { /* optional */ }
@@ -57,7 +65,7 @@ function clearDraft(userId: string, id: string) {
 const BLOCK_ICONS: Record<BlockType, ReactNode> = {
   text: <Type size={15} />, heading: <Heading size={15} />, image: <ImagePlus size={15} />, "image-text": <Columns2 size={15} />,
   contents: <ListOrdered size={15} />, quote: <Quote size={15} />, divider: <Minus size={15} />, caption: <Rows3 size={15} />, cover: <BookOpenCheck size={15} />,
-  details: <Tags size={15} />,
+  details: <Tags size={15} />, unknown: <Info size={15} />,
 };
 type AddableBlock = BlockType | "subheading" | "space" | "lines" | `callout-${CalloutVariant}`;
 type PageAction = "before" | "after" | "duplicate" | "up" | "down" | "delete" | "rename";
@@ -150,6 +158,8 @@ function DesignerStudio({ articleId }: { articleId: string }) {
   const canvasRef = useRef<HTMLDivElement>(null);
   const saveTimer = useRef<number | null>(null);
   const draftTimer = useRef<number | null>(null);
+  /** A device draft from an older version, set aside because applying it would remove blocks. */
+  const [olderDraft, setOlderDraft] = useState<LocalDraft | null>(null);
   const saving = useRef(false);
   const again = useRef(false);
   const deferred = useDeferredValue(article);
@@ -258,7 +268,10 @@ function DesignerStudio({ articleId }: { articleId: string }) {
   useEffect(() => {
     if (!initial) return;
     const draft = readDraft(catalogue.userId, initial.id);
-    if (draft && Object.keys(contentPatch(initial, draft.article)).length) {
+    if (draft && draftLosesBlocks(draft, initial)) {
+      // Never applied: it would remove blocks the older version could not show (see the bar below).
+      setOlderDraft(draft);
+    } else if (draft && Object.keys(contentPatch(initial, draft.article)).length) {
       if (draft.base === initial.updated_at) {
         articleRef.current = { ...draft.article, updated_at: initial.updated_at };
         setArticle(articleRef.current);
@@ -510,7 +523,7 @@ function DesignerStudio({ articleId }: { articleId: string }) {
       return;
     }
     flushEditing();
-    const block: Block = type === "space" ? { ...newBlock("divider"), style: "space", spaceBefore: "none" } as Block : type === "lines" ? { ...newBlock("divider"), style: "lines", lines: LINES_RANGE.default } as Block : type === "subheading" ? { ...newBlock("heading"), level: "subheading" } as Block : type.startsWith("callout-") ? { ...newBlock("text"), callout: type.slice(8) as CalloutVariant, align: "left" } as Block : newBlock(type as BlockType);
+    const block: Block = type === "space" ? { ...newBlock("divider"), style: "space", spaceBefore: "none" } as Block : type === "subheading" ? { ...newBlock("heading"), level: "subheading" } as Block : type.startsWith("callout-") ? { ...newBlock("text"), callout: type.slice(8) as CalloutVariant, align: "left" } as Block : newBlock(type as BlockType);
     apply((article) => ({ ...article, pages: insertBlock(article.pages, pageId, index, block) }));
     setSelectedId(block.id);
     if (type === "image" || type === "image-text") setImageTarget({ kind: "block", blockId: block.id });
@@ -858,6 +871,19 @@ function DesignerStudio({ articleId }: { articleId: string }) {
           <button type="button" className="ws-button is-small" onClick={toggleBatchMode}>Done</button>
         </div>
       </> : null}
+      {olderDraft ? <div className="ct-notice is-error" role="alert">
+        <p>This device has unsaved changes made with an older version of Heuresis, which could not show every block of this article. They were not applied, so nothing was removed.</p>
+        <span className="ct-row">
+          <button type="button" className="ws-button is-small is-primary" onClick={() => void (async () => {
+            const copy = await createArticle({ ...olderDraft.article, id: crypto.randomUUID(), title: `${articleTitle(olderDraft.article)} (older version)`, status: "draft", published_at: null, created_at: new Date().toISOString(), updated_at: new Date().toISOString() });
+            catalogue.articleSaved(copy);
+            clearDraft(catalogue.userId, article.id);
+            setOlderDraft(null);
+            workspace.toast("The older changes were saved as a separate draft.");
+          })().catch((cause) => workspace.toast(catalogueError(cause), { tone: "error" }))}>Keep them as a separate draft</button>
+          <button type="button" className="ws-button is-small" onClick={() => { clearDraft(catalogue.userId, article.id); setOlderDraft(null); }}>Discard them</button>
+        </span>
+      </div> : null}
       {notice ? <div className="ct-notice" role="status">
         <div>{notice.map((line) => <p key={line}>{line}</p>)}</div>
         <button type="button" className="ws-icon-button" aria-label="Dismiss" onClick={() => { setNotice(null); clearDesignerNotice(article.id); }}><X size={15} /></button>

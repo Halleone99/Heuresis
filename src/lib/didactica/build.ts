@@ -9,7 +9,7 @@
  * text with tables, ruled writing space): every block stays editable in the designer.
  */
 import {
-  blankArticle, clonePageWithNewIds, newBlock, newPage, openingBlock, uid,
+  blankArticle, clonePageWithNewIds, isStudyArticle, newBlock, newPage, openingBlock, uid,
   type Block, type CatalogueArticle, type DetailItem, type DetailsBlock, type DividerBlock, type HeadingBlock, type TextBlock,
 } from "../catalogue/model";
 import { ADDED_LABEL, type ParsedDidactica, type ParsedSection } from "./format";
@@ -246,9 +246,9 @@ export function templateFromArticle(source: CatalogueArticle, userId: string, co
   };
 }
 
-/** Whether an article was made with Didactica (it has a Details block). */
-export function isDidacticaArticle(article: Pick<CatalogueArticle, "pages">) {
-  return article.pages.some((page) => page.blocks.some((block) => block.type === "details"));
+/** Whether an article is a Didactica document (made from a template, or with a Details block). */
+export function isDidacticaArticle(article: Pick<CatalogueArticle, "pages" | "source_label">) {
+  return isStudyArticle(article);
 }
 
 /** Instructions for an external assistant (Claude, ChatGPT…) that produce Didactica Markdown. */
