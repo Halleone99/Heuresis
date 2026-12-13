@@ -755,7 +755,10 @@ const scenarios = {
     check(/Publius Quinctilius Varus/.test(text) && /Varusschlacht gilt als Wendepunkt/.test(text), "English and German text is selectable");
     check(/Битва в Тевтобургском лесу/.test(text), "Russian text is selectable, with its word spaces");
     check(/条顿堡森林战役/.test(text), "Chinese text is selectable");
-    check(/AUGUSTUS, ACCORDING TO SUETONIUS/.test(text), "small capitals are exported as written on the page");
+    // Whether the PDF's text layer carries the CSS capitals or the typed case depends on the
+    // Chromium build (stable Chrome: capitals; Playwright's Chromium on CI: as typed). Either way
+    // the attribution must be there, whole and searchable.
+    check(/AUGUSTUS, ACCORDING TO SUETONIUS|Augustus, according to Suetonius/.test(text), "the small-capital attribution is exported whole and searchable");
     const fonts = execFileSync("pdffonts", [path], { encoding: "utf8" });
     check(/EBGaramond/.test(fonts) && /LibreCaslonDisplay/.test(fonts) && /NotoSerifSC/.test(fonts) && !/\bno\s+no\b.*Type 1/.test(fonts), "the fonts are embedded (EB Garamond, Libre Caslon Display, Noto Serif SC)");
     check(/\/Subtype\s*\/Image/.test(bytes.toString("latin1")), "the picture is embedded");
