@@ -1,0 +1,175 @@
+/* Didactica — the study-sheet look of Catalogue documents that carry a Details block
+   (".ap-study" on the page). One shared foundation for every template: a compact
+   A4 sheet, a quiet header line, clear section titles and readable vocabulary tables.
+   Like article.css, everything inside a page must be paintable by the PDF exporter:
+   solid colours, borders, text and the vector mark. No gradients, shadows or
+   pseudo-element text. */
+
+/* ---------------------------------------------------------------- tokens */
+.ap-page.ap-study {
+  --ap-gap: 4.2mm;
+  --ap-tint: rgba(164, 125, 88, .10);
+  --ap-tint-soft: rgba(164, 125, 88, .045);
+  --ap-mark-tile: #630D19; --ap-mark-glyph: #F8EDDC;
+}
+.ap-page.ap-study.ap-type-archive { --ap-size: 9.8pt; --ap-leading: 1.55; }
+/* White paper: the Heuresis bordeaux as the single accent colour. */
+.ap-page.ap-study.ap-colour-white {
+  --ap-accent: #7B2D35; --ap-rule: rgba(123, 45, 53, .38); --ap-hair: #E4E0DC;
+  --ap-tint: #F5F0EE; --ap-tint-soft: #FBF9F8; --ap-muted: #6B635D;
+}
+.ap-page.ap-study.ap-colour-dark { --ap-tint: rgba(181, 150, 112, .13); --ap-tint-soft: rgba(181, 150, 112, .05); }
+/* Black and white (printer-friendly): no tints, grey rules, the mark in ink. */
+.ap-page.ap-study.ap-study-mono {
+  --ap-accent: #3A3632; --ap-rule: #A9A49E; --ap-hair: #CFCBC6; --ap-muted: #57524D;
+  --ap-tint: transparent; --ap-tint-soft: transparent;
+  --ap-mark-tile: transparent; --ap-mark-glyph: var(--ap-ink);
+  --ap-red: #3A3632; --ap-blue: #3A3632; --ap-green: #3A3632; --ap-amber: #3A3632; --ap-purple: #3A3632;
+}
+
+/* ---------------------------------------------------------------- opening */
+.ap-study .ap-heading.is-opening { padding-top: 0; }
+.ap-study .ap-heading.is-opening .ap-kicker { margin-bottom: 2.2mm; color: var(--ap-accent); }
+.ap-study .ap-heading.is-opening .ap-title { font-size: 21pt; line-height: 1.12; letter-spacing: -.01em; }
+.ap-study.ap-type-classical .ap-heading.is-opening .ap-title,
+.ap-study.ap-type-literary .ap-heading.is-opening .ap-title { font-size: 25pt; }
+.ap-study .ap-heading.is-opening .ap-subtitle { margin-top: 1.4mm; font-size: 11pt; }
+.ap-study .ap-heading.is-opening .ap-byline { margin-top: 2mm; }
+.ap-study .ap-heading.is-opening .ap-standfirst { margin-top: 3mm; font-size: 1.04em; }
+.ap-study .ap-heading.is-opening .ap-opening-rule { display: none; }
+.ap-study .ap-heading.is-opening + .ap-details:not([data-space]) { margin-top: 4.2mm; }
+
+/* ---------------------------------------------------------------- details line */
+.ap-details-row {
+  display: flex; align-items: center; gap: 4mm;
+  padding: 1.7mm 0; border-top: .6pt solid var(--ap-rule); border-bottom: .5pt solid var(--ap-hair);
+}
+.ap-details-items { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 6.5mm; row-gap: 1mm; flex: 1; min-width: 0; }
+.ap-detail { display: inline-flex; align-items: baseline; gap: 1.6mm; min-width: 0; }
+.ap-detail-label {
+  font-family: var(--ap-meta); font-size: 6.3pt; font-weight: 600; line-height: 1.3;
+  letter-spacing: .14em; text-transform: uppercase; color: var(--ap-muted);
+}
+.ap-detail-value { font-family: var(--ap-meta); font-size: 8.2pt; font-weight: 500; line-height: 1.3; color: var(--ap-ink); }
+.ap-type-classical .ap-detail-value, .ap-type-literary .ap-detail-value { font-size: 9.4pt; }
+.ap-page.is-editing .ap-detail[data-empty="true"] .ap-detail-label { opacity: .6; }
+.ap-page.is-editing .ap-detail-value:empty, .ap-page.is-editing .ap-detail-label:empty { min-width: 6mm; }
+.ap-mark { display: inline-block; flex: none; line-height: 0; }
+.ap-mark svg { display: block; width: 100%; height: 100%; }
+.ap-mark-tile { fill: var(--ap-mark-tile, #630D19); }
+.ap-mark-glyph { fill: var(--ap-mark-glyph, #F8EDDC); }
+.ap-details-mark { width: 5.2mm; height: 5.2mm; }
+
+/* ---------------------------------------------------------------- sections */
+.ap-study .ap-block:not([data-space]) + .ap-heading.is-section:not([data-space]) { margin-top: 6.4mm; }
+.ap-study .ap-heading.is-section + .ap-block:not([data-space]) { margin-top: 2.2mm; }
+.ap-study .ap-heading.is-section .ap-section-title {
+  padding-bottom: 1.1mm; border-bottom: .5pt solid var(--ap-hair);
+  font-family: var(--ap-meta); font-size: 7.6pt; font-weight: 600; line-height: 1.3;
+  letter-spacing: .15em; text-transform: uppercase; color: var(--ap-accent);
+}
+.ap-study.ap-type-classical .ap-heading.is-section .ap-section-title,
+.ap-study.ap-type-literary .ap-heading.is-section .ap-section-title { font-size: 8.6pt; }
+.ap-study .ap-heading.is-section .ap-kicker { margin-bottom: 1mm; }
+.ap-study .ap-heading.is-subheading .ap-section-title { font-size: 10.4pt; }
+.ap-study .ap-heading.is-subheading + .ap-block:not([data-space]) { margin-top: 1.4mm; }
+
+/* ---------------------------------------------------------------- text */
+.ap-study .ap-text-body p + p { margin-top: .45em; }
+.ap-study .ap-text-body h3 { margin: .95em 0 .25em; font-family: var(--ap-text); font-style: normal; font-weight: var(--ap-strong); font-size: 1.04em; color: var(--ap-ink); }
+.ap-study .ap-text-body h4 { margin: .9em 0 .2em; }
+.ap-study .ap-text-body > :is(h2, h3, h4):first-child { margin-top: 0; }
+.ap-study :is(.ap-text-body) :is(ul, ol) { margin: .25em 0; padding-left: 1.25em; }
+.ap-study :is(.ap-text-body) li + li { margin-top: .18em; }
+.ap-study .ap-text-body blockquote[data-callout] { margin: .55em 0; padding: 1.6mm 3mm; background: var(--ap-tint-soft); }
+
+/* Vocabulary and expression tables (Heuresis "study" table style). */
+.ap-study .ap-text-body table { margin: 0; font-size: .96em; line-height: 1.38; }
+.ap-study .ap-text-body :is(th, td) { padding: 1.25mm 2.4mm; border-bottom: .5pt solid var(--ap-hair); }
+.ap-study .ap-text-body th {
+  padding-top: 1.1mm; padding-bottom: 1.1mm; background: var(--ap-tint); border-bottom: .7pt solid var(--ap-rule);
+  font-family: var(--ap-meta); font-size: 6.4pt; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--ap-muted);
+}
+.ap-study .ap-text-body table[data-table-style="study"] td:first-child { font-weight: var(--ap-strong); font-size: 1.08em; color: var(--ap-ink); }
+.ap-study .ap-text-body table[data-table-style="study"] tbody tr:nth-child(even) td { background: var(--ap-tint-soft); }
+.ap-study .ap-text-body table[data-table-style="striped"] tbody tr:nth-child(even) td { background: var(--ap-tint-soft); }
+.ap-study .ap-text-body table + :is(p, ul, ol) { margin-top: .6em; }
+/* An empty row of a template table keeps a writing height. */
+.ap-study .ap-text-body td:empty::after { content: ""; display: inline-block; height: 1.25em; }
+
+/* Callouts: "Added · not in the source" is a comment callout. */
+.ap-study .ap-text[data-callout] { padding: 1.9mm 3.2mm; }
+.ap-study .ap-text[data-callout] .ap-callout-label { font-size: 6.4pt; margin-bottom: .7mm; }
+.ap-study .ap-text[data-callout="comment"] { background: var(--ap-tint-soft); border-left: .9pt solid var(--ap-rule); }
+.ap-study .ap-heading.is-section + .ap-text + .ap-text[data-callout]:not([data-space]),
+.ap-study .ap-text + .ap-text[data-callout="comment"]:not([data-space]) { margin-top: 2.2mm; }
+
+/* ---------------------------------------------------------------- ruled writing space */
+.ap-lines { display: block; padding-top: .5mm; }
+.ap-line { display: block; height: 7.6mm; border-bottom: .5pt solid var(--ap-rule); }
+.ap-page:not(.ap-study) .ap-line { border-bottom-color: var(--ap-hair); }
+.ap-study .ap-line { border-bottom-color: var(--ap-hair); }
+.ap-study.ap-study-mono .ap-line { border-bottom-color: #BDB8B2; }
+
+/* ================================================================= app interface */
+.dd-create { display: grid; gap: 18px; }
+.dd-head { display: flex; align-items: center; gap: 10px; }
+.dd-head p { margin: 0; }
+.dd-step h3 {
+  margin: 0 0 8px; color: var(--ws-muted); font: 600 11px/1.3 var(--ws-sans); letter-spacing: .08em; text-transform: uppercase;
+}
+.dd-templates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.dd-template-group { display: grid; gap: 6px; align-content: start; }
+.dd-template-group.dd-saved { grid-column: 1 / -1; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+.dd-saved .dd-group-label { grid-column: 1 / -1; }
+.dd-group-label { color: var(--ws-ink); font: 600 12.5px/1.3 var(--ws-sans); }
+.dd-template, .dd-mode {
+  display: grid; gap: 2px; padding: 9px 12px; text-align: left; cursor: pointer;
+  border: 1px solid var(--ws-line); border-radius: 10px; background: var(--ws-surface); color: var(--ws-ink);
+  font: 400 12.5px/1.4 var(--ws-sans);
+}
+.dd-template strong, .dd-mode strong { font-weight: 600; font-size: 13px; }
+.dd-template span, .dd-mode span { color: var(--ws-muted); }
+.dd-template:hover, .dd-mode:hover { border-color: var(--ws-accent-line, var(--ws-accent)); }
+.dd-template.is-on, .dd-mode.is-on { border-color: var(--ws-accent); background: var(--ws-accent-soft); box-shadow: inset 0 0 0 1px var(--ws-accent); }
+.dd-fields { display: grid; gap: 10px; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); }
+.dd-fields-row { grid-column: 1 / -1; display: grid; gap: 10px; grid-template-columns: minmax(0, .8fr) minmax(0, 1.25fr) minmax(0, 1.2fr) minmax(0, 1fr); }
+.dd-fields input, .dd-foot select { width: 100%; }
+.dd-modes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.dd-mode { grid-template-columns: auto 1fr; column-gap: 10px; align-items: start; }
+.dd-mode svg { grid-row: span 2; margin-top: 2px; color: var(--ws-accent); }
+.dd-paste { display: grid; gap: 8px; margin-top: 10px; }
+.dd-howto { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; margin: 0; padding-left: 18px; color: var(--ws-muted); font: 400 12.5px/1.4 var(--ws-sans); }
+.dd-howto li::marker { color: var(--ws-accent); font-weight: 600; }
+.dd-howto li:first-child { display: flex; gap: 6px; align-items: center; }
+.dd-prompt, .dd-input {
+  width: 100%; box-sizing: border-box; padding: 10px 12px; resize: vertical;
+  border: 1px solid var(--ws-line); border-radius: 10px; background: var(--ws-raised, var(--ws-surface)); color: var(--ws-ink);
+  font: 400 12.5px/1.5 var(--ws-mono, ui-monospace, monospace);
+}
+.dd-prompt { color: var(--ws-muted); }
+.dd-recognised { margin: 0; color: var(--ws-good, #2f6b3c); font: 500 12.5px/1.45 var(--ws-sans); }
+.dd-recognised.is-problem { color: var(--ws-bad, #a03a2e); }
+.dd-foot { display: flex; align-items: end; justify-content: space-between; gap: 14px; padding-top: 14px; border-top: 1px solid var(--ws-line); }
+.dd-foot .ct-field, .dd-foot > label { flex: 0 1 280px; }
+.dd-create-button { min-height: 38px; padding: 0 18px; }
+.ct-choices:has(.ct-choice-didactica) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.dd-save-template { display: grid; gap: 4px; padding-top: 6px; border-top: 1px solid var(--ws-line); }
+.dd-save-template p, .dd-template-note { margin: 0; }
+
+/* Export preferences */
+.dd-export { display: grid; grid-template-columns: minmax(0, 1fr) 236px; gap: 20px; align-items: start; }
+.dd-export-options { display: grid; gap: 8px; }
+.dd-export-options p { margin: 6px 0 0; }
+.dd-export-preview { margin: 0; padding: 0; border: 1px solid var(--ws-line); border-radius: 4px; overflow: hidden; background: #fff; }
+
+@media (max-width: 720px) {
+  .dd-templates, .dd-modes, .dd-fields { grid-template-columns: minmax(0, 1fr); }
+  .dd-fields-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dd-foot { flex-direction: column; align-items: stretch; }
+  .dd-foot .ct-field, .dd-foot > label { flex: none; }
+  .dd-create-button { width: 100%; }
+  .dd-export { grid-template-columns: minmax(0, 1fr); }
+  .dd-export-preview { max-width: 236px; justify-self: center; }
+  .ct-choices:has(.ct-choice-didactica) { grid-template-columns: minmax(0, 1fr); }
+}

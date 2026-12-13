@@ -166,7 +166,9 @@ function cutPoints(body: HTMLElement): Cut[] {
   let firstInBlock = new WeakSet<Element>();
   while (walker.nextNode()) {
     const node = walker.currentNode as Text;
-    const block = node.parentElement?.closest("p, li, h2, h3, h4, td, th, blockquote") ?? body;
+    // A table row is one unit: it is divided neither inside a cell nor between its cells.
+    const row = node.parentElement?.closest("tr");
+    const block = row ?? node.parentElement?.closest("p, li, h2, h3, h4, td, th, blockquote") ?? body;
     const path = pathTo(node, body);
     const text = node.data;
     for (let index = 0; index < text.length; index += 1) {
@@ -178,6 +180,13 @@ function cutPoints(body: HTMLElement): Cut[] {
       firstInBlock.add(block);
       // Never divide inside a table row or a heading.
       if (!atBlockStart && block.closest("table, h2, h3, h4")) continue;
+      // A table moves whole, or divides between rows with its header and at least two rows
+      // on this page and two on the next (where the header is repeated, see partAt).
+      if (row) {
+        const rows = Array.from(row.closest("table")?.rows ?? []);
+        const at = rows.indexOf(row as HTMLTableRowElement);
+        if (at > 0 && (at < 3 || at > rows.length - 2)) continue;
+      }
       cuts.push({ path, offset: index, midParagraph: !atBlockStart });
     }
   }
@@ -193,13 +202,20 @@ function partAt(body: HTMLElement, cut: Cut, keep: "before" | "after"): HTMLElem
   const item = node.parentElement?.closest("li");
   // A cut between top-level items should leave neither page with an empty item.
   const betweenItems = item && !cut.midParagraph && item.parentElement?.parentElement === clone;
+  // A cut in a table falls before a whole row; at the header row, before the whole table.
+  const row = node.parentElement?.closest("tr");
+  const table = row?.closest("table") ?? null;
+  const rowIndex = row && table ? Array.from(table.rows).indexOf(row as HTMLTableRowElement) : -1;
+  const boundary: Element | null = !row || !table ? null : rowIndex === 0 ? (table.closest(".nb-table-scroll") ?? table) : row;
   if (keep === "before") {
-    if (betweenItems) range.setStartBefore(item);
+    if (boundary) range.setStartBefore(boundary);
+    else if (betweenItems) range.setStartBefore(item);
     else range.setStart(node, cut.offset);
     range.setEnd(clone, clone.childNodes.length);
   } else {
     range.setStart(clone, 0);
-    if (betweenItems) range.setEndBefore(item);
+    if (boundary) range.setEndBefore(boundary);
+    else if (betweenItems) range.setEndBefore(item);
     else range.setEnd(node, cut.offset);
   }
   // Continue an ordered list with the right number on the next page.
@@ -211,7 +227,10 @@ function partAt(body: HTMLElement, cut: Cut, keep: "before" | "after"): HTMLElem
       if (position > 0) list.setAttribute("start", String(start + position));
     }
   }
+  // The continuation of a divided table repeats its header row.
+  const header = keep === "after" && table && rowIndex > 0 ? table.rows[0]?.cloneNode(true) : null;
   range.deleteContents();
+  if (header && row?.parentElement) row.parentElement.insertBefore(header, row);
   return clone;
 }
 
@@ -326,12 +345,28 @@ function joinable(previous: Block | undefined, next: Block | undefined): next is
   return previous?.type === "text" && next?.type === "text" && Boolean(next.continued)
     && previous.columns === next.columns && previous.callout === next.callout && previous.calloutLabel === next.calloutLabel;
 }
+const TABLE_ROW = /^\s*\|/;
+const TABLE_DIVIDER = /^\s*\|?\s*:?-{3,}/;
+/** A table continued from the previous part repeats its header: drop it when the parts join again. */
+function withoutRepeatedHeader(previous: string, next: string) {
+  const before = previous.trimEnd().split("\n");
+  if (!TABLE_ROW.test(before[before.length - 1] ?? "")) return next;
+  const lines = next.split("\n");
+  const start = /^\{table:(plain|striped|study)\}\s*$/.test(lines[0] ?? "") ? 1 : 0;
+  if (!TABLE_ROW.test(lines[start] ?? "") || !TABLE_DIVIDER.test(lines[start + 1] ?? "")) return next;
+  let headerAt = -1;
+  for (let index = before.length - 2; index >= 0; index -= 1) {
+    if (!TABLE_ROW.test(before[index])) break;
+    if (TABLE_DIVIDER.test(before[index + 1])) { headerAt = index; break; }
+  }
+  return headerAt >= 0 && before[headerAt].trim() === lines[start].trim() ? lines.slice(start + 2).join("\n") : next;
+}
 function joinText(previous: TextBlock, next: TextBlock): TextBlock {
   if (next.continued === true) {
     // The division fell inside a paragraph (or a list item): rejoin it with a space.
     return { ...previous, content: `${previous.content.trimEnd()} ${next.content.trimStart().replace(ITEM_START, "")}` };
   }
-  return { ...previous, content: `${previous.content.trimEnd()}\n${next.content.trimStart()}` };
+  return { ...previous, content: `${previous.content.trimEnd()}\n${withoutRepeatedHeader(previous.content, next.content.trimStart())}` };
 }
 /** Joins neighbouring parts of a divided text within one page. */
 export function mergeFragments(blocks: Block[]): Block[] {

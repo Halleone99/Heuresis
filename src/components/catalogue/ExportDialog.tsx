@@ -1,13 +1,16 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Download, FileCheck2, TriangleAlert } from "lucide-react";
 import { articleTitle, emptyPictureFrames, type CatalogueArticle, type CatalogueVolume } from "../../lib/catalogue/model";
 import { safeFileName, savePdfFile } from "../../lib/catalogue/save";
 import { catalogueError } from "../../lib/catalogue/store";
 import { useCatalogue } from "./CatalogueData";
-import { Dialog, formatDate } from "./parts";
+import { Dialog, PageThumb, formatDate } from "./parts";
+import { isDidacticaArticle } from "../../lib/didactica/build";
+import { applyExportPrefs, loadExportPrefs, saveExportPrefs, type DidacticaExportPrefs } from "../../lib/didactica/exportPrefs";
 import { layoutForExport, layoutVolumeFrontMatter } from "./stage";
 
 type Phase =
+  | { kind: "prefs" }
   | { kind: "working"; message: string }
   | { kind: "overflow"; items: Array<{ article: CatalogueArticle; pages: number[] }> }
   | { kind: "missing"; count: number }
@@ -26,12 +29,25 @@ export function ExportDialog({ articles, title, author, volume, onClose, onFixOv
   onFixOverflow?: (article: CatalogueArticle, firstPage: number) => void;
 }) {
   const catalogue = useCatalogue();
-  const [phase, setPhase] = useState<Phase>({ kind: "working", message: "Preparing the pages…" });
+  // A single Didactica document first shows its export preferences and a preview.
+  const study = !volume && articles.length === 1 && isDidacticaArticle(articles[0]);
+  const [prefs, setPrefsState] = useState<DidacticaExportPrefs>(() => loadExportPrefs(catalogue.userId));
+  const setPref = (name: keyof DidacticaExportPrefs, value: boolean) => setPrefsState((current) => {
+    const next = { ...current, [name]: value };
+    saveExportPrefs(catalogue.userId, next);
+    return next;
+  });
+  const [go, setGo] = useState(!study);
+  const [phase, setPhase] = useState<Phase>(study ? { kind: "prefs" } : { kind: "working", message: "Preparing the pages…" });
   const started = useRef(false);
+  const exported = useMemo(() => (study ? [applyExportPrefs(articles[0], prefs)] : articles), [articles, prefs, study]);
+  const exportedRef = useRef(exported);
+  exportedRef.current = exported;
 
   useEffect(() => {
-    if (started.current) return;
+    if (!go || started.current) return;
     started.current = true;
+    const articles = exportedRef.current;
     void (async () => {
       try {
         const { pagesToPdf, mergePdfs } = await import("../../lib/catalogue/pdf/export");
@@ -89,14 +105,34 @@ export function ExportDialog({ articles, title, author, volume, onClose, onFixOv
         setPhase({ kind: "error", message: catalogueError(cause) });
       }
     })();
-  }, [articles, author, catalogue, title, volume]);
+  }, [go, author, catalogue, title, volume]);
 
   const busy = phase.kind === "working";
+  const original = (article: CatalogueArticle) => articles.find((row) => row.id === article.id) ?? article;
+  const preview = exported[0];
   return <Dialog title="Export PDF" onClose={() => { if (!busy) onClose(); }} label="Export PDF"
-    actions={busy ? undefined : <>
+    actions={busy ? undefined : phase.kind === "prefs" ? <>
+      <button type="button" className="ws-button" onClick={onClose}>Cancel</button>
+      <button type="button" className="ws-button is-primary" onClick={() => { setPhase({ kind: "working", message: "Preparing the pages…" }); setGo(true); }}><Download size={14} /> Export PDF</button>
+    </> : <>
       {phase.kind === "done" ? <button type="button" className="ws-button" onClick={() => void savePdfFile(phase.bytes, phase.fileName)}><Download size={14} /> Save again</button> : null}
       <button type="button" className={`ws-button ${phase.kind === "done" ? "is-primary" : ""}`} onClick={onClose}>{phase.kind === "done" ? "Done" : "Close"}</button>
     </>}>
+    {phase.kind === "prefs" && preview ? <div className="dd-export">
+      <div className="dd-export-options" role="group" aria-label="Include in the PDF">
+        {([
+          ["logo", "Heuresis mark"], ["date", "Date"], ["source", "Source and lesson"],
+          ["pageNumbers", preview.pages.length > 1 ? "Page numbers" : "Page numbers (only with more than one page)"],
+          ["printFriendly", "Printer-friendly: white paper, black and white"],
+        ] as Array<[keyof DidacticaExportPrefs, string]>).map(([name, label]) => <label key={name} className="ct-check">
+          <input type="checkbox" checked={prefs[name]} onChange={(event) => setPref(name, event.target.checked)} /> {label}
+        </label>)}
+        <p className="ct-quiet">A4 · {preview.pages.length} {preview.pages.length === 1 ? "page" : "pages"}. These choices are remembered on this device; the document itself does not change.</p>
+      </div>
+      <figure className="dd-export-preview" aria-label="Preview of the first page">
+        <PageThumb article={preview} page={preview.pages[0]} pageIndex={0} width={236} {...catalogue.labelFor(preview)} />
+      </figure>
+    </div> : null}
     {phase.kind === "working" ? <div className="ct-busy" role="status"><span className="ws-spinner" /> {phase.message}</div> : null}
     {phase.kind === "done" ? <div className="ct-export-result" role="status">
       <FileCheck2 size={22} strokeWidth={1.5} />
@@ -110,7 +146,7 @@ export function ExportDialog({ articles, title, author, volume, onClose, onFixOv
       <p>Some pages have more content than fits above their bottom margin. The PDF was not made, so nothing is cut off.</p>
       <ul>{phase.items.map((item) => <li key={item.article.id}>{articles.length > 1 ? <strong>{articleTitle(item.article)}: </strong> : null}
         {item.pages.length === 1 ? "page" : "pages"} {item.pages.map((page) => page + 1).join(", ")}
-        {onFixOverflow ? <button type="button" className="ws-button is-small is-primary" onClick={() => { onFixOverflow(item.article, item.pages[0]); onClose(); }}>Move overflow to the following pages</button> : null}
+        {onFixOverflow ? <button type="button" className="ws-button is-small is-primary" onClick={() => { onFixOverflow(original(item.article), item.pages[0]); onClose(); }}>Move overflow to the following pages</button> : null}
       </li>)}</ul>
       {!onFixOverflow ? <p className="ct-quiet">Open the article in the designer to move the extra content onto the next page.</p> : null}
     </div> : null}

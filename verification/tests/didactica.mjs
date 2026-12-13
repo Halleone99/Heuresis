@@ -1,0 +1,284 @@
+// Didactica — lesson documents from templates in the Catalogue, end to end in the browser
+// against the local PostgreSQL + PostgREST harness (see verification/README.md).
+//   node tests/didactica.mjs              (all scenarios)
+//   node tests/didactica.mjs chinese      (scenarios whose name contains "chinese")
+// Screenshots and exported PDFs: screenshots/didactica/. PDF checks use poppler when installed.
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdirSync, readFileSync, rmSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { check, launch, signIn, sql } from "./lib.mjs";
+
+const here = fileURLToPath(new URL("..", import.meta.url));
+const SHOTS = `${here}screenshots/didactica`;
+mkdirSync(SHOTS, { recursive: true });
+const only = process.argv[2] ?? "";
+const PDF_TOOLS = spawnSync("pdftotext", ["-v"]).status === 0;
+const PHONE = { width: 412, height: 915 };
+const fixture = (name) => readFileSync(`${here}fixtures/didactica/${name}.md`, "utf8");
+
+function restore() {
+  execFileSync("./db.sh", ["restore", "heuresis_showcase"], { cwd: here, stdio: "ignore" });
+  rmSync(`${here}storage`, { recursive: true, force: true });
+}
+const shot = (page, name, options = {}) => page.screenshot({ path: `${SHOTS}/${name}.png`, ...options });
+async function articles() {
+  return JSON.parse(await sql(`select coalesce(json_agg(a order by created_at), '[]') from (select a.id, a.title, a.subtitle, a.source_kind, a.source_label, a.typography_preset, a.colour_preset, a.page_numbers, a.pages, s.name as collection, a.created_at from catalogue_articles a left join catalogue_subjects s on s.id = a.subject_id where a.deleted_at is null) a`));
+}
+const blocksOf = (article) => article.pages.flatMap((page) => page.blocks);
+const sections = (article) => blocksOf(article).filter((block) => block.type === "heading" && block.level === "section").map((block) => block.text);
+
+async function openCatalogue(page) {
+  await page.click('.hw-sections button:has-text("Catalogue")');
+  await page.mouse.move(1000, 600);
+  await page.waitForSelector(".ct-library", { timeout: 20000 });
+}
+async function openDidactica(page) {
+  await page.click('button.ct-create:has-text("New article")');
+  await page.click('.ct-choice:has-text("Didactica template")');
+  await page.waitForSelector(".dd-create");
+}
+async function pickTemplate(page, language, name) {
+  await page.locator(".dd-template-group").filter({ has: page.locator(".dd-group-label", { hasText: language }) })
+    .locator(".dd-template", { hasText: name }).click();
+}
+async function waitSaved(page) {
+  await page.waitForFunction(() => document.querySelector(".ct-save")?.textContent === "Saved", null, { timeout: 20000 });
+}
+async function createFromPaste(page, { language, template, file, shotName }) {
+  if (!(await page.locator(".dd-create").count())) await openDidactica(page);
+  await pickTemplate(page, language, template);
+  await page.click('.dd-mode:has-text("Paste prepared content")');
+  await page.fill(".dd-input", fixture(file));
+  await page.waitForSelector(".dd-recognised");
+  if (shotName) await shot(page, shotName);
+  await page.click(".dd-create-button");
+  await page.waitForSelector(".ct-studio .ct-page-slot", { timeout: 30000 });
+  await waitSaved(page);
+  await page.waitForTimeout(600);
+}
+async function exportPdf(page, name, { setPrefs, prefsShot } = {}) {
+  await page.locator('.ct-bar-button:has-text("Export PDF")').click();
+  await page.waitForSelector(".dd-export");
+  if (setPrefs) for (const [label, on] of setPrefs) {
+    const box = page.locator(".dd-export-options label", { hasText: label }).locator("input");
+    if ((await box.isChecked()) !== on) await box.click();
+  }
+  await page.waitForTimeout(500);
+  if (prefsShot) await shot(page, prefsShot);
+  const download = page.waitForEvent("download", { timeout: 120000 }).catch((error) => error);
+  await page.locator(".ws-dialog-actions button", { hasText: "Export PDF" }).click();
+  const file = await download;
+  if (file instanceof Error) throw new Error(`no PDF: ${(await page.locator(".ws-dialog").last().innerText()).slice(0, 300)}`);
+  const path = `${SHOTS}/${name}.pdf`;
+  await file.saveAs(path);
+  await page.waitForSelector(".ct-export-result");
+  await page.locator(".ws-dialog-actions button", { hasText: "Done" }).click();
+  if (PDF_TOOLS) execFileSync("pdftoppm", ["-png", "-r", "110", path, `${SHOTS}/${name}-page`]);
+  return path;
+}
+const pdfText = (path) => (PDF_TOOLS ? execFileSync("pdftotext", ["-layout", path, "-"], { encoding: "utf8" }) : "");
+const pdfPages = (path) => (PDF_TOOLS ? Number(/Pages:\s+(\d+)/.exec(execFileSync("pdfinfo", [path], { encoding: "utf8" }))?.[1] ?? 0) : 0);
+const pdfFonts = (path) => (PDF_TOOLS ? execFileSync("pdffonts", [path], { encoding: "utf8" }) : "");
+const squash = (text) => text.replace(/\s+/g, "");
+
+const scenarios = [
+  ["german preparation: paste, edit, reopen, export", async () => {
+    restore();
+    const { browser, page, errors } = await launch({ width: 1440, height: 900 });
+    try {
+      await signIn(page);
+      await openCatalogue(page);
+      await openDidactica(page);
+      await shot(page, "01-didactica-templates");
+      await createFromPaste(page, { language: "German", template: "Lesson preparation", file: "german-preparation", shotName: "02-german-preparation-paste" });
+      await shot(page, "03-german-preparation-designer");
+      let [doc] = await articles();
+      check(doc.title === "Über Umweltschutz sprechen", "title from the pasted header");
+      check(doc.collection === "Didactica", "saved in the Didactica collection (created on first use)");
+      check(sections(doc).join(" | ") === "Topic and objectives | Essential vocabulary | Useful expressions | Grammar | Questions to prepare | Notes", "template sections in order");
+      check(blocksOf(doc).some((b) => b.type === "text" && b.callout === "comment" && /Added/.test(b.calloutLabel)), "the AI addition is a labelled block");
+      check(await page.locator(".ct-live-page .ap-details-row").count() === 1, "one Details line on the page");
+
+      // Edit: write in a section and add ruled lines below it.
+      const objectives = page.locator(".ct-live-page .ap-text:not([data-callout]) .ap-text-body.ap-editable > p").first();
+      await objectives.click();
+      await page.keyboard.press("End");
+      await page.keyboard.type(" Mein Ziel: drei Vorschläge machen.");
+      await page.locator(".ct-block-toolbar [aria-label='More block actions']").click();
+      await page.getByRole("menuitem", { name: "Add block below" }).click();
+      await page.locator(".ct-add-menu button", { hasText: "Writing lines" }).click();
+      await page.waitForTimeout(500);
+      await shot(page, "04-german-preparation-edited");
+      // The added lines push page 1 past its margin: the designer says so and moves the overflow in one click.
+      check(await page.locator(".ct-overflow-pill").isVisible(), "overflow is flagged after the insertion");
+      await page.locator(".ct-overflow-pill").click();
+      await page.locator("button:has-text('Move overflow to next page')").first().click();
+      await page.waitForTimeout(1200);
+      check(!(await page.locator(".ct-overflow-pill").isVisible()), "overflow moved to the next page");
+      await waitSaved(page);
+      [doc] = await articles();
+      const index = blocksOf(doc).findIndex((b) => b.type === "text" && b.content.includes("drei Vorschläge"));
+      check(index > 0, "typed text saved");
+      check(blocksOf(doc)[index + 1]?.type === "divider" && blocksOf(doc)[index + 1]?.style === "lines", "inserted writing lines saved right below");
+
+      // Reopen after a reload.
+      await page.reload();
+      await page.waitForSelector(".ct-studio .ct-page-slot", { timeout: 30000 });
+      await page.waitForTimeout(800);
+      check(await page.locator(".ct-live-page", { hasText: "drei Vorschläge" }).count() > 0, "reopened with the edit");
+
+      const path = await exportPdf(page, "german-preparation", { prefsShot: "05-german-preparation-export" });
+      if (PDF_TOOLS) {
+        const text = pdfText(path);
+        check(/Über Umweltschutz sprechen/.test(text), "PDF: title");
+        check(/16 December 2026/.test(text) && /Lingoda/.test(text), "PDF: date and source by default");
+        check(/die Umwelt/.test(text) && /Meiner Meinung nach/.test(text), "PDF: vocabulary and expressions");
+        check(/ADDED · NOT IN THE SOURCE/i.test(text), "PDF: the addition keeps its label");
+        check(!/Write, or paste|Section heading|Add block/.test(text), "PDF: no editor controls");
+        check(!/\{table:|\| *---/.test(text), "PDF: a table divided across pages stays a table (no raw Markdown)");
+        check((text.match(/AUSDRUCK/g) ?? []).length === 2, "PDF: the divided table repeats its header on the next page");
+        console.log(`  · ${pdfPages(path)} page(s)`);
+      }
+      check(!errors.length, "no page errors");
+    } finally { await browser.close(); }
+  }],
+
+  ["german synthesis and saved template", async () => {
+    restore();
+    const { browser, page, errors } = await launch({ width: 1440, height: 900 });
+    try {
+      await signIn(page);
+      await openCatalogue(page);
+      await createFromPaste(page, { language: "German", template: "Lesson synthesis", file: "german-synthesis" });
+      await shot(page, "06-german-synthesis-designer");
+      const path = await exportPdf(page, "german-synthesis");
+      if (PDF_TOOLS) check(/Ich schlage vor, dass wir/.test(pdfText(path)), "PDF: reusable expressions");
+
+      // Save the structure as a template, then make the next lesson from it.
+      await page.click("[aria-label='Article details']");
+      await page.click("button:has-text('Save as Didactica template')");
+      await page.waitForSelector("button:has-text('Saved as a template')");
+      await shot(page, "07-save-as-template");
+      const all = await articles();
+      const template = all.find((a) => a.collection === "Didactica templates");
+      check(Boolean(template), "template saved in “Didactica templates”");
+      check(template && !JSON.stringify(template.pages).includes("Mehrwegflasche"), "the template has no lesson words");
+      check(template && sections(template).length === 6, "the template keeps the six sections");
+      await page.click(".ct-bar-back");
+      await page.waitForSelector(".ct-library", { timeout: 20000 });
+      await page.locator(".ct-collection-card", { hasText: "Didactica" }).first().click();
+      await page.click('button.ct-create:has-text("New article")');
+      await page.waitForSelector(".dd-create");
+      check(true, "New article inside the Didactica collection opens Didactica directly");
+      await page.locator(".dd-saved .dd-template").first().click();
+      await page.fill(".dd-fields input >> nth=0", "Lektion 15: Wohnen in der Stadt");
+      await shot(page, "08-your-templates");
+      await page.click(".dd-create-button");
+      await page.waitForSelector(".ct-studio .ct-page-slot", { timeout: 30000 });
+      await waitSaved(page);
+      const next = (await articles()).find((a) => a.title === "Lektion 15: Wohnen in der Stadt");
+      check(next && sections(next).join("|") === sections(template).join("|"), "the new document follows the saved template");
+      check(!errors.length, "no page errors");
+    } finally { await browser.close(); }
+  }],
+
+  ["chinese preparation and empty sheet", async () => {
+    restore();
+    const { browser, page, errors } = await launch({ width: 1440, height: 900 });
+    try {
+      await signIn(page);
+      await openCatalogue(page);
+      await createFromPaste(page, { language: "Chinese", template: "Lesson preparation", file: "chinese-preparation", shotName: "09-chinese-preparation-paste" });
+      await shot(page, "10-chinese-preparation-designer");
+      const path = await exportPdf(page, "chinese-preparation");
+      if (PDF_TOOLS) {
+        const text = squash(pdfText(path));
+        for (const sample of ["在饭馆点菜", "饭馆", "fànguǎn", "服务员，请给我菜单。", "Fúwùyuán,qǐnggěiwǒcàidān.", "你们有没有不辣的菜？"]) check(text.includes(squash(sample)), `PDF: ${sample}`);
+        check(/Heuresis Catalogue SC|NotoSerifSC/i.test(pdfFonts(path)), "PDF: Chinese font embedded");
+      }
+      // An empty sheet from the template, to print and fill in by hand.
+      await page.click(".ct-bar-back");
+      await page.waitForSelector(".ct-library", { timeout: 20000 });
+      await openDidactica(page);
+      await pickTemplate(page, "Chinese", "Lesson preparation");
+      await page.fill(".dd-fields input >> nth=0", "第十课：问路");
+      await page.click(".dd-create-button");
+      await page.waitForSelector(".ct-studio .ct-page-slot", { timeout: 30000 });
+      await waitSaved(page);
+      await shot(page, "11-chinese-empty-designer");
+      const empty = await exportPdf(page, "chinese-empty-sheet");
+      if (PDF_TOOLS) {
+        const text = pdfText(empty);
+        check(/汉字/.test(text) && /PINYIN/i.test(text), "empty sheet: table columns printed");
+        check(!/—/.test(text.split("\n").filter((line) => /LEVEL|DATE/i.test(line)).join("")), "empty details are not printed");
+      }
+      check(!errors.length, "no page errors");
+    } finally { await browser.close(); }
+  }],
+
+  ["chinese revision: export preferences", async () => {
+    restore();
+    const { browser, page, errors } = await launch({ width: 1440, height: 900 });
+    try {
+      await signIn(page);
+      await openCatalogue(page);
+      await createFromPaste(page, { language: "Chinese", template: "Lesson synthesis", file: "chinese-revision" });
+      await shot(page, "12-chinese-revision-designer");
+      const path = await exportPdf(page, "chinese-revision-print", {
+        setPrefs: [["Date", false], ["Heuresis mark", false], ["Printer-friendly", true]], prefsShot: "13-chinese-revision-export-prefs",
+      });
+      if (PDF_TOOLS) {
+        const text = pdfText(path);
+        check(!/11 December 2026/.test(text), "PDF: the date left out");
+        check(/HSK 2/.test(text), "PDF: the level kept");
+        check(squash(text).includes("吃饭以前，我洗手。"), "PDF: revision answers");
+      }
+      // Preferences are remembered.
+      await page.locator('.ct-bar-button:has-text("Export PDF")').click();
+      await page.waitForSelector(".dd-export");
+      check(!(await page.locator(".dd-export-options label", { hasText: "Date" }).locator("input").isChecked()), "export preferences remembered");
+      check(await page.locator(".dd-export-options label", { hasText: "Printer-friendly" }).locator("input").isChecked(), "printer-friendly remembered");
+      await page.locator(".ws-dialog-actions button", { hasText: "Cancel" }).click();
+      // Restore the defaults, then a colour export for comparison.
+      await exportPdf(page, "chinese-revision-colour", { setPrefs: [["Date", true], ["Heuresis mark", true], ["Printer-friendly", false]] });
+      const [doc] = await articles();
+      check(blocksOf(doc).find((b) => b.type === "details").items.length === 4, "the document itself kept all its details");
+      check(!errors.length, "no page errors");
+    } finally { await browser.close(); }
+  }],
+
+  ["phone: create and edit", async () => {
+    restore();
+    const { browser, page, errors } = await launch(PHONE);
+    try {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await signIn(page);
+      await openCatalogue(page);
+      await openDidactica(page);
+      await shot(page, "14-phone-templates");
+      await pickTemplate(page, "German", "Lesson preparation");
+      await page.click('.dd-mode:has-text("Paste prepared content")');
+      await page.fill(".dd-input", fixture("german-preparation"));
+      await page.locator(".dd-create-button").scrollIntoViewIfNeeded();
+      await shot(page, "15-phone-paste");
+      await page.click(".dd-create-button");
+      await page.waitForSelector(".ct-studio .ct-page-slot", { timeout: 30000 });
+      await waitSaved(page);
+      await page.waitForTimeout(600);
+      await shot(page, "16-phone-designer");
+      await page.locator(".ct-live-page .ap-details-row .ap-detail-value").first().click();
+      await page.waitForTimeout(300);
+      await shot(page, "17-phone-details-toolbar");
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      check(overflow <= 1, `no sideways scrolling on a phone (${overflow}px)`);
+      check(!errors.length, "no page errors");
+    } finally { await browser.close(); }
+  }],
+];
+
+for (const [name, run] of scenarios) {
+  if (only && !name.includes(only)) continue;
+  console.log(`\n▶ ${name}`);
+  try { await run(); }
+  catch (error) { console.log(`  ✗ ${name} threw: ${error.message.split("\n")[0]}`); process.exitCode = 1; }
+}

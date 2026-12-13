@@ -70,6 +70,7 @@ jobs:
           node tests/review-v3.mjs
           node tests/android-tablet.mjs
           node tests/catalogue.mjs
+          node tests/didactica.mjs
           bash tests/catalogue-migration.sh
       - name: Logs
         if: failure()

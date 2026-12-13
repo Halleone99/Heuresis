@@ -8,6 +8,9 @@ import {
 } from "../../lib/catalogue/model";
 import { coverFrameAspect, pageStyle } from "../../lib/catalogue/presets";
 import { attributionLine } from "../../lib/catalogue/wikimedia";
+import { HEURESIS_MARK_GLYPH, HEURESIS_MARK_TILE, HEURESIS_MARK_VIEWBOX } from "../../lib/catalogue/mark";
+import type { DetailsBlock, DetailItem } from "../../lib/catalogue/model";
+import "./didactica.css";
 
 /**
  * One A4 page. The same component draws a page in the Article Designer
@@ -262,6 +265,31 @@ function Cover({ block, article, kicker }: { block: CoverBlock; article: Catalog
   </>;
 }
 
+/** The Heuresis mark, drawn as vectors on screen and in the PDF (see .ap-vector in pdf/export.ts). */
+export function PageMark({ className = "" }: { className?: string }) {
+  return <span className={`ap-mark ap-vector ${className}`} aria-hidden="true">
+    <svg viewBox={HEURESIS_MARK_VIEWBOX} focusable="false"><path className="ap-mark-tile" d={HEURESIS_MARK_TILE} /><path className="ap-mark-glyph" d={HEURESIS_MARK_GLYPH} /></svg>
+  </span>;
+}
+
+function Details({ block }: { block: DetailsBlock }) {
+  const designer = useDesigner();
+  const editing = Boolean(designer);
+  const update = (index: number, patch: Partial<DetailItem>) =>
+    designer?.patchBlock(block.id, { items: block.items.map((item, at) => at === index ? { ...item, ...patch } : item) }, "typing");
+  // Reading and PDFs show only the details that have a value.
+  const shown = block.items.map((item, index) => ({ item, index })).filter(({ item }) => editing || item.value.trim());
+  return <div className="ap-details-row">
+    <div className="ap-details-items">
+      {shown.map(({ item, index }) => <span key={index} className="ap-detail" data-role={item.role} data-empty={item.value.trim() ? undefined : "true"}>
+        {item.label.trim() || editing ? <PlainField className="ap-detail-label" value={item.label} label="Detail name" placeholder="Name" onChange={(label) => update(index, { label })} /> : null}
+        <PlainField className="ap-detail-value" value={item.value} label={item.label || "Detail"} placeholder={editing ? "—" : ""} onChange={(value) => update(index, { value })} />
+      </span>)}
+    </div>
+    {block.mark ? <PageMark className="ap-details-mark" /> : null}
+  </div>;
+}
+
 function BlockBody({ block, article, kicker, titleOnCover, folioOffset }: { block: Block; article: CatalogueArticle; kicker: string; titleOnCover: boolean; folioOffset: number }) {
   const designer = useDesigner();
   const placeholders = useContext(LayoutPlaceholders);
@@ -329,6 +357,9 @@ function BlockBody({ block, article, kicker, titleOnCover, folioOffset }: { bloc
         {block.attribution.trim() || selected ? <PlainField className="ap-quote-source" value={block.attribution} label="Attribution" placeholder="Attribution (optional)" onChange={(attribution) => patch({ attribution })} /> : null}
       </blockquote>;
     case "divider":
+      if (block.style === "lines") return <div className="ap-lines" aria-hidden="true">
+        {Array.from({ length: block.lines ?? 6 }, (_, index) => <span key={index} className="ap-line" />)}
+      </div>;
       return block.style === "ornament"
         ? <div className="ap-ornament" aria-hidden="true"><span className="ap-orn-rule" /><span className="ap-orn-diamond" /><span className="ap-orn-rule" /></div>
         : <div className="ap-rule" aria-hidden="true" />;
@@ -337,6 +368,8 @@ function BlockBody({ block, article, kicker, titleOnCover, folioOffset }: { bloc
         <PlainField className="ap-caption-text" value={block.text} label="Caption" placeholder="Caption" multiline onChange={(text) => patch({ text })} />
         {block.source.trim() || selected ? <PlainField className="ap-caption-source" value={block.source} label="Source" placeholder="Source (optional)" onChange={(source) => patch({ source })} /> : null}
       </div>;
+    case "details":
+      return <Details block={block} />;
   }
 }
 
@@ -391,7 +424,10 @@ export const ArticlePageView = memo(function ArticlePageView({ article, page, pa
   const lastBlock = page.blocks[page.blocks.length - 1];
   const runsOnId = lastBlock?.type === "text" && nextFirst?.type === "text" && nextFirst.continued === true
     && lastBlock.callout === nextFirst.callout && lastBlock.calloutLabel === nextFirst.calloutLabel ? lastBlock.id : null;
-  return <div className={`ap-page ap-type-${article.typography_preset} ap-colour-${article.colour_preset} ${cover ? "is-cover" : ""} ${mode === "edit" ? "is-editing" : "is-reading"} ${className}`}
+  // A document with a Details block (Didactica templates) uses the study-sheet styles in didactica.css.
+  const studyDetails = article.pages.flatMap((item) => item.blocks).find((block): block is DetailsBlock => block.type === "details");
+  const study = studyDetails ? `ap-study${studyDetails.tone === "mono" ? " ap-study-mono" : ""}` : "";
+  return <div className={`ap-page ap-type-${article.typography_preset} ap-colour-${article.colour_preset} ${study} ${cover ? "is-cover" : ""} ${mode === "edit" ? "is-editing" : "is-reading"} ${className}`}
     style={scale && scale !== 1 ? { ...pageStyle(article.typography_preset), transform: `scale(${scale})`, transformOrigin: "0 0" } : pageStyle(article.typography_preset)}
     data-page-id={page.id} data-page-index={pageIndex}>
     {showRunning ? <div className="ap-running">{runningTitle || articleTitle(article)}</div> : null}

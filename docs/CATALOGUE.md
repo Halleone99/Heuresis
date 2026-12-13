@@ -89,8 +89,10 @@ reading and in the PDF (the text of an empty "picture beside text" is still show
 Blocks: cover (framed, full-bleed or plain), title & introduction, section heading with
 introduction, text in one or two columns (optional drop initial), image (full, wide, half,
 third; left/centre/right; edge to edge), image beside text, quotation (centred or pull),
-divider (ornament, rule, space), caption & source. Each block has a small set of
-adjustments in a toolbar above it (docked at the bottom on phones).
+divider (ornament, rule, space, writing lines), caption & source, details (a line of
+labelled details such as level, date and source, with the optional Heuresis mark; used by
+Didactica, see `docs/DIDACTICA.md`). Each block has a small set of adjustments in a toolbar
+above it (docked at the bottom on phones).
 
 When a page holds more than fits, the page is marked and **Move overflow to next page**
 carries the excess forward — splitting between words, keeping headings with their text and
@@ -98,7 +100,9 @@ marking the continued paragraph — onto the next page or a new one. Parts of a 
 text that meet again on one page are joined back together whenever pages are reflowed.
 Page breaks follow book rules: a paragraph is never divided so that a single line is left
 alone at the foot or top of a page; a paragraph that runs on ends the page with a full,
-justified line; section headings stay with their text; an empty picture frame that does
+justified line; section headings stay with their text; a table divides only between rows,
+keeping its header and two rows on each side and repeating the header on the next page; an
+empty picture frame that does
 not fit at a page foot floats past the next text, as figures do (text keeps its order;
 filled pictures never move). Changing the typography preset lays the pages out again.
 
@@ -169,7 +173,9 @@ as absent and everything else is still backed up.
 Garamond, Cormorant Garamond, Libre Caslon Display, Noto Serif, Inter, and Noto Serif SC
 registered privately as "Heuresis Catalogue SC"). Run it again only after changing those
 packages. The PDF exporter uses the WOFF files (converted to SFNT in the browser) because
-fontkit cannot subset WOFF2.
+fontkit cannot subset WOFF2. Latin Extended files are embedded whole: fontkit's subsetter
+drops some of their composite glyphs (pinyin ā ī ě ū, Central European č ž), which would
+print blank. They are loaded only when such a letter appears.
 
 ## Checks
 

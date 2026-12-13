@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from "react";
-import { ArrowLeft, FileText, FileUp, NotebookPen, Search } from "lucide-react";
+import { ArrowLeft, FileText, FileUp, GraduationCap, NotebookPen, Search } from "lucide-react";
 import { entryTitle, isDocument, normaliseSearch as normaliseNoteSearch, type KnowledgeEntry } from "../../lib/knowledgeWorkspace";
 import { illustratedLayout } from "../../lib/catalogue/compositions";
 import { noteToBlocks, type ConversionReport } from "../../lib/catalogue/convert";
@@ -13,8 +13,10 @@ import { catalogueShelf, useCatalogue } from "./CatalogueData";
 import { setDesignerNotice } from "./notices";
 import { Dialog, Field, Segmented } from "./parts";
 import { flowOverflow } from "./stage";
+import { DidacticaCreate } from "./DidacticaCreate";
+import { DOCUMENT_COLLECTION } from "../../lib/didactica/templates";
 
-type Step = "choose" | "notebook";
+type Step = "choose" | "notebook" | "didactica";
 type Layout = "illustrated" | "text";
 const LAYOUT_KEY = "heuresis.catalogue.layout.v1";
 
@@ -25,7 +27,8 @@ export function imageRefFrom(stored: { path: string; width: number; height: numb
 export function CreateArticleDialog({ onClose, defaultSubjectId = null, defaultVolumeId = null, defaultFolderId = null }: { onClose: () => void; defaultSubjectId?: string | null; defaultVolumeId?: string | null; defaultFolderId?: string | null }) {
   const catalogue = useCatalogue();
   const workspace = useWorkspace();
-  const [step, setStep] = useState<Step>("choose");
+  // Inside the Didactica collection, New article goes straight to the Didactica templates.
+  const [step, setStep] = useState<Step>(() => defaultSubjectId && catalogue.snapshot.subjects.find((subject) => subject.id === defaultSubjectId)?.name === DOCUMENT_COLLECTION ? "didactica" : "choose");
   const [subjectId, setSubjectId] = useState<string>(defaultSubjectId ?? (defaultVolumeId ? catalogue.volumeById.get(defaultVolumeId)?.subject_id ?? "" : ""));
   const [volumeId, setVolumeId] = useState<string>(defaultVolumeId ?? "");
   const [folderId, setFolderId] = useState<string>(defaultFolderId ?? "");
@@ -154,8 +157,12 @@ export function CreateArticleDialog({ onClose, defaultSubjectId = null, defaultV
     </Field>
   </div>;
 
-  return <Dialog title={step === "notebook" ? "From Notebook" : "Create Article"} onClose={() => { if (!busy) onClose(); }} wide label="Create article">
-    {busy ? <div className="ct-busy" role="status"><span className="ws-spinner" /> {busy}</div> : step === "choose" ? <>
+  return <Dialog title={step === "notebook" ? "From Notebook" : step === "didactica" ? "Didactica" : "Create Article"} onClose={() => { if (!busy) onClose(); }} wide label="Create article">
+    {busy ? <div className="ct-busy" role="status"><span className="ws-spinner" /> {busy}</div> : null}
+    {step === "didactica" ? <div hidden={Boolean(busy)}>
+      <DidacticaCreate onBack={() => setStep("choose")} defaultSubjectId={defaultSubjectId}
+        onCreate={(article, notice) => run(() => finish(article, notice))} />
+    </div> : busy ? null : step === "choose" ? <>
       <div className="ct-choices">
         <button type="button" className="ct-choice" onClick={() => setStep("notebook")}>
           <NotebookPen size={22} strokeWidth={1.4} /><strong>From Notebook</strong><span>Copy a note into a new draft. The note stays as it is.</span>
@@ -165,6 +172,9 @@ export function CreateArticleDialog({ onClose, defaultSubjectId = null, defaultV
         </button>
         <button type="button" className="ct-choice" onClick={() => fileInput.current?.click()}>
           <FileUp size={22} strokeWidth={1.4} /><strong>Import DOCX</strong><span>Headings, lists, emphasis, quotations and pictures from Word.</span>
+        </button>
+        <button type="button" className="ct-choice ct-choice-didactica" onClick={() => setStep("didactica")}>
+          <GraduationCap size={22} strokeWidth={1.4} /><strong>Didactica template</strong><span>A lesson preparation or synthesis, structured and ready to print.</span>
         </button>
         <input ref={fileInput} type="file" hidden accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
           aria-label="Word document to import"

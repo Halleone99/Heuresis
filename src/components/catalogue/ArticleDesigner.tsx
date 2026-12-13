@@ -24,6 +24,9 @@ import { clearDesignerNotice, peekDesignerNotice } from "./notices";
 import { Dialog, Field, Menu, PageThumb, Segmented, formatDate, type MenuItem } from "./parts";
 import { flowOverflow, pageOverflowPx } from "./stage";
 import { VolumeDialog } from "./VolumeView";
+import { GraduationCap, PenLine, Tags } from "lucide-react";
+import { LINES_RANGE, type DetailItem } from "../../lib/catalogue/model";
+import { SaveTemplateButton } from "./DidacticaCreate";
 
 type SaveState = "saved" | "unsaved" | "saving" | "offline" | "error" | "conflict";
 const CONTENT_KEYS = ["title", "subtitle", "author", "subject_id", "folder_id", "volume_id", "volume_order", "status", "published_at",
@@ -54,11 +57,17 @@ function clearDraft(userId: string, id: string) {
 const BLOCK_ICONS: Record<BlockType, ReactNode> = {
   text: <Type size={15} />, heading: <Heading size={15} />, image: <ImagePlus size={15} />, "image-text": <Columns2 size={15} />,
   contents: <ListOrdered size={15} />, quote: <Quote size={15} />, divider: <Minus size={15} />, caption: <Rows3 size={15} />, cover: <BookOpenCheck size={15} />,
+  details: <Tags size={15} />,
 };
-type AddableBlock = BlockType | "subheading" | "space" | `callout-${CalloutVariant}`;
+type AddableBlock = BlockType | "subheading" | "space" | "lines" | `callout-${CalloutVariant}`;
 type PageAction = "before" | "after" | "duplicate" | "up" | "down" | "delete" | "rename";
 const CALLOUT_ICONS: Record<CalloutVariant, ReactNode> = { example: <BookOpen size={15} />, rule: <Scale size={15} />, comment: <MessageSquare size={15} />, correction: <CheckCircle size={15} />, tip: <Lightbulb size={15} /> };
-const ADDABLE: AddableBlock[] = ["text", "heading", "subheading", "contents", "image", "image-text", "quote", "divider", "space", "caption", "cover"];
+const ADDABLE: AddableBlock[] = ["text", "heading", "subheading", "contents", "image", "image-text", "quote", "divider", "space", "lines", "caption", "details", "cover"];
+const ADDABLE_NAMES: Partial<Record<AddableBlock, string>> = { space: "Space", subheading: "Subheading", lines: "Writing lines" };
+function addableLabel(type: AddableBlock) { return ADDABLE_NAMES[type] ?? BLOCK_LABELS[type as BlockType]; }
+function addableIcon(type: AddableBlock) {
+  return type === "space" ? <Rows3 size={14} /> : type === "subheading" ? <Heading size={14} /> : type === "lines" ? <PenLine size={14} /> : BLOCK_ICONS[type as BlockType];
+}
 
 type ImageTarget = { kind: "block"; blockId: string } | { kind: "cover" };
 
@@ -501,7 +510,7 @@ function DesignerStudio({ articleId }: { articleId: string }) {
       return;
     }
     flushEditing();
-    const block: Block = type === "space" ? { ...newBlock("divider"), style: "space", spaceBefore: "none" } as Block : type === "subheading" ? { ...newBlock("heading"), level: "subheading" } as Block : type.startsWith("callout-") ? { ...newBlock("text"), callout: type.slice(8) as CalloutVariant, align: "left" } as Block : newBlock(type as BlockType);
+    const block: Block = type === "space" ? { ...newBlock("divider"), style: "space", spaceBefore: "none" } as Block : type === "lines" ? { ...newBlock("divider"), style: "lines", lines: LINES_RANGE.default } as Block : type === "subheading" ? { ...newBlock("heading"), level: "subheading" } as Block : type.startsWith("callout-") ? { ...newBlock("text"), callout: type.slice(8) as CalloutVariant, align: "left" } as Block : newBlock(type as BlockType);
     apply((article) => ({ ...article, pages: insertBlock(article.pages, pageId, index, block) }));
     setSelectedId(block.id);
     if (type === "image" || type === "image-text") setImageTarget({ kind: "block", blockId: block.id });
@@ -1042,7 +1051,7 @@ function AddBlockMenu({ onPick, onClose, quick }: { onPick: (type: AddableBlock)
   const quickList = useRef<HTMLDivElement>(null);
   useEffect(() => { if (quick) quickList.current?.querySelector(".is-active")?.scrollIntoView({ block: "nearest" }); }, [active, query, quick]);
   const items = [
-    ...ADDABLE.map((type) => ({ type, label: type === "space" ? "Space" : type === "subheading" ? "Subheading" : BLOCK_LABELS[type as BlockType], icon: type === "space" ? <Rows3 size={14} /> : type === "subheading" ? <Heading size={14} /> : BLOCK_ICONS[type as BlockType] })),
+    ...ADDABLE.map((type) => ({ type, label: addableLabel(type), icon: addableIcon(type) })),
     ...CALLOUT_VARIANTS.map((variant) => ({ type: `callout-${variant}` as AddableBlock, label: CALLOUTS[variant], icon: CALLOUT_ICONS[variant] })),
   ].filter((item) => item.label.toLowerCase().includes(query.trim().toLowerCase()));
   if (quick) return <div className="ws-dialog-backdrop ct-quick-block-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
@@ -1064,7 +1073,7 @@ function AddBlockMenu({ onPick, onClose, quick }: { onPick: (type: AddableBlock)
     <div className="ct-add-menu" role="dialog" aria-modal="true" aria-label="Add block" onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); onClose(); } }}>
       <h2>Add block</h2>
       <div>{ADDABLE.map((type, index) => <button key={type} type="button" autoFocus={index === 0} onClick={() => onPick(type)}>
-        {type === "space" ? <Rows3 size={14} /> : type === "subheading" ? <Heading size={14} /> : BLOCK_ICONS[type as BlockType]}<span>{type === "space" ? "Space" : type === "subheading" ? "Subheading" : BLOCK_LABELS[type as BlockType]}</span></button>)}</div>
+        {addableIcon(type)}<span>{addableLabel(type)}</span></button>)}</div>
       <h3 className="ct-callout-menu-title">Callouts</h3>
       <div>{CALLOUT_VARIANTS.map((variant) => <button key={variant} type="button" onClick={() => onPick(`callout-${variant}`)}>{CALLOUT_ICONS[variant]}<span>{CALLOUTS[variant]}</span></button>)}</div>
     </div>
@@ -1159,8 +1168,24 @@ function BlockToolbar({ block, pageIndex, pageCount, index, blocksOnPage, positi
       specific = <Segmented label="Quotation style" value={block.style} onChange={(style) => onPatch({ style })} options={[{ value: "centred", label: "Centred" }, { value: "pull", label: "Pull quote" }]} />;
       break;
     case "divider":
-      specific = <Segmented label="Divider style" value={block.style} onChange={(style) => onPatch({ style })} options={[{ value: "ornament", label: "Ornament" }, { value: "rule", label: "Rule" }, { value: "space", label: "Space" }]} />;
+      specific = <>
+        <Segmented label="Divider style" value={block.style} onChange={(style) => onPatch(style === "lines" ? { style, lines: block.lines ?? LINES_RANGE.default } : { style, lines: undefined })}
+          options={[{ value: "ornament", label: "Ornament" }, { value: "rule", label: "Rule" }, { value: "space", label: "Space" }, { value: "lines", label: "Lines" }]} />
+        {block.style === "lines" ? <Segmented label="Number of lines" value={block.lines ?? LINES_RANGE.default} onChange={(lines) => onPatch({ lines })}
+          options={[4, 6, 8, 12, 18].map((count) => ({ value: count, label: String(count), title: `${count} lines` }))} /> : null}
+      </>;
       break;
+    case "details": {
+      const items = block.items;
+      const add = (item: DetailItem) => onPatch({ items: [...items, item] });
+      specific = <>
+        <button type="button" className="ct-tool-text" disabled={items.length >= 8} onClick={() => add({ role: "other", label: "", value: "" })}><Plus size={14} /> Detail</button>
+        {items.some((item) => !item.value.trim()) ? <button type="button" className="ct-tool-text" title="Remove the details that have no value" onClick={() => onPatch({ items: items.filter((item) => item.value.trim()) })}>Remove empty</button> : null}
+        <button type="button" className={`ct-tool-text ${block.mark ? "is-on" : ""}`} aria-pressed={block.mark} title="The Heuresis mark at the end of the line" onClick={() => onPatch({ mark: !block.mark })}><GraduationCap size={14} /> Mark</button>
+        <button type="button" className={`ct-tool-text ${block.tone === "mono" ? "is-on" : ""}`} aria-pressed={block.tone === "mono"} title="Print the whole document in black and white" onClick={() => onPatch({ tone: block.tone === "mono" ? undefined : "mono" })}>Black and white</button>
+      </>;
+      break;
+    }
     case "cover":
       specific = <>
         <Segmented label="Cover style" value={block.style} onChange={(style) => onPatch({ style })} options={[{ value: "framed", label: "Framed" }, { value: "full-bleed", label: "Full image" }, { value: "plain", label: "Type only" }]} />
@@ -1263,7 +1288,8 @@ function DetailsPanel({ article, onPatch, onPublish, onClose, onCover, onNewVolu
         {article.cover ? <button type="button" className="ws-button is-small is-quiet" onClick={() => onPatch({ cover: null })}>Use the first page</button> : null}
       </div>
     </Field>
-    <p className="ct-quiet ct-source">{article.source_kind === "notebook" ? <>Copied from the Notebook note <em>{article.source_label}</em>. Changes to that note do not affect this article.</>
+    <SaveTemplateButton article={article} />
+    <p className="ct-quiet ct-source">{article.source_label.startsWith("Didactica") ? <>Made with Didactica ({article.source_label.replace(/^Didactica · /, "")}).</> : article.source_kind === "notebook" ? <>Copied from the Notebook note <em>{article.source_label}</em>. Changes to that note do not affect this article.</>
       : article.source_kind === "docx" ? <>Imported from <em>{article.source_label}</em>.</> : <>Started as a blank article.</>} Created {formatDate(article.created_at)}.</p>
     <button type="button" className="ws-button is-small ct-danger" onClick={onDelete}><Trash2 size={14} /> Delete article</button>
   </aside>;

@@ -147,19 +147,42 @@ export type QuoteBlock = BlockBase & {
   attribution: string;
   style: "centred" | "pull";
 };
-export type DividerBlock = BlockBase & { type: "divider"; style: "rule" | "ornament" | "space" };
+export type DividerBlock = BlockBase & {
+  type: "divider";
+  /** "lines" is ruled writing space for handwritten notes on a printed page. */
+  style: "rule" | "ornament" | "space" | "lines";
+  /** Number of ruled lines (style "lines" only). */
+  lines?: number;
+};
 export type CaptionBlock = BlockBase & { type: "caption"; text: string; source: string };
+
+/**
+ * Discreet document details (level, date, source, reference…) shown as one line,
+ * with the optional Heuresis mark. The role lets export preferences leave the date
+ * or the source out of a PDF without changing the document.
+ */
+export type DetailRole = "level" | "date" | "source" | "reference" | "other";
+export const DETAIL_ROLES: readonly DetailRole[] = ["level", "date", "source", "reference", "other"];
+export type DetailItem = { role: DetailRole; label: string; value: string };
+export type DetailsBlock = BlockBase & {
+  type: "details"; items: DetailItem[]; mark: boolean;
+  /** "mono": the document prints in black and white (no tints, the mark without its colour). */
+  tone?: "mono";
+};
+export const DETAIL_LIMITS = { items: 8, label: 40, value: 200 } as const;
+export const LINES_RANGE = { min: 2, max: 30, default: 6 } as const;
 
 export type ContentsStyle = "classical" | "editorial" | "minimal";
 export type OutlineEntry = { key: string; title: string; level: number };
 export type ContentsBlock = BlockBase & { type: "contents"; title: string; style: ContentsStyle; outline?: OutlineEntry[] };
 
-export type Block = ContentsBlock | CoverBlock | HeadingBlock | TextBlock | ImageBlock | ImageTextBlock | QuoteBlock | DividerBlock | CaptionBlock;
+export type Block = ContentsBlock | CoverBlock | HeadingBlock | TextBlock | ImageBlock | ImageTextBlock | QuoteBlock | DividerBlock | CaptionBlock | DetailsBlock;
 export type BlockType = Block["type"];
 
 export const BLOCK_LABELS: Record<BlockType, string> = {
   contents: "Table of contents", cover: "Cover page", heading: "Heading", text: "Text", image: "Image",
   "image-text": "Image beside text", quote: "Quotation", divider: "Divider", caption: "Caption and source",
+  details: "Details",
 };
 
 export type ArticlePage = { id: string; blocks: Block[]; name?: string };
@@ -208,6 +231,10 @@ export function newBlock(type: BlockType): Block {
     case "quote": return { id, type, text: "", attribution: "", style: "centred" };
     case "divider": return { id, type, style: "ornament" };
     case "caption": return { id, type, text: "", source: "" };
+    case "details": return { id, type, mark: true, items: [
+      { role: "level", label: "Level", value: "" }, { role: "date", label: "Date", value: "" },
+      { role: "source", label: "Source", value: "" }, { role: "reference", label: "Reference", value: "" },
+    ] };
   }
 }
 
@@ -334,8 +361,21 @@ export function normaliseBlock(raw: unknown): Block | null {
     case "image": return { ...base, type: "image", image: normaliseImage(row.image), size: oneOf(row.size, ["full", "wide", "half", "third"] as const, "full"), placement: oneOf(row.placement, ["left", "center", "right"] as const, "center"), bleed: row.bleed === true, caption: str(row.caption).slice(0, LIMITS.caption), showCredit: row.showCredit !== false, ...frameHint(row.frame) };
     case "image-text": return { ...base, type: "image-text", image: normaliseImage(row.image), side: oneOf(row.side, ["left", "right"] as const, "left"), ratio: row.ratio === 33 || row.ratio === 50 ? row.ratio : 40, content: str(row.content).slice(0, LIMITS.text), caption: str(row.caption).slice(0, LIMITS.caption), showCredit: row.showCredit !== false, ...frameHint(row.frame) };
     case "quote": return { ...base, type: "quote", text: str(row.text).slice(0, LIMITS.quote), attribution: str(row.attribution).slice(0, LIMITS.credit), style: oneOf(row.style, ["centred", "pull"] as const, "centred") };
-    case "divider": return { ...base, type: "divider", style: oneOf(row.style, ["rule", "ornament", "space"] as const, "ornament") };
+    case "divider": {
+      const style = oneOf(row.style, ["rule", "ornament", "space", "lines"] as const, "ornament");
+      return style === "lines"
+        ? { ...base, type: "divider", style, lines: Math.round(clamp(num(row.lines, LINES_RANGE.default), LINES_RANGE.min, LINES_RANGE.max)) }
+        : { ...base, type: "divider", style };
+    }
     case "caption": return { ...base, type: "caption", text: str(row.text).slice(0, LIMITS.caption), source: str(row.source).slice(0, LIMITS.credit) };
+    case "details": {
+      const items = (Array.isArray(row.items) ? row.items : []).slice(0, DETAIL_LIMITS.items).flatMap((entry): DetailItem[] => {
+        if (!entry || typeof entry !== "object" || Array.isArray(entry)) return [];
+        const item = entry as Record<string, unknown>;
+        return [{ role: oneOf(item.role, DETAIL_ROLES, "other"), label: str(item.label).slice(0, DETAIL_LIMITS.label), value: str(item.value).slice(0, DETAIL_LIMITS.value) }];
+      });
+      return { ...base, type: "details", items, mark: row.mark !== false, ...(row.tone === "mono" ? { tone: "mono" as const } : {}) };
+    }
     default: return null;
   }
 }
@@ -591,6 +631,7 @@ export function blockText(block: Block): string {
     case "image": return block.caption;
     case "cover": return block.kicker;
     case "contents": return block.title || "Contents";
+    case "details": return block.items.map((item) => item.value).filter(Boolean).join(" ");
     default: return "";
   }
 }
