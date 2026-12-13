@@ -1,7 +1,7 @@
 import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   AlignCenter, AlignJustify, AlignLeft, ArrowDown, ArrowLeft, ArrowUp, Bold, BookOpenCheck, ChevronDown, ChevronsDown, ChevronsUp,
-  Columns2, Copy, Crop, Eye, FileDown, Heading, ImagePlus, Info, Italic, List, ListOrdered, Minus, MoreHorizontal, PanelLeft,
+  Columns2, Copy, Crop, Eye, FileDown, Heading, ImagePlus, Info, Italic, List, ListOrdered, ListPlus, Minus, MoreHorizontal, PanelLeft,
   Lightbulb, MessageSquare, Scale, Pencil, BookOpen, CheckCircle, Plus, Quote, Redo2, Rows3, Square, Trash2, Type, Undo2, X,
 } from "lucide-react";
 import {
@@ -16,20 +16,26 @@ import { CALLOUTS, CALLOUT_VARIANTS, type CalloutVariant } from "../../lib/noteF
 import { Portal, useConfirm } from "../workspace/ui";
 import { useWorkspace } from "../workspace/WorkspaceContext";
 import { ArticlePageView, DesignerContext, type DesignerApi } from "./ArticlePage";
+import { FieldReveal, type FieldRevealApi, type OptionalField } from "./ArticlePage";
 import { ArticleReader } from "./ArticleReader";
 import { useCatalogue } from "./CatalogueData";
 import { ExportDialog } from "./ExportDialog";
 import { ImageDialog } from "./ImageDialog";
+import { caretOffset, caretOnEdgeLine, caretRect, enterField, isBlankField, liveFields, placeCaret, placeCaretAtOffset, splitAtCaret, type CaretSplit } from "./editing";
 import { clearDesignerNotice, peekDesignerNotice } from "./notices";
 import { Dialog, Field, Menu, PageThumb, Segmented, formatDate, type MenuItem } from "./parts";
 import { flowOverflow, pageOverflowPx } from "./stage";
 import { VolumeDialog } from "./VolumeView";
+import { PenLine, Tags } from "lucide-react";
+import { LINES_RANGE, PAGES_FORMAT, pagesFormat, type DetailItem } from "../../lib/catalogue/model";
+import { SaveTemplateButton } from "./DidacticaCreate";
 
 type SaveState = "saved" | "unsaved" | "saving" | "offline" | "error" | "conflict";
 const CONTENT_KEYS = ["title", "subtitle", "author", "subject_id", "folder_id", "volume_id", "volume_order", "status", "published_at",
   "typography_preset", "colour_preset", "page_numbers", "running_header", "cover", "pages"] as const;
 const draftKey = (userId: string, id: string) => `heuresis.catalogue.draft.v1:${userId}:${id}`;
-type LocalDraft = { article: CatalogueArticle; base: string; savedAt: string };
+/** format: the page format of the version that wrote the draft (absent before Didactica). */
+type LocalDraft = { article: CatalogueArticle; base: string; savedAt: string; format?: number };
 
 function contentPatch(base: CatalogueArticle, current: CatalogueArticle): ArticlePatch {
   const patch: Record<string, unknown> = {};
@@ -44,8 +50,15 @@ function readDraft(userId: string, id: string): LocalDraft | null {
   } catch { return null; }
 }
 function writeDraft(userId: string, article: CatalogueArticle, base: string) {
-  try { localStorage.setItem(draftKey(userId, article.id), JSON.stringify({ article, base, savedAt: new Date().toISOString() } satisfies LocalDraft)); }
+  try { localStorage.setItem(draftKey(userId, article.id), JSON.stringify({ article, base, savedAt: new Date().toISOString(), format: PAGES_FORMAT } satisfies LocalDraft)); }
   catch { /* storage full or unavailable: the server save still runs */ }
+}
+/**
+ * A draft written by a version that predates the article's format could not show some of
+ * its blocks (it dropped them on opening), so applying it would remove them.
+ */
+function draftLosesBlocks(draft: LocalDraft, server: CatalogueArticle) {
+  return (draft.format ?? 1) < pagesFormat(server.pages);
 }
 function clearDraft(userId: string, id: string) {
   try { localStorage.removeItem(draftKey(userId, id)); } catch { /* optional */ }
@@ -54,11 +67,17 @@ function clearDraft(userId: string, id: string) {
 const BLOCK_ICONS: Record<BlockType, ReactNode> = {
   text: <Type size={15} />, heading: <Heading size={15} />, image: <ImagePlus size={15} />, "image-text": <Columns2 size={15} />,
   contents: <ListOrdered size={15} />, quote: <Quote size={15} />, divider: <Minus size={15} />, caption: <Rows3 size={15} />, cover: <BookOpenCheck size={15} />,
+  details: <Tags size={15} />, unknown: <Info size={15} />,
 };
-type AddableBlock = BlockType | "subheading" | "space" | `callout-${CalloutVariant}`;
+type AddableBlock = BlockType | "subheading" | "space" | "lines" | `callout-${CalloutVariant}`;
 type PageAction = "before" | "after" | "duplicate" | "up" | "down" | "delete" | "rename";
 const CALLOUT_ICONS: Record<CalloutVariant, ReactNode> = { example: <BookOpen size={15} />, rule: <Scale size={15} />, comment: <MessageSquare size={15} />, correction: <CheckCircle size={15} />, tip: <Lightbulb size={15} /> };
-const ADDABLE: AddableBlock[] = ["text", "heading", "subheading", "contents", "image", "image-text", "quote", "divider", "space", "caption", "cover"];
+const ADDABLE: AddableBlock[] = ["text", "heading", "subheading", "contents", "image", "image-text", "quote", "divider", "space", "lines", "caption", "details", "cover"];
+const ADDABLE_NAMES: Partial<Record<AddableBlock, string>> = { space: "Space", subheading: "Subheading", lines: "Writing lines" };
+function addableLabel(type: AddableBlock) { return ADDABLE_NAMES[type] ?? BLOCK_LABELS[type as BlockType]; }
+function addableIcon(type: AddableBlock) {
+  return type === "space" ? <Rows3 size={14} /> : type === "subheading" ? <Heading size={14} /> : type === "lines" ? <PenLine size={14} /> : BLOCK_ICONS[type as BlockType];
+}
 
 type ImageTarget = { kind: "block"; blockId: string } | { kind: "cover" };
 
@@ -127,7 +146,20 @@ function DesignerStudio({ articleId }: { articleId: string }) {
   const [notice, setNotice] = useState<string[] | null>(() => peekDesignerNotice(articleId));
   const [flowing, setFlowing] = useState(false);
   const [toolbar, setToolbar] = useState<{ top: number; left: number; docked: boolean } | null>(null);
-  const [addMenu, setAddMenu] = useState<{ pageId: string; index: number; quick?: { x: number; y: number; source: HTMLElement } } | null>(null);
+  // Optional fields asked for from the toolbar (block id + field); an empty one hides again
+  // once its block is left.
+  const [revealed, setRevealed] = useState<string[]>([]);
+  useEffect(() => { setRevealed((keys) => keys.filter((key) => key.startsWith(`${selectedId}:`))); }, [selectedId]);
+  const fieldReveal = useMemo<FieldRevealApi>(() => ({ shown: (blockId, field) => revealed.includes(`${blockId}:${field}`) }), [revealed]);
+  const revealField = (blockId: string, field: OptionalField) => {
+    setRevealed((keys) => keys.includes(`${blockId}:${field}`) ? keys : [...keys, `${blockId}:${field}`]);
+    window.requestAnimationFrame(() => {
+      const element = canvasRef.current?.querySelector<HTMLElement>(`.ct-live-page [data-block-id="${blockId}"]`);
+      const target = element?.querySelector<HTMLElement>(FIELD_SELECTORS[field]);
+      if (target) { target.focus(); placeCaret(target, true); }
+    });
+  };
+  const [addMenu, setAddMenu] = useState<{ pageId: string; index: number; quick?: { x: number; y: number; source: HTMLElement }; split?: CaretSplit } | null>(null);
   const [volumeDialog, setVolumeDialog] = useState(false);
   const [layoutMenu, setLayoutMenu] = useState<{ index: number } | null>(null);
   const [pageContext, setPageContext] = useState<{ pageId: string; x: number; y: number } | null>(null);
@@ -141,6 +173,8 @@ function DesignerStudio({ articleId }: { articleId: string }) {
   const canvasRef = useRef<HTMLDivElement>(null);
   const saveTimer = useRef<number | null>(null);
   const draftTimer = useRef<number | null>(null);
+  /** A device draft from an older version, set aside because applying it would remove blocks. */
+  const [olderDraft, setOlderDraft] = useState<LocalDraft | null>(null);
   const saving = useRef(false);
   const again = useRef(false);
   const deferred = useDeferredValue(article);
@@ -230,26 +264,48 @@ function DesignerStudio({ articleId }: { articleId: string }) {
     const active = document.activeElement;
     if (active instanceof HTMLElement && active.isContentEditable) active.blur();
   };
-  const undo = useCallback(() => {
+  /**
+   * Undo and redo while typing: the typed text is committed first, then the caret comes
+   * back to the same field at the same place, so the next keystrokes are not lost.
+   */
+  const keepCaretThrough = (change: () => void) => {
+    const active = document.activeElement;
+    const field = active instanceof HTMLElement && active.isContentEditable && active.closest(".ct-live-page") ? active : null;
+    const blockId = field?.closest<HTMLElement>("[data-block-id]")?.dataset.blockId;
+    const label = field?.getAttribute("aria-label");
+    const offset = field ? caretOffset(field) : null;
     flushEditing();
+    change();
+    if (!blockId || !label) return;
+    window.requestAnimationFrame(() => {
+      const again = Array.from(canvasRef.current?.querySelectorAll<HTMLElement>(`.ct-live-page [data-block-id] .ap-editable`) ?? [])
+        .find((element) => element.closest<HTMLElement>("[data-block-id]")?.dataset.blockId === blockId && element.getAttribute("aria-label") === label);
+      if (!again) return;
+      again.focus({ preventScroll: true });
+      if (offset === null) placeCaret(again, true); else placeCaretAtOffset(again, offset);
+    });
+  };
+  const undo = useCallback(() => keepCaretThrough(() => {
     const previous = history.current.pop();
     if (!previous || !articleRef.current) return;
     future.current.push(articleRef.current);
     replaceContent(previous, false);
-  }, [replaceContent]);
-  const redo = useCallback(() => {
-    flushEditing();
+  }), [replaceContent]);
+  const redo = useCallback(() => keepCaretThrough(() => {
     const next = future.current.pop();
     if (!next || !articleRef.current) return;
     history.current.push(articleRef.current);
     replaceContent(next, false);
-  }, [replaceContent]);
+  }), [replaceContent]);
 
   // ------------------------------------------------------------------ opening
   useEffect(() => {
     if (!initial) return;
     const draft = readDraft(catalogue.userId, initial.id);
-    if (draft && Object.keys(contentPatch(initial, draft.article)).length) {
+    if (draft && draftLosesBlocks(draft, initial)) {
+      // Never applied: it would remove blocks the older version could not show (see the bar below).
+      setOlderDraft(draft);
+    } else if (draft && Object.keys(contentPatch(initial, draft.article)).length) {
       if (draft.base === initial.updated_at) {
         articleRef.current = { ...draft.article, updated_at: initial.updated_at };
         setArticle(articleRef.current);
@@ -283,12 +339,36 @@ function DesignerStudio({ articleId }: { articleId: string }) {
     const userId = catalogueRef.current.userId;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    const beforeUnload = () => { if (articleRef.current && serverRef.current) writeDraft(userId, articleRef.current, serverRef.current.updated_at); };
-    window.addEventListener("beforeunload", beforeUnload);
+    // The field being typed in commits its words a moment after the last keystroke. Before
+    // the page goes away (refresh, closing the window, switching away on a phone), commit
+    // them now, keeping the caret where it is, so the device copy has every word.
+    const commitTyping = () => {
+      const active = document.activeElement;
+      if (!(active instanceof HTMLElement) || !active.isContentEditable || !active.closest(".ct-studio")) return;
+      const selection = window.getSelection();
+      const range = selection?.rangeCount ? selection.getRangeAt(0).cloneRange() : null;
+      active.blur();
+      active.focus({ preventScroll: true });
+      if (range && selection) { selection.removeAllRanges(); selection.addRange(range); }
+    };
+    const keepOnDevice = () => {
+      commitTyping();
+      if (articleRef.current && serverRef.current) writeDraft(userId, articleRef.current, serverRef.current.updated_at);
+    };
+    const onHidden = () => {
+      if (document.visibilityState !== "hidden") return;
+      keepOnDevice();
+      void saveRef.current();
+    };
+    window.addEventListener("beforeunload", keepOnDevice);
+    window.addEventListener("pagehide", keepOnDevice);
+    document.addEventListener("visibilitychange", onHidden);
     return () => {
       clearDesignerNotice(articleId);
       document.body.style.overflow = previousOverflow;
-      window.removeEventListener("beforeunload", beforeUnload);
+      window.removeEventListener("beforeunload", keepOnDevice);
+      window.removeEventListener("pagehide", keepOnDevice);
+      document.removeEventListener("visibilitychange", onHidden);
       if (saveTimer.current) window.clearTimeout(saveTimer.current);
       if (draftTimer.current) window.clearTimeout(draftTimer.current);
       if (articleRef.current && serverRef.current && Object.keys(contentPatch(serverRef.current, articleRef.current)).length) {
@@ -340,18 +420,10 @@ function DesignerStudio({ articleId }: { articleId: string }) {
     if (!canvas || !selectedId) { setToolbar(null); return; }
     const element = canvas.querySelector<HTMLElement>(`.ct-page-slot [data-block-id="${selectedId}"]`);
     if (!element) { setToolbar(null); return; }
-    if (window.innerWidth < 760) { setToolbar((current) => current?.docked ? current : { top: 0, left: 0, docked: true }); return; }
-    const canvasRect = canvas.getBoundingClientRect();
-    const blockRect = element.getBoundingClientRect();
-    const height = document.querySelector<HTMLElement>(".ct-block-toolbar")?.offsetHeight || 44;
-    const gap = 10;
-    const top = blockRect.top - height - gap >= canvasRect.top + 8 ? blockRect.top - height - gap
-      : blockRect.bottom + gap + height <= canvasRect.bottom - 8 ? blockRect.bottom + gap
-        : canvasRect.top + 10;
-    setToolbar((current) => {
-      const next = { top: Math.round(top), left: Math.round(canvasRect.left + canvasRect.width / 2), docked: false };
-      return current && current.top === next.top && current.left === next.left && !current.docked ? current : next;
-    });
+    // Phones: docked at the bottom of the screen. Desktop: in its own row above the pages,
+    // where it never covers the text being written and never moves with the selection.
+    const docked = window.innerWidth < 760;
+    setToolbar((current) => current && current.docked === docked ? current : { top: 0, left: 0, docked });
   }, [selectedId]);
   useLayoutEffect(() => { placeToolbar(); }, [placeToolbar, article, scale, overflow]);
   // Once the toolbar exists its real height is known (it may wrap), so place it again.
@@ -391,10 +463,16 @@ function DesignerStudio({ articleId }: { articleId: string }) {
     apply((current) => ({ ...current, ...patch }), kind, `article:${Object.keys(patch).join(",")}`), [apply]);
   const requestImage = useCallback((blockId: string) => setImageTarget({ kind: "block", blockId }), []);
 
+  const requestAddBelow = useCallback((blockId: string) => {
+    const current = articleRef.current;
+    const location = current && findBlock(current.pages, blockId);
+    if (location && !isCoverPage(location.page)) setAddMenu({ pageId: location.page.id, index: location.index + 1 });
+  }, []);
+
   const api = useMemo<DesignerApi>(() => ({
     selectedId: batchMode ? null : selectedId, select: (id) => { if (!batchMode) setSelectedId(id); },
-    patchBlock, patchArticle, requestImage, resetKey,
-  }), [patchArticle, patchBlock, requestImage, resetKey, selectedId, batchMode]);
+    patchBlock, patchArticle, requestImage, requestAddBelow: batchMode ? undefined : requestAddBelow, resetKey,
+  }), [patchArticle, patchBlock, requestImage, requestAddBelow, resetKey, selectedId, batchMode]);
 
   // Selection is a visual editor affordance only; it never changes printed layout or saved content.
   useLayoutEffect(() => {
@@ -486,9 +564,9 @@ function DesignerStudio({ articleId }: { articleId: string }) {
     }
   }
 
-  const addBlock = (type: AddableBlock, pageId: string, index: number) => {
+  const addBlock = (type: AddableBlock, pageId: string, index: number, split?: CaretSplit) => {
     setAddMenu(null);
-    const current = articleRef.current;
+    let current = articleRef.current;
     if (!current) return;
     if (type === "cover") {
       const pageIndex = current.pages.findIndex((page) => page.id === pageId);
@@ -502,12 +580,32 @@ function DesignerStudio({ articleId }: { articleId: string }) {
     }
     flushEditing();
     const block: Block = type === "space" ? { ...newBlock("divider"), style: "space", spaceBefore: "none" } as Block : type === "subheading" ? { ...newBlock("heading"), level: "subheading" } as Block : type.startsWith("callout-") ? { ...newBlock("text"), callout: type.slice(8) as CalloutVariant, align: "left" } as Block : newBlock(type as BlockType);
-    apply((article) => ({ ...article, pages: insertBlock(article.pages, pageId, index, block) }));
+    current = articleRef.current ?? current; // the field just committed its last words
+    const at = split ? findBlock(current.pages, split.blockId) : null;
+    if (split && at && at.block.type === "text") {
+      // Chosen at the caret: the new block goes where the caret's line is, and the text
+      // after it continues in a text block of the same kind below. An empty text block
+      // simply becomes the chosen block.
+      const source = at.block;
+      const rest: Block | null = split.before && split.after ? {
+        ...newBlock("text"), content: split.after, columns: source.columns, align: source.align,
+        ...(source.callout ? { callout: source.callout, ...(source.calloutLabel ? { calloutLabel: source.calloutLabel } : {}) } : {}),
+      } as Block : null;
+      const replacement: Block[] = !split.before && !split.after ? [block]
+        : !split.before ? [block, { ...source, content: split.after }]
+          : [{ ...source, content: split.before }, block, ...(rest ? [rest] : [])];
+      replaceContent({ ...current, pages: current.pages.map((page) => page.id !== at.page.id ? page
+        : { ...page, blocks: [...page.blocks.slice(0, at.index), ...replacement, ...page.blocks.slice(at.index + 1)] }) });
+    } else apply((article) => ({ ...article, pages: insertBlock(article.pages, pageId, index, block) }));
     setSelectedId(block.id);
     if (type === "image" || type === "image-text") setImageTarget({ kind: "block", blockId: block.id });
     else window.requestAnimationFrame(() => {
       const target = canvasRef.current?.querySelector<HTMLElement>(`[data-block-id="${block.id}"] ${type.startsWith("callout-") || type === "text" ? ".ap-text-body.ap-editable" : type === "heading" || type === "subheading" ? ".ap-section-title.ap-editable" : ".ap-editable"}`);
-      target?.focus();
+      if (target) { target.focus(); return; }
+      // A divider or a space has nothing to type in: writing continues in the text after it.
+      const element = canvasRef.current?.querySelector<HTMLElement>(`.ct-live-page [data-block-id="${block.id}"]`);
+      const next = element ? liveFields(canvasRef.current).find((field) => !element.contains(field) && Boolean(element.compareDocumentPosition(field) & Node.DOCUMENT_POSITION_FOLLOWING)) : null;
+      if (next) { next.focus(); placeCaret(next, false); }
     });
   };
 
@@ -653,6 +751,11 @@ function DesignerStudio({ articleId }: { articleId: string }) {
       const mod = event.ctrlKey || event.metaKey;
       const target = event.target as HTMLElement | null;
       const typing = Boolean(target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)));
+      if (mod && !event.altKey && !event.shiftKey && event.code === "KeyZ" && target?.closest<HTMLElement>(".ap-editable")?.dataset.autolist === "true") {
+        event.preventDefault();
+        target.closest(".ap-editable")?.dispatchEvent(new Event("ap-revert-list"));
+        return;
+      }
       if (mod && !event.altKey && event.code === "KeyZ") { event.preventDefault(); if (event.shiftKey) redo(); else undo(); return; }
       if (mod && !event.altKey && event.code === "KeyY") { event.preventDefault(); redo(); return; }
       if (mod && event.code === "KeyS") { event.preventDefault(); void saveNow(); return; }
@@ -683,10 +786,61 @@ function DesignerStudio({ articleId }: { articleId: string }) {
       const editable = target?.closest<HTMLElement>(".ct-canvas .ct-live-page .ap-editable");
       const blockId = editable?.closest<HTMLElement>("[data-block-id]")?.dataset.blockId ?? (!typing ? selectedId : null);
       const location = blockId && articleRef.current ? findBlock(articleRef.current.pages, blockId) : null;
+      // Writing runs from one field to the next as in a document: the arrows leave a field
+      // at its first or last line, Enter at the end of a title or heading continues in the
+      // text below it, and Backspace in an empty text block removes that block.
+      if (editable && location && !mod && !event.altKey) {
+        const block = editable.closest<HTMLElement>("[data-block-id]");
+        if ((event.key === "ArrowDown" || event.key === "ArrowUp") && !event.shiftKey) {
+          const direction = event.key === "ArrowDown" ? 1 : -1;
+          if (caretOnEdgeLine(editable, direction)) {
+            const fields = liveFields(canvasRef.current);
+            const next = fields[fields.indexOf(editable) + direction];
+            if (next) { event.preventDefault(); enterField(next, direction, caretRect()?.left ?? null); return; }
+          }
+        }
+        const singleLine = editable.getAttribute("contenteditable") === "plaintext-only" && editable.getAttribute("aria-multiline") !== "true";
+        if (event.key === "Enter" && !event.shiftKey && singleLine && !event.repeat) {
+          event.preventDefault();
+          const following = location.page.blocks[location.index + 1];
+          if (editable.matches(".ap-title, .ap-section-title") && !isCoverPage(location.page)) {
+            // As in a document, a new empty paragraph starts under the heading: at the top of
+            // the plain text that follows, or in a new text block when none follows.
+            if (following?.type !== "text" || following.callout) { addBlock("text", location.page.id, location.index + 1); return; }
+            flushEditing();
+            const latest = articleRef.current;
+            const target = latest && findBlock(latest.pages, following.id)?.block;
+            if (latest && target?.type === "text" && target.content) replaceContent({ ...latest, pages: updateBlock(latest.pages, following.id, { content: `\n${target.content}` }) });
+            window.requestAnimationFrame(() => {
+              const text = canvasRef.current?.querySelector<HTMLElement>(`.ct-live-page [data-block-id="${following.id}"] .ap-text-body.ap-editable`);
+              if (text) { text.focus(); placeCaret(text, false); }
+            });
+            return;
+          }
+          const fields = liveFields(canvasRef.current);
+          const next = fields[fields.indexOf(editable) + 1];
+          if (next) { next.focus(); placeCaret(next, false); }
+          return;
+        }
+        if (event.key === "Backspace" && !event.shiftKey && location.block.type === "text" && editable.matches(".ap-text-body")
+          && isBlankField(editable) && window.getSelection()?.isCollapsed && !isCoverPage(location.page)) {
+          event.preventDefault();
+          const previous = liveFields(canvasRef.current).filter((field) => !block?.contains(field)
+            && Boolean(field.compareDocumentPosition(editable) & Node.DOCUMENT_POSITION_FOLLOWING)).pop();
+          const removedId = location.block.id;
+          apply((current) => ({ ...current, pages: removeBlock(current.pages, removedId) }));
+          setSelectedId(null);
+          if (previous) window.requestAnimationFrame(() => { if (previous.isConnected) { previous.focus(); placeCaret(previous, true); } });
+          return;
+        }
+      }
       if (location && !isCoverPage(location.page) && !event.repeat && !event.altKey) {
         if (mod && event.key === "Enter" && !event.shiftKey) {
           event.preventDefault();
-          addBlock("text", location.page.id, location.index + 1);
+          // The new block goes just below the caret's line, not after the whole text block.
+          const split = editable && location.block.type === "text" && editable.matches(".ap-text-body") && !isBlankField(editable)
+            ? splitAtCaret(editable, location.block.id, "below") : null;
+          addBlock("text", location.page.id, location.index + 1, split ?? undefined);
           return;
         }
         // Plain slash at the start of a line; Ctrl+/ works anywhere. Ordinary
@@ -698,32 +852,52 @@ function DesignerStudio({ articleId }: { articleId: string }) {
             const prefix = range.cloneRange();
             prefix.selectNodeContents(editable);
             prefix.setEnd(range.startContainer, range.startOffset);
-            const line = range.startContainer.parentElement?.closest("p,div,li");
+            // The caret's own line: on a new, empty line the caret sits in the paragraph
+            // element itself rather than in a text node.
+            const start = range.startContainer;
+            const line = (start instanceof Element ? start : start.parentElement)?.closest("p,li,h2,h3,h4,div");
             const atLineStart = !prefix.toString().trim() || Boolean(line && line !== editable && line.parentElement && (() => {
               const before = range.cloneRange(); before.selectNodeContents(line); before.setEnd(range.startContainer, range.startOffset);
               return !before.toString().trim();
             })());
             if (mod || atLineStart) {
               event.preventDefault();
-              const rect = range.getBoundingClientRect();
+              const rect = caretRect();
               const fallback = editable.getBoundingClientRect();
-              const x = rect.width || rect.height ? rect.left : fallback.left;
-              const y = rect.width || rect.height ? rect.bottom : fallback.bottom;
-              setAddMenu({ pageId: location.page.id, index: location.index + 1, quick: { x, y, source: editable } });
+              const x = rect ? rect.left : fallback.left;
+              const y = rect ? rect.bottom : fallback.bottom;
+              // The chosen block is placed at the caret's line (see addBlock).
+              const split = !mod && location.block.type === "text" && editable.matches(".ap-text-body")
+                ? splitAtCaret(editable, location.block.id, "at") : null;
+              setAddMenu({ pageId: location.page.id, index: location.index + 1, quick: { x, y, source: editable }, ...(split ? { split } : {}) });
               return;
             }
           }
         }
       }
       if (typing || !selectedId) return;
-      if (event.key === "Delete" || event.key === "Backspace") { event.preventDefault(); void removeSelected(); return; }
+      // Removing a whole block takes the Delete key: Backspace, pressed to correct a letter
+      // just after Escape, does nothing here.
+      if (event.key === "Delete") { event.preventDefault(); void removeSelected(); return; }
+      if (event.key === "Backspace") { event.preventDefault(); return; }
       if (blockKeys && plain && event.key === "Enter") {
         const field = Array.from(canvasRef.current?.querySelectorAll<HTMLElement>(".ct-live-page [data-block-id]") ?? [])
           .find((element) => element.dataset.blockId === selectedId)?.querySelector<HTMLElement>(".ap-editable");
         if (field) { event.preventDefault(); field.focus(); }
         return;
       }
-      if ((blockKeys && plain && arrow) || (altArrow && !event.shiftKey)) {
+      if (blockKeys && plain && arrow) {
+        // Plain arrows go to the block above or below; only Alt+arrows move the block.
+        event.preventDefault();
+        const order = articleRef.current?.pages.flatMap((page) => page.blocks.map((item) => item.id)) ?? [];
+        const neighbour = order[order.indexOf(selectedId) + (event.key === "ArrowUp" ? -1 : 1)];
+        if (neighbour) {
+          setSelectedId(neighbour);
+          canvasRef.current?.querySelector(`.ct-live-page [data-block-id="${neighbour}"]`)?.scrollIntoView({ block: "nearest" });
+        }
+        return;
+      }
+      if (altArrow && !event.shiftKey) {
         const delta = event.key === "ArrowUp" ? -1 : 1;
         event.preventDefault();
         apply((current) => {
@@ -824,9 +998,11 @@ function DesignerStudio({ articleId }: { articleId: string }) {
     onDuplicate={duplicateSelected}
     onImage={() => setImageTarget({ kind: "block", blockId: selected.block.id })}
     onAdd={() => setAddMenu({ pageId: selected.page.id, index: selected.index + 1 })}
+    fields={optionalFields(selected.block, article, selected.pageIndex).filter(({ field }) => !fieldReveal.shown(selected.block.id, field))}
+    onReveal={(field) => revealField(selected.block.id, field)}
     onClose={() => setSelectedId(null)} /> : null;
 
-  return <DesignerContext.Provider value={api}><Portal>
+  return <DesignerContext.Provider value={api}><FieldReveal.Provider value={fieldReveal}><Portal>
     <div className={`ct-studio ${railOpen ? "has-rail" : ""} ${detailsOpen ? "has-details" : ""}`} role="dialog" aria-modal="true" aria-label="Article Designer">
       {confirmElement}
       {topBar}
@@ -849,6 +1025,19 @@ function DesignerStudio({ articleId }: { articleId: string }) {
           <button type="button" className="ws-button is-small" onClick={toggleBatchMode}>Done</button>
         </div>
       </> : null}
+      {olderDraft ? <div className="ct-notice is-error" role="alert">
+        <p>This device has unsaved changes made with an older version of Heuresis, which could not show every block of this article. They were not applied, so nothing was removed.</p>
+        <span className="ct-row">
+          <button type="button" className="ws-button is-small is-primary" onClick={() => void (async () => {
+            const copy = await createArticle({ ...olderDraft.article, id: crypto.randomUUID(), title: `${articleTitle(olderDraft.article)} (older version)`, status: "draft", published_at: null, created_at: new Date().toISOString(), updated_at: new Date().toISOString() });
+            catalogue.articleSaved(copy);
+            clearDraft(catalogue.userId, article.id);
+            setOlderDraft(null);
+            workspace.toast("The older changes were saved as a separate draft.");
+          })().catch((cause) => workspace.toast(catalogueError(cause), { tone: "error" }))}>Keep them as a separate draft</button>
+          <button type="button" className="ws-button is-small" onClick={() => { clearDraft(catalogue.userId, article.id); setOlderDraft(null); }}>Discard them</button>
+        </span>
+      </div> : null}
       {notice ? <div className="ct-notice" role="status">
         <div>{notice.map((line) => <p key={line}>{line}</p>)}</div>
         <button type="button" className="ws-icon-button" aria-label="Dismiss" onClick={() => { setNotice(null); clearDesignerNotice(article.id); }}><X size={15} /></button>
@@ -894,6 +1083,7 @@ function DesignerStudio({ articleId }: { articleId: string }) {
           </ol>
           <button type="button" className="ct-rail-add" onClick={() => setLayoutMenu({ index: article.pages.length })}><Plus size={14} /> Add Page</button>
         </aside> : null}
+        <div className="ct-format-bar">{toolbar && !toolbar.docked ? blockToolbar : batchMode ? null : <span className="ct-format-hint">Select a block to format it</span>}</div>
         <div className={`ct-canvas ${batchMode ? "is-batch-select" : ""}`} ref={canvasRef}
           onMouseDownCapture={(event) => {
             if (batchMode && (event.target as HTMLElement).closest(".ct-live-page [data-block-id]")) { event.preventDefault(); event.stopPropagation(); }
@@ -905,7 +1095,20 @@ function DesignerStudio({ articleId }: { articleId: string }) {
             event.preventDefault(); event.stopPropagation();
             chooseBatchBlock(block.dataset.blockId, event.shiftKey);
           }}
-          onMouseDown={(event) => { if (event.target === event.currentTarget || (event.target as HTMLElement).classList.contains("ct-page-column")) setSelectedId(null); }}>
+          onMouseDown={(event) => {
+            const target = event.target as HTMLElement;
+            if (target === event.currentTarget || target.classList.contains("ct-page-column")) { setSelectedId(null); return; }
+            // A click in the empty part of a page below its last block continues the writing
+            // there: the caret goes to the end of that block's text, as in a document.
+            if (batchMode || !(target.classList.contains("ap-content") || target.classList.contains("ct-live-page"))) return;
+            const blocks = target.closest(".ct-live-page")?.querySelectorAll<HTMLElement>(".ap-content > [data-block-id]");
+            const last = blocks?.[blocks.length - 1];
+            const field = last?.querySelector<HTMLElement>(".ap-text-body.ap-editable");
+            if (!last || !field || event.clientY <= last.getBoundingClientRect().bottom) return;
+            event.preventDefault();
+            field.focus();
+            placeCaret(field, true);
+          }}>
           <div className="ct-page-column">
             {article.pages.map((page, index) => {
               const extra = overflow[page.id] ?? 0;
@@ -951,7 +1154,7 @@ function DesignerStudio({ articleId }: { articleId: string }) {
       </div>
       {overflowPages.length && !flowing ? <button type="button" className="ct-overflow-pill" onClick={() => scrollToPage(overflowPages[0].page.id)}>
         {overflowPages.length === 1 ? `Page ${overflowPages[0].index + 1} overflows` : `${overflowPages.length} pages overflow`}</button> : null}
-      {blockToolbar}
+      {toolbar?.docked ? blockToolbar : null}
       {pageContext ? <div className="ct-page-context-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setPageContext(null); }} onContextMenu={(event) => { event.preventDefault(); setPageContext(null); }} onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); setPageContext(null); } }}>
         <div className="ct-menu-list ct-page-context" role="menu" aria-label="Page actions" style={{ left: Math.max(4, Math.min(pageContext.x, window.innerWidth - 232)), top: Math.max(4, Math.min(pageContext.y, window.innerHeight - 278)) }}>
           {pageMenuItems(article.pages.findIndex((page) => page.id === pageContext.pageId), article.pages.length, (action) => { const id = pageContext.pageId; setPageContext(null); void pageAction(action, id); }).map((item, index) => item === "divider" ? <hr key={index} /> : <button type="button" role="menuitem" key={item.label} autoFocus={index === 0} disabled={item.disabled} className={item.danger ? "is-danger" : ""} onClick={item.run}>{item.icon}{item.label}</button>)}
@@ -962,7 +1165,7 @@ function DesignerStudio({ articleId }: { articleId: string }) {
           <Field label="Page name" hint="Leave blank to use the first heading or contents title. This name is for navigation only."><input autoFocus value={pageRename.name} maxLength={LIMITS.name} onChange={(event) => setPageRename({ ...pageRename, name: event.target.value })} /></Field>
         </form>
       </Dialog> : null}
-      {addMenu ? <AddBlockMenu quick={addMenu.quick} onPick={(type) => addBlock(type, addMenu.pageId, addMenu.index)} onClose={() => {
+      {addMenu ? <AddBlockMenu quick={addMenu.quick} onPick={(type) => addBlock(type, addMenu.pageId, addMenu.index, addMenu.split)} onClose={() => {
         const source = addMenu.quick?.source;
         setAddMenu(null);
         if (source?.isConnected) window.requestAnimationFrame(() => source.focus());
@@ -990,7 +1193,7 @@ function DesignerStudio({ articleId }: { articleId: string }) {
     {previewing ? <DesignerContext.Provider value={null}>
       <ArticleReader articleId={article.id} preview={{ article, onClose: () => setPreviewing(false) }} />
     </DesignerContext.Provider> : null}
-  </Portal></DesignerContext.Provider>;
+  </Portal></FieldReveal.Provider></DesignerContext.Provider>;
 }
 
 // ---------------------------------------------------------------------------
@@ -1042,7 +1245,7 @@ function AddBlockMenu({ onPick, onClose, quick }: { onPick: (type: AddableBlock)
   const quickList = useRef<HTMLDivElement>(null);
   useEffect(() => { if (quick) quickList.current?.querySelector(".is-active")?.scrollIntoView({ block: "nearest" }); }, [active, query, quick]);
   const items = [
-    ...ADDABLE.map((type) => ({ type, label: type === "space" ? "Space" : type === "subheading" ? "Subheading" : BLOCK_LABELS[type as BlockType], icon: type === "space" ? <Rows3 size={14} /> : type === "subheading" ? <Heading size={14} /> : BLOCK_ICONS[type as BlockType] })),
+    ...ADDABLE.map((type) => ({ type, label: addableLabel(type), icon: addableIcon(type) })),
     ...CALLOUT_VARIANTS.map((variant) => ({ type: `callout-${variant}` as AddableBlock, label: CALLOUTS[variant], icon: CALLOUT_ICONS[variant] })),
   ].filter((item) => item.label.toLowerCase().includes(query.trim().toLowerCase()));
   if (quick) return <div className="ws-dialog-backdrop ct-quick-block-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
@@ -1064,7 +1267,7 @@ function AddBlockMenu({ onPick, onClose, quick }: { onPick: (type: AddableBlock)
     <div className="ct-add-menu" role="dialog" aria-modal="true" aria-label="Add block" onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); onClose(); } }}>
       <h2>Add block</h2>
       <div>{ADDABLE.map((type, index) => <button key={type} type="button" autoFocus={index === 0} onClick={() => onPick(type)}>
-        {type === "space" ? <Rows3 size={14} /> : type === "subheading" ? <Heading size={14} /> : BLOCK_ICONS[type as BlockType]}<span>{type === "space" ? "Space" : type === "subheading" ? "Subheading" : BLOCK_LABELS[type as BlockType]}</span></button>)}</div>
+        {addableIcon(type)}<span>{addableLabel(type)}</span></button>)}</div>
       <h3 className="ct-callout-menu-title">Callouts</h3>
       <div>{CALLOUT_VARIANTS.map((variant) => <button key={variant} type="button" onClick={() => onPick(`callout-${variant}`)}>{CALLOUT_ICONS[variant]}<span>{CALLOUTS[variant]}</span></button>)}</div>
     </div>
@@ -1094,10 +1297,34 @@ function textCommand(blockId: string, command: "bold" | "italic" | "subheading" 
   }
 }
 
-function BlockToolbar({ block, pageIndex, pageCount, index, blocksOnPage, position, onPatch, onMove, onMovePage, onDelete, onDuplicate, onImage, onAdd, onClose }: {
+const FIELD_SELECTORS: Record<OptionalField, string> = {
+  kicker: ".ap-kicker.ap-editable", subtitle: ".ap-subtitle.ap-editable", author: ".ap-byline.ap-editable", intro: ".ap-standfirst.ap-editable",
+  caption: ".ap-caption-text.ap-editable", attribution: ".ap-quote-source.ap-editable", source: ".ap-caption-source.ap-editable",
+};
+/** The optional fields of a block that are still empty, as the toolbar offers them. */
+function optionalFields(block: Block, article: CatalogueArticle, pageIndex: number): { field: OptionalField; label: string }[] {
+  const out: { field: OptionalField; label: string }[] = [];
+  const add = (field: OptionalField, label: string, empty: boolean) => { if (empty) out.push({ field, label }); };
+  const coverIndex = article.pages.findIndex(isCoverPage);
+  if (block.type === "cover" || (block.type === "heading" && block.level === "opening" && !(coverIndex >= 0 && coverIndex < pageIndex))) {
+    add("kicker", "Label", !block.kicker.trim());
+    add("subtitle", "Subtitle", !article.subtitle.trim());
+    add("author", "Author", !article.author.trim());
+    if (block.type === "heading") add("intro", "Introduction", !block.intro.trim());
+  } else if (block.type === "heading" && block.level !== "opening") {
+    add("kicker", "Label", !block.kicker.trim());
+    add("intro", "Introduction", !block.intro.trim());
+  } else if ((block.type === "image" || block.type === "image-text") && block.image) add("caption", "Caption", !block.caption.trim());
+  else if (block.type === "quote") add("attribution", "Attribution", !block.attribution.trim());
+  else if (block.type === "caption") add("source", "Source", !block.source.trim());
+  return out;
+}
+
+function BlockToolbar({ block, pageIndex, pageCount, index, blocksOnPage, position, onPatch, onMove, onMovePage, onDelete, onDuplicate, onImage, onAdd, fields, onReveal, onClose }: {
   block: Block; pageIndex: number; pageCount: number; index: number; blocksOnPage: number; position: { top: number; left: number; docked: boolean };
   onPatch: (patch: Partial<Block>) => void; onMove: (delta: -1 | 1) => void; onMovePage: (direction: -1 | 1) => void;
-  onDelete: () => void; onDuplicate: () => void; onImage: () => void; onAdd: () => void; onClose: () => void;
+  onDelete: () => void; onDuplicate: () => void; onImage: () => void; onAdd: () => void;
+  fields: { field: OptionalField; label: string }[]; onReveal: (field: OptionalField) => void; onClose: () => void;
 }) {
   const keep = (event: React.MouseEvent) => event.preventDefault();
   const format = (command: Parameters<typeof textCommand>[1]) => () => textCommand(block.id, command);
@@ -1123,12 +1350,8 @@ function BlockToolbar({ block, pageIndex, pageCount, index, blocksOnPage, positi
     case "heading":
       specific = <>
         {block.level !== "opening" ? <Segmented label="Heading level" value={block.level} onChange={(level) => onPatch({ level })} options={[{ value: "section", label: "Heading" }, { value: "subheading", label: "Subheading" }]} /> : null}
-        {block.level !== "opening" ? <span className="ct-tool-group">
-          <button type="button" aria-label="Bold" title="Bold (Ctrl+B)" onClick={format("bold")}><Bold size={15} /></button>
-          <button type="button" aria-label="Italic" title="Italic (Ctrl+I)" onClick={format("italic")}><Italic size={15} /></button>
-          <button type="button" aria-label="Bulleted list" title="Bulleted list" onClick={format("ul")}><List size={15} /></button>
-          <button type="button" aria-label="Numbered list" title="Numbered list" onClick={format("ol")}><ListOrdered size={15} /></button>
-        </span> : null}
+        {/* No text formatting buttons here: they acted on the heading's introduction, not on the
+            heading, and moved the caret into it. Ctrl+B and Ctrl+I still work in the introduction. */}
         <Segmented label="Alignment" value={block.align} onChange={(align) => onPatch({ align })} options={[
           { value: "left", label: <AlignLeft size={14} />, title: "Left" }, { value: "center", label: <AlignCenter size={14} />, title: "Centred" }]} />
       </>;
@@ -1159,8 +1382,25 @@ function BlockToolbar({ block, pageIndex, pageCount, index, blocksOnPage, positi
       specific = <Segmented label="Quotation style" value={block.style} onChange={(style) => onPatch({ style })} options={[{ value: "centred", label: "Centred" }, { value: "pull", label: "Pull quote" }]} />;
       break;
     case "divider":
-      specific = <Segmented label="Divider style" value={block.style} onChange={(style) => onPatch({ style })} options={[{ value: "ornament", label: "Ornament" }, { value: "rule", label: "Rule" }, { value: "space", label: "Space" }]} />;
+      specific = <>
+        <Segmented label="Divider style" value={block.style} onChange={(style) => onPatch(style === "lines" ? { style, lines: block.lines ?? LINES_RANGE.default } : { style, lines: undefined })}
+          options={[{ value: "ornament", label: "Ornament" }, { value: "rule", label: "Rule" }, { value: "space", label: "Space" }, { value: "lines", label: "Lines" }]} />
+        {block.style === "lines" ? <Segmented label="Number of lines" value={block.lines ?? LINES_RANGE.default} onChange={(lines) => onPatch({ lines })}
+          options={[4, 6, 8, 12, 18].map((count) => ({ value: count, label: String(count), title: `${count} lines` }))} /> : null}
+      </>;
       break;
+    case "details": {
+      const items = block.items;
+      const add = (item: DetailItem) => onPatch({ items: [...items, item] });
+      specific = <>
+        <button type="button" className="ct-tool-text" disabled={items.length >= 8} onClick={() => add({ role: "other", label: "", value: "" })}><Plus size={14} /> Detail</button>
+        {items.some((item) => !item.value.trim()) ? <button type="button" className="ct-tool-text" title="Remove the details that have no value" onClick={() => onPatch({ items: items.filter((item) => item.value.trim()) })}>Remove empty</button> : null}
+        <button type="button" className={`ct-tool-text ${block.mark ? "is-on" : ""}`} aria-pressed={block.mark} title="The Heuresis mark at the end of the line" onClick={() => onPatch({ mark: !block.mark })}>Mark</button>
+        <button type="button" className={`ct-tool-text ${block.tone === "mono" ? "is-on" : ""}`} aria-pressed={block.tone === "mono"} title="Print the whole document in black and white" onClick={() => onPatch({ tone: block.tone === "mono" ? undefined : "mono" })}>Black and white</button>
+        <button type="button" className={`ct-tool-text ${block.density === "compact" ? "is-on" : ""}`} aria-pressed={block.density === "compact"} title="Slightly smaller type and tighter spacing, to keep the sheet on one page" onClick={() => onPatch({ density: block.density === "compact" ? undefined : "compact" })}>Compact</button>
+      </>;
+      break;
+    }
     case "cover":
       specific = <>
         <Segmented label="Cover style" value={block.style} onChange={(style) => onPatch({ style })} options={[{ value: "framed", label: "Framed" }, { value: "full-bleed", label: "Full image" }, { value: "plain", label: "Type only" }]} />
@@ -1170,7 +1410,7 @@ function BlockToolbar({ block, pageIndex, pageCount, index, blocksOnPage, positi
     default: break;
   }
   const spacing = block.spaceBefore ?? "default";
-  return <div className={`ct-block-toolbar ${position.docked ? "is-docked" : ""}`} style={position.docked ? undefined : { top: position.top, left: position.left }}
+  return <div className={`ct-block-toolbar ${position.docked ? "is-docked" : "is-in-bar"}`}
     role="toolbar" aria-label={`${BLOCK_LABELS[block.type]} options`} onMouseDown={(event) => { if ((event.target as HTMLElement).tagName !== "SELECT") event.preventDefault(); }}>
     {block.type === "text" ? <label className="ct-preset-select ct-block-style" title="Block style">
       <select aria-label="Block style" value={block.callout ?? ""} onChange={(event) => {
@@ -1183,9 +1423,10 @@ function BlockToolbar({ block, pageIndex, pageCount, index, blocksOnPage, positi
       <ChevronDown size={13} aria-hidden="true" />
     </label> : <span className="ct-tool-label">{BLOCK_LABELS[block.type]}</span>}
     {specific}
+    {fields.length ? <Menu label="Add a field" align="left" trigger={<ListPlus size={15} />} items={fields.map(({ field, label }) => ({ label, run: () => onReveal(field) }))} /> : null}
     <span className="ct-tool-group">
-      <button type="button" aria-label="Move up" title="Move up (↑ when selected)" disabled={index === 0} onClick={() => onMove(-1)}><ArrowUp size={15} /></button>
-      <button type="button" aria-label="Move down" title="Move down (↓ when selected)" disabled={index >= blocksOnPage - 1} onClick={() => onMove(1)}><ArrowDown size={15} /></button>
+      <button type="button" aria-label="Move up" title="Move up (Alt+↑)" disabled={index === 0} onClick={() => onMove(-1)}><ArrowUp size={15} /></button>
+      <button type="button" aria-label="Move down" title="Move down (Alt+↓)" disabled={index >= blocksOnPage - 1} onClick={() => onMove(1)}><ArrowDown size={15} /></button>
       <button type="button" aria-label="Move block to previous page" title="Move to previous page" disabled={pageIndex === 0} onClick={() => onMovePage(-1)}><ChevronsUp size={15} /></button>
       <button type="button" aria-label="Move block to next page" title={pageIndex >= pageCount - 1 ? "Move to a new page" : "Move to next page"} onClick={() => onMovePage(1)}><ChevronsDown size={15} /></button>
     </span>
@@ -1263,7 +1504,8 @@ function DetailsPanel({ article, onPatch, onPublish, onClose, onCover, onNewVolu
         {article.cover ? <button type="button" className="ws-button is-small is-quiet" onClick={() => onPatch({ cover: null })}>Use the first page</button> : null}
       </div>
     </Field>
-    <p className="ct-quiet ct-source">{article.source_kind === "notebook" ? <>Copied from the Notebook note <em>{article.source_label}</em>. Changes to that note do not affect this article.</>
+    <SaveTemplateButton article={article} />
+    <p className="ct-quiet ct-source">{article.source_label.startsWith("Didactica") ? <>Made with Didactica ({article.source_label.replace(/^Didactica · /, "")}).</> : article.source_kind === "notebook" ? <>Copied from the Notebook note <em>{article.source_label}</em>. Changes to that note do not affect this article.</>
       : article.source_kind === "docx" ? <>Imported from <em>{article.source_label}</em>.</> : <>Started as a blank article.</>} Created {formatDate(article.created_at)}.</p>
     <button type="button" className="ws-button is-small ct-danger" onClick={onDelete}><Trash2 size={14} /> Delete article</button>
   </aside>;

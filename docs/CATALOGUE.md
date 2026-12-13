@@ -41,6 +41,13 @@ safe to run more than once. It creates:
 description and illustration to each subject. Apply it before deploying the collection
 editor. Existing collections acquire an empty description and a blank illustration.
 
+`supabase/migrations/20261213180000_catalogue_keep_newer_blocks.sql` adds a guard: every
+save by a current build marks the first page with the page `format` it needs (1, or 2 with
+Didactica's Details block or ruled lines), and a change of `pages` without that mark is
+refused when the stored article contains format-2 content, so a build from before
+Didactica cannot strip blocks it cannot show. Blocks of an unknown type are kept verbatim
+and written back unchanged. Details: `docs/DIDACTICA.md`, section 8.
+
 Every table has row-level security (owner only); clients may update only content columns,
 never `id`, `user_id` or `created_at`. Removing a subject or volume leaves its articles in
 place (the reference is set to empty). The migration does not read, move or alter any
@@ -86,11 +93,32 @@ reordered (rail drag or menu). Undo/redo covers typing and structure; saving is 
 Empty picture frames are placeholders in the designer only: they are left out when
 reading and in the PDF (the text of an empty "picture beside text" is still shown).
 
+Writing moves through the blocks as in a document. Enter at the end of a title or heading
+starts a paragraph in the text below; the arrows continue into the next or previous block at a
+block's last or first line; `/` at the start of a line (or Ctrl+/) offers a block for the
+caret's line, and Ctrl+Enter adds a text block just below it, dividing the text between whole
+lines; Backspace in an empty text block removes it; a click under the last block continues its
+text. Undo keeps the caret where it was. Pasting formatted text keeps its paragraphs, headings,
+lists, quotations, tables, bold and italic (the clipboard is parsed inertly and nothing is
+inserted as HTML); plain text is pasted exactly as it is. Empty lines are content: they keep
+their space on the printed page. The words being typed are committed before the page is
+refreshed, closed or hidden.
+
+On a desktop the block toolbar has its own row above the pages, so it never covers the text
+and nothing moves when a block is selected (phones keep it docked at the bottom). Optional
+fields (a label, subtitle, author, introduction, caption, attribution or source) appear when
+they have content or are asked for with *Add a field* in the toolbar. After Escape, a selected
+block is removed only with Delete and moved only with Alt+↑/↓; the plain arrows go to the
+next block. "1. ", "- " or "* " at the start of a line starts a list; Backspace or Ctrl+Z
+straight afterwards gives back the characters as typed.
+
 Blocks: cover (framed, full-bleed or plain), title & introduction, section heading with
 introduction, text in one or two columns (optional drop initial), image (full, wide, half,
 third; left/centre/right; edge to edge), image beside text, quotation (centred or pull),
-divider (ornament, rule, space), caption & source. Each block has a small set of
-adjustments in a toolbar above it (docked at the bottom on phones).
+divider (ornament, rule, space, writing lines), caption & source, details (a line of
+labelled details such as level, date and source, with the optional Heuresis mark; used by
+Didactica, see `docs/DIDACTICA.md`). Each block has a small set of adjustments in a toolbar
+above it (docked at the bottom on phones).
 
 When a page holds more than fits, the page is marked and **Move overflow to next page**
 carries the excess forward — splitting between words, keeping headings with their text and
@@ -98,7 +126,9 @@ marking the continued paragraph — onto the next page or a new one. Parts of a 
 text that meet again on one page are joined back together whenever pages are reflowed.
 Page breaks follow book rules: a paragraph is never divided so that a single line is left
 alone at the foot or top of a page; a paragraph that runs on ends the page with a full,
-justified line; section headings stay with their text; an empty picture frame that does
+justified line; section headings stay with their text; a table divides only between rows,
+keeping its header and two rows on each side and repeating the header on the next page; an
+empty picture frame that does
 not fit at a page foot floats past the next text, as figures do (text keeps its order;
 filled pictures never move). Changing the typography preset lays the pages out again.
 
@@ -169,10 +199,15 @@ as absent and everything else is still backed up.
 Garamond, Cormorant Garamond, Libre Caslon Display, Noto Serif, Inter, and Noto Serif SC
 registered privately as "Heuresis Catalogue SC"). Run it again only after changing those
 packages. The PDF exporter uses the WOFF files (converted to SFNT in the browser) because
-fontkit cannot subset WOFF2.
+fontkit cannot subset WOFF2. Latin Extended files are embedded whole: fontkit's subsetter
+drops some of their composite glyphs (pinyin ā ī ě ū, Central European č ž), which would
+print blank. They are loaded only when such a letter appears.
 
 ## Checks
 
 * `scripts/check-catalogue.mjs` (CI): separation from the Notebook, migration, backup,
   model operations, conversion, framing, Commons parsing, font manifest.
 * `verification/tests/catalogue.mjs` (CI, browser): see `verification/README.md`.
+* `scripts/check-catalogue-editor-browser.mjs` and `scripts/check-catalogue-writing-browser.mjs`
+  (CI, browser): typing, lists, saving and focus; the writing flow described above (see
+  `docs/CATALOGUE_EDITOR_AUDIT_2026-12-13.md`).

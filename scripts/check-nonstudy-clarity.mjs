@@ -1,18 +1,17 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 const src = (name) => readFileSync(name, "utf8");
-const quick = src("src/components/workspace/QuickCapture.tsx");
+const quick = src("src/components/workspace/QQuickCapture.tsx");
 const notebook = src("src/components/workspace/DocumentPage.tsx");
 const mistakes = src("src/components/workspace/MistakeLog.tsx");
 const structure = src("src/components/StructureSettings.tsx");
 const catalogue = src("src/components/CatalogueView.tsx");
 const css = src("src/components/workspace/workspace.css");
 
-assert.match(quick, /event\.nativeEvent\.isComposing \|\| event\.nativeEvent\.keyCode === 229/, "Quick Capture parent shortcut guard respects Chinese IMEs");
-assert.match(quick, /event\.nativeEvent\.keyCode !== 229\) \{/, "Quick Capture field Enter shortcuts respect Chinese IMEs");
+assert.match(quick, /if \(event\.nativeEvent\.isComposing \|\| event\.nativeEvent\.keyCode === 229\) return;/, "Quick Capture shortcuts respect Chinese IMEs");
 assert.doesNotMatch(quick, /onClick=\{\(\) => undefined\}/, "Selected custom mode is not a fake clickable button");
-assert.match(quick, /<span>Mistake<\/span>/, "Quick Capture uses a simple mistake field");
-assert.match(quick, /<span>Correction<\/span>/, "Quick Capture uses a simple correction field");
+assert.match(quick, /<label>Mistake<textarea/, "Quick Capture uses a simple mistake field");
+assert.match(quick, /<label>Correction<textarea/, "Quick Capture uses a simple correction field");
 assert.doesNotMatch(quick, /Type of mistake|qc-mode-chip is-active/, "Mistake category choices are no longer shown");
 assert.match(css, /\.ml-simple-item/, "The minimal Mistake Log is styled");
 assert.match(notebook, /event\.nativeEvent\.isComposing \|\| event\.nativeEvent\.keyCode === 229\) return/, "Notebook title keeps IME focus");

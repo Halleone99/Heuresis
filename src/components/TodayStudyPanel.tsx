@@ -234,10 +234,13 @@ export default function TodayStudyPanel({
     [pack.id, redMode ? [] : stageIdsOf(pack.id).filter((id) => passes(pack.id, id))]));
   const filteredCount = redMode ? sum(chosenPacks.map((pack) => topicOf(pack.id)?.redFlagCount ?? 0))
     : sum(Object.values(idsByPack).map((ids) => ids.length));
-  const maximum = redMode ? filteredCount : Math.min(filteredCount, stageCounts[mode]);
-  const defaultSize = mode === "review" ? Math.min(10, maximum) : maximum;
+  // The daily target is a recommendation, not a limit on a manually configured session.
+  const maximum = filteredCount;
+  const recommendedSize = Math.min(maximum, stageCounts[mode]);
+  const defaultSize = mode === "review" ? Math.min(10, recommendedSize || maximum)
+    : recommendedSize || Math.min(10, maximum);
   const typedSize = Number(sessionSizeDraft);
-  const sessionSize = sizeTouched ? Math.min(typedSize, maximum) : defaultSize;
+  const sessionSize = sizeTouched ? typedSize : defaultSize;
   const validSize = Number.isSafeInteger(sessionSize) && sessionSize >= 1 && sessionSize <= maximum;
   const setSessionSize = (size: number) => { setSizeTouched(true); setSessionSizeDraft(String(size)); };
   const kindCount = (kind: LearnKind) => sum(chosenPacks.map((pack) => stageIdsOf(pack.id)
@@ -284,7 +287,7 @@ export default function TodayStudyPanel({
   const days = useMemo(() => localWindow(offset), [offset]);
 
   function chooseMode(next: StudyMode) {
-    if (next !== "review" && stageCounts[next] <= 0) return;
+    if (next !== "review" && backlog[next] <= 0) return;
     reviewChosen.current = next === "review";
     setModeState(next);
     setAllStages(false);
@@ -298,14 +301,15 @@ export default function TodayStudyPanel({
   }
   useEffect(() => {
     if (!overview) return;
-    if (stageCounts[mode] > 0 || (mode === "review" && reviewChosen.current)) return;
-    const next: StudyMode = stageCounts.review > 0 ? "review" : stageCounts.learn > 0 ? "learn" : stageCounts.new > 0 ? "new" : mode;
+    if (backlog[mode] > 0 || (mode === "review" && reviewChosen.current)) return;
+    const next: StudyMode = stageCounts.review > 0 ? "review" : stageCounts.learn > 0 ? "learn" : stageCounts.new > 0 ? "new"
+      : backlog.review > 0 ? "review" : backlog.learn > 0 ? "learn" : backlog.new > 0 ? "new" : mode;
     if (next === mode) return; // Keep the completed stage visible when nothing is left today.
     setModeState(next);
     setAllStages(false);
     setSessionOpen(false);
     try { sessionStorage.setItem(MODE_KEY, next); } catch { /* only a preference */ }
-  }, [selection, mode, overview, stageCounts.review, stageCounts.learn, stageCounts.new]);
+  }, [selection, mode, overview, stageCounts.review, stageCounts.learn, stageCounts.new, backlog.review, backlog.learn, backlog.new]);
 
   useEffect(() => {
     if (view !== "activity" || !overview) return;
@@ -338,7 +342,7 @@ export default function TodayStudyPanel({
   }, [pickerOpen, sessionOpen, menuCollectionId]);
 
   function launchForStage(stage: StudyMode) {
-    if (opening || (stage !== "review" && (!overview || !stageCounts[stage]))) return;
+    if (opening || (stage !== "review" && (!overview || !backlog[stage]))) return;
     // Start always opens the popup for the chosen stage; the popup's own Start opens the session.
     resetSession();
     setSessionSizeDraft("");
@@ -351,7 +355,8 @@ export default function TodayStudyPanel({
     if (!launchRequest || !overview || selection !== "topic:" + launchRequest.topicId
         || handledLaunch.current === launchRequest.nonce) return;
     handledLaunch.current = launchRequest.nonce;
-    const target: StudyMode = stageCounts[mode] ? mode : stageCounts.review ? "review" : stageCounts.learn ? "learn" : stageCounts.new ? "new" : mode;
+    const target: StudyMode = backlog[mode] ? mode : stageCounts.review ? "review" : stageCounts.learn ? "learn" : stageCounts.new ? "new"
+      : backlog.review ? "review" : backlog.learn ? "learn" : backlog.new ? "new" : mode;
     if (target !== mode) {
       setModeState(target);
       try { sessionStorage.setItem(MODE_KEY, target); } catch { /* preference only */ }
@@ -558,8 +563,8 @@ export default function TodayStudyPanel({
         {extra || (complete && hasBacklog) ? <button className="sh-all" type="button" onClick={() => { setExtra(value => !value); setSessionOpen(false); }}>{extra ? "Daily queue" : "Study extra"}</button> : null}
         <button className="sh-start" type="button" title={startTitle + " · " + scopeLabel} onClick={() => sessionOpen ? setSessionOpen(false) : launch()}
           aria-expanded={sessionOpen} aria-haspopup="dialog"
-          disabled={opening || (mode !== "review" && (!overview || stageCounts[mode] === 0))}>
-          <Play size={12} fill="currentColor" aria-hidden="true" />{opening ? "Opening…" : complete && !extra && mode !== "review" ? "Done today"
+          disabled={opening || (mode !== "review" && (!overview || backlog[mode] === 0))}>
+          <Play size={12} fill="currentColor" aria-hidden="true" />{opening ? "Opening…" : !extra && !stageCounts[mode] && backlog[mode] > 0 ? "Start extra" : complete && !extra && mode !== "review" ? "Done today"
             : "Start" + (overview && stageCounts[mode] ? " · " + countText(stageCounts[mode]) : "")}
         </button>
         {sessionOpen ? <form className={"sh-session-pop sh-launch tone-" + mode} role="dialog" aria-label={MODES[mode] + " session"}
@@ -635,14 +640,14 @@ export default function TodayStudyPanel({
             {redMode ? "Open red flags review"
               : validSize ? "Start " + countText(sessionSize) + (sessionSize === 1 ? " card" : " cards") : maximum ? "Start" : "Nothing selected"}
           </button>
-          {mode === "new" && onResumeNew && (extra || backlog.new <= dailyCounts.new) ? <button className="sh-session-resume" type="button" disabled={opening}
+          {mode === "new" && onResumeNew ? <button className="sh-session-resume" type="button" disabled={opening}
             onClick={() => { setSessionOpen(false); onResumeNew(scopePacks); }}>Resume previous session</button> : null}
         </form> : null}
       </div>
 
       <div className="sh-stage-bar" role="radiogroup" aria-label="Choose what Start opens">
         {STAGES.map((stage) => <button type="button" key={stage} role="radio"
-          aria-checked={mode === stage} disabled={stage !== "review" && (!overview || stageCounts[stage] === 0)}
+          aria-checked={mode === stage} disabled={stage !== "review" && (!overview || backlog[stage] === 0)}
           className={"sh-stage tone-" + stage + (mode === stage ? " on" : "")}
           style={{ flexGrow: stageTotal ? Math.max(stageCounts[stage], stageFloor) : 1 }}
           onClick={() => chooseMode(stage)}>

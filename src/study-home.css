@@ -237,6 +237,9 @@
 .study-desk-topic.chosen{margin:0 -12px;padding-left:12px;padding-right:12px;border-radius:9px;background:color-mix(in srgb,var(--desk-new) 9%,transparent);box-shadow:inset 3px 0 0 var(--desk-new)}
 .study-desk-topic-copy{display:grid;gap:5px;min-width:0}
 .study-desk-topic-copy strong{overflow-wrap:anywhere;font-size:13.5px;line-height:1.35;font-weight:650;color:var(--ws-ink)}
+.study-desk-topic-open{padding:0;border:0;background:none;font:inherit;color:inherit;letter-spacing:inherit;text-align:left;overflow-wrap:anywhere;cursor:pointer}
+.study-desk-topic-open:hover{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
+.study-desk-topic-open:focus-visible{outline:2px solid var(--ws-accent);outline-offset:2px;border-radius:3px}
 .study-desk-topic-copy small{font-size:11.5px;color:var(--ws-muted);line-height:1.4}
 .study-desk-session{color:var(--desk-new)}
 .study-desk-counts{display:flex;gap:13px;align-items:center;font-size:11.5px;color:var(--ws-muted);font-variant-numeric:tabular-nums}

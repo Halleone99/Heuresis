@@ -1,12 +1,19 @@
 import { useEffect, useState } from "react";
+import HeuresisMark from "../HeuresisMark";
+import { holdOpening, openingShowing } from "../../lib/opening";
 
+/**
+ * "Heuresis is still opening." While the opening from index.html is on screen, this keeps it there
+ * (src/lib/opening.ts) and draws nothing itself. Otherwise, and in the secondary windows (`compact`),
+ * it shows the mark, still.
+ */
 export function BootScreen({ compact = false }: { compact?: boolean }) {
+  const [underOpening] = useState(() => !compact && openingShowing());
+  useEffect(() => (underOpening ? holdOpening() : undefined), [underOpening]);
+  if (underOpening) return null;
   return <div className={`heuresis-boot${compact ? " heuresis-boot--compact" : ""}`} role="status" aria-label="Heuresis is opening">
-    <div className="heuresis-boot-inner"><div className="heuresis-boot-mark" aria-hidden="true">H</div>
-      <div className="heuresis-boot-name">Heure<span>sis</span></div>
-      <div className="heuresis-boot-status">Opening your library</div>
-      <div className="heuresis-boot-dots" aria-hidden="true"><i/><i/><i/></div>
-    </div></div>;
+    <HeuresisMark />
+  </div>;
 }
 
 export default function LoadingState({ variant = "list" }: { variant?: "list" | "page" }) {

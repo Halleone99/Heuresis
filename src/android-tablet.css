@@ -154,7 +154,6 @@
 /* Review's card controls (top bar, methods, Reveal, ratings, Missed) are styled in
    src/components/review-card-android.css, which loads after review-card.css. Rules here lose
    ties against the lazily loaded Review CSS. */
-:root[data-platform="android"] .retention-practice { padding-inline: 24px; }
 :root[data-platform="android"] :is(.retention-actions, .retention-panel) button { min-height: 40px; padding: 0 14px; font-size: 13px; }
 :root[data-platform="android"] .retention-type-panel textarea { font-size: 16px; }
 :root[data-platform="android"] .cosmos-details-head button { width: 42px; height: 42px; }

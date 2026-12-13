@@ -118,7 +118,7 @@ export default function AuthGate({ children }: Props) {
                 <span>Remember</span>
               </div>
             </div>
-            <div className="auth-intro-footer"><span>Η</span> YOUR PERSONAL LIBRARY</div>
+            <div className="auth-intro-footer"><span aria-hidden="true">ε</span> YOUR PERSONAL LIBRARY</div>
           </section>
 
           <section className="auth-form-panel" aria-label="Sign in to Heuresis">

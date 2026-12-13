@@ -30,10 +30,29 @@ assert.doesNotMatch(notebook, /referenceOnly|onExitReference|category !== "refer
 assert.doesNotMatch(read("src/components/workspace/NotebookSidebarTree.tsx"), /category !== "reference"/);
 
 // Catalogue code may read the Notebook (to copy a note) but never writes Notebook tables.
+// Docs (saved files) lives in this module and owns exactly one table whose name starts
+// with heuresis_. It is allowed by name only, after proving it belongs to Docs: created
+// by the Docs migration, with no link to Notebook or Study rows, and used by no
+// Notebook or Study code. Every other knowledge_, heuresis_ and capital_ table stays
+// off-limits to Catalogue code.
+const DOCS_OWNED_TABLES = new Map([["heuresis_document_folders", "20261203223000_document_titles_and_folders.sql"]]);
+const migrationNames = readdirSync("supabase/migrations");
 const catalogueFiles = [...filesIn("src/components/catalogue"), ...filesIn("src/lib/catalogue")].filter((file) => /\.tsx?$/.test(file));
+for (const [table, migrationName] of DOCS_OWNED_TABLES) {
+  const creators = migrationNames.filter((name) => new RegExp(`create table (if not exists )?public\\.${table}\\b`).test(read(join("supabase/migrations", name))));
+  assert.deepEqual(creators, [migrationName], `${table} is created only by the Docs migration`);
+  const definition = read(join("supabase/migrations", migrationName)).match(new RegExp(`create table public\\.${table} \\(([\\s\\S]*?)\\);`))?.[1] ?? "";
+  assert.ok(definition, `${table} has a readable definition`);
+  assert.doesNotMatch(definition, /references public\.(knowledge_|heuresis_|capital_)/, `${table} keeps no link to Notebook or Study rows`);
+  for (const file of sources.filter((path) => /\.tsx?$/.test(path) && !catalogueFiles.includes(path))) {
+    assert.doesNotMatch(read(file), new RegExp(`["']${table}["']`), `${table} belongs to Docs, not to ${file}`);
+  }
+}
 for (const file of catalogueFiles) {
   const text = read(file);
-  assert.doesNotMatch(text, /from\(["'](knowledge_|heuresis_|capital_)/, `${file} must not touch Notebook or Study tables`);
+  for (const [, table] of text.matchAll(/from\(["']((?:knowledge_|heuresis_|capital_)\w*)/g)) {
+    assert.ok(DOCS_OWNED_TABLES.has(table), `${file} must not touch Notebook or Study tables (${table})`);
+  }
   assert.doesNotMatch(text, /workspace\.(save|update|remove|delete|move|add|create|archive)\w*\(/, `${file} must not change Notebook records`);
   assert.doesNotMatch(text, /heuresis-card-media/, `${file} must not use the flashcard image bucket`);
 }

@@ -129,16 +129,25 @@ try {
   assert.deepEqual(await blockOrder(), [textId, legacyId], "typing arrows must not reorder blocks");
   await page.keyboard.press("Escape");
   assert.equal(await block.getAttribute("data-selected"), "true");
+  // A selected block is only removed with Delete and only moved with Alt+arrows: Backspace
+  // does nothing, and the plain arrows go to the neighbouring block.
+  await page.keyboard.press("Backspace");
+  assert.equal(await block.count(), 1, "Backspace after Escape does not delete the block");
   await page.keyboard.press("ArrowDown");
+  assert.deepEqual(await blockOrder(), [textId, legacyId], "plain arrows do not move blocks");
+  assert.equal(await stage.locator(`[data-block-id="${legacyId}"]`).getAttribute("data-selected"), "true", "plain arrows select the next block");
+  await page.keyboard.press("ArrowUp");
+  assert.equal(await block.getAttribute("data-selected"), "true");
+  await page.keyboard.press("Alt+ArrowDown");
   await saved();
   assert.deepEqual(article.pages[0].blocks.map((b) => b.id), [legacyId, textId]);
   assert.equal(await block.getAttribute("data-selected"), "true");
-  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Alt+ArrowDown");
   await page.keyboard.press("Control+z");
   await saved();
   assert.deepEqual(await blockOrder(), [textId, legacyId], "undo skips boundary no-op");
-  await page.keyboard.press("ArrowDown");
-  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("Alt+ArrowDown");
+  await page.keyboard.press("Alt+ArrowUp");
   await saved();
   assert.deepEqual(await blockOrder(), [textId, legacyId]);
   await page.keyboard.press("Enter");

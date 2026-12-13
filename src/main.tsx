@@ -93,6 +93,8 @@ import "./theme/wallpaper.css";
 import "./components/workspace/notes-v2.css";
 // Sidebar styles (Settings → Appearance → Sidebar) own the section sidebar.
 import "./theme/sidebar-styles.css";
+// Small product-wide finishing touches (scrollbars, page fade, balanced headings).
+import "./theme/finish.css";
 import "./theme/chrome.css";
 import { BootScreen } from "./components/ui/LoadingState";
 

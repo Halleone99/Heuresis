@@ -69,7 +69,7 @@ export default function CatalogueSession({ title, items, mode, onClose, template
           if (first) await recordStudyEvent({ cardId: sessionItems[0].card.id, packId: sessionItems[0].pack.id, sessionId: first.id, templateId: first.template?.id ?? null, eventType: "encountered" });
         }
       } catch (openError) {
-        setError(openError instanceof Error ? openError.message : "Could not open this catalogue session.");
+        setError(openError instanceof Error ? openError.message : "Could not open this session.");
       } finally { if (!cancelled) setLoading(false); }
     })();
     return () => { cancelled = true; void closeSessions(); };
@@ -114,7 +114,7 @@ export default function CatalogueSession({ title, items, mode, onClose, template
     onClose();
   }
 
-  if (loading) return <div className="immersive-layer"><div className="content-state">Opening catalogue session…</div></div>;
+  if (loading) return <div className="immersive-layer"><div className="content-state">Opening session…</div></div>;
   if (error) return <div className="immersive-layer"><div className="content-state error-state">{error}<button onClick={() => void close()}>Close</button></div></div>;
   if (!current) return <div className="immersive-layer"><div className="content-state"><strong>{mode === "review" && !sessionItems.length ? "No review items in this catalogue." : "Catalogue complete."}</strong><p>{sessionItems.length} {sessionItems.length === 1 ? "card" : "cards"}.</p><button className="primary-button" onClick={() => void close()}>Return</button></div></div>;
 

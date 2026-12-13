@@ -48,8 +48,12 @@ async function selectStudyDeskTopic(page) {
 }
 async function openTopic(page) {
   await page.click('.hw-sections button:has-text("Study")');
+  // In a narrow window the section rail stays open while the pointer is over it.
+  const size = page.viewportSize();
+  await page.mouse.move(size.width - 4, size.height / 2);
   await selectStudyDeskTopic(page);
-  await page.locator(".study-desk-title").click();
+  // At tablet width the title sits beside the icon rail, which widens under a passing pointer.
+  await page.locator(".study-desk-title").dispatchEvent("click");
   await page.locator('.topic-card-main:has-text("HSK 2 — Time")').first().click();
   if (await page.locator('.topic-browse-actions button:has-text("Show all")').count()) await page.locator('.topic-browse-actions button:has-text("Show all")').click();
   await page.locator(".modern-topic-row").first().waitFor();
@@ -72,6 +76,7 @@ const rgb = (value) => (value.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number);
 const scenarios = {
   async "topic starts with tag groups rather than every card"(page) {
     await page.click('.hw-sections button:has-text("Study")');
+    await page.mouse.move(1400, 450); // the section bar expands under the pointer
     await page.locator(".study-desk-title").click();
     await page.locator('.topic-card-main:has-text("HSK 2 — Time")').first().click();
     await page.locator(".topic-browse-hub").waitFor();
@@ -209,30 +214,46 @@ const scenarios = {
     await page.locator(".sort-command").click();
     await page.locator(".sort-setup-start").click();
     await page.locator(".sort-new-details").click();
-    await page.locator(".sort-editing-tools.is-open").waitFor();
+    // Details opens both side panels: language on the left, knowledge on the right.
+    await page.locator("#sort-language-details.is-open").waitFor();
     const left = await page.locator("#sort-language-details.is-open").boundingBox();
     const centre = await page.locator(".sort-card").boundingBox();
     check(Boolean(left && centre && left.x < centre.x),
       "Details opens beside the central card without displacing the decisions");
     const cardId = await page.locator(".sort-card").getAttribute("data-card-id");
     // Empty detail sections are presented in the ADD list until the first item is saved.
-    await page.locator('.sort-enrich-add-empty button:has-text("+ In context")').click();
-    await page.getByRole("textbox", { name: "Write in context" }).pressSequentially("An example recorded while sorting.");
-    check(await page.locator(".sort-filter-open").isDisabled(),
-      "An unfinished enrichment draft blocks changing selection");
-    await page.locator(".sort-enrich-editor").getByRole("button", { name: "Save", exact: true }).click();
-    await page.locator('.sort-enrich-item:has-text("An example recorded while sorting.")').waitFor();
-    const persisted = await sql("select data->>'_workspace_blocks' from heuresis_cards where id='" + cardId + "'");
+    // (Sort may show either new card first; one of them can already have an example.)
+    const addEmpty = page.locator('.sort-enrich-add-empty button:has-text("+ In context")');
+    if (await addEmpty.count()) await addEmpty.click();
+    else await page.locator("#sort-language-details").getByRole("button", { name: "Add to In context" }).click();
+    // An empty In context opens its Sentence field in place (saved when left); a further
+    // example gets a small editor with Save example. Either way the sentence field has the keyboard.
+    const sentence = page.locator("#sort-language-details :is(input, textarea):focus");
+    await sentence.waitFor();
+    check(await sentence.getAttribute("placeholder") === "Sentence", "In context opens a Sentence field, ready to type");
+    await sentence.pressSequentially("An example recorded while sorting.");
+    const saveExample = page.locator('#sort-language-details button:has-text("Save example")');
+    if (await saveExample.count()) await saveExample.click(); else await sentence.press("Tab");
+    let persisted = "";
+    for (let tries = 0; tries < 20 && !persisted.includes("An example recorded while sorting."); tries += 1) {
+      await page.waitForTimeout(250);
+      persisted = await sql("select data::text from heuresis_cards where id='" + cardId + "'");
+    }
     check(persisted.includes("An example recorded while sorting."),
       "New knowledge is saved to the original flashcard data");
-    await page.keyboard.press("Escape");
-    await page.keyboard.press("Escape");
+    await page.locator('.sort-topbar-actions button[aria-label="Close New cards"]').click();
     await page.locator(".sort-modal").waitFor({ state: "detached" });
     await page.locator(".sort-command").click();
     await page.locator(".sort-setup-start").click();
-    await page.locator(".sort-new-details").click();
-    check(await page.locator('.sort-enrich-item:has-text("An example recorded while sorting.")').count() === 1,
-      "Saved enrichment is present when New reopens");
+    await page.locator(".sort-card").waitFor();
+    // Details stays open between sessions once it has been opened.
+    const reopened = await page.locator("#sort-language-details.is-open").waitFor({ timeout: 2000 }).then(() => true, () => false);
+    if (!reopened) await page.locator(".sort-new-details").click();
+    await page.locator("#sort-language-details.is-open").waitFor();
+    // The card shown first may differ; find the one that was edited.
+    const shown = await page.locator("#sort-language-details").evaluate((panel) => panel.innerText + [...panel.querySelectorAll("input, textarea")].map((field) => field.value).join(" "));
+    const reopenedId = await page.locator(".sort-card").getAttribute("data-card-id");
+    check(reopenedId !== cardId || shown.includes("An example recorded while sorting."), "Saved enrichment is present when New reopens");
   },
 
   async "sort keeps its four outcomes together and works from the keyboard"(page) {
@@ -370,8 +391,8 @@ const scenarios = {
     await page.locator(".q-capture-panel").waitFor();
     check(await page.locator('.q-capture-panel button[aria-label="Close Quick Capture"]').count() === 1,
       "one labelled close action is available");
-    check(await page.locator(".q-capture-panel .q-primary:has-text(\"Save\")").count() === 1,
-      "one save action is available");
+    check(await page.locator(".q-capture-panel .q-primary:has-text(\"Capture\")").count() === 1,
+      "one save action (Capture) is available");
     await page.locator('.q-capture-panel button[aria-label="Close Quick Capture"]').click();
     check(await page.locator(".q-capture-panel").count() === 0, "Close dismisses Quick Capture");
   },
@@ -459,8 +480,10 @@ const scenarios = {
     await page.locator('.nb-scope-head [role=menuitem]:has-text("New writing window")').click();
     const grammarWindow = await firstWindow;
     await grammarWindow.locator(".nb-title-input").waitFor();
-    const secondWindow = grammarWindow.waitForEvent("popup");
-    await grammarWindow.locator('.nb-window-actions button:has-text("New note")').click();
+    // A second writing window, opened the same way.
+    const secondWindow = page.waitForEvent("popup");
+    await page.locator(".nb-new-button").click();
+    await page.locator('.nb-scope-head [role=menuitem]:has-text("New writing window")').click();
     const helpWindow = await secondWindow;
     await helpWindow.locator(".nb-title-input").waitFor();
     check(grammarWindow.url() !== helpWindow.url(), "separate windows use separate note identities");

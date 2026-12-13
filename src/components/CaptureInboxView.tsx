@@ -44,7 +44,7 @@ export default function CaptureInboxView({ packs, collection, onBack, onOpenPack
   }
 
   return <section className="related-catalogue-page capture-inbox-page">
-    <button className="text-button back-button" onClick={onBack}><ArrowLeft size={15} /> {collection?.title ?? "Library"}</button>
+    <button className="text-button back-button" onClick={onBack}><ArrowLeft size={15} /> {collection?.title ?? "Study"}</button>
     <header className="catalogue-heading">
       <div><p className="eyebrow">INBOX</p><h1>Card drafts</h1><p>Cards started in Capture but not added to a topic yet.</p></div>
       <span>{rows.length.toLocaleString()} not added</span>

@@ -74,7 +74,13 @@ class FontRegistry {
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         const sfnt = await woffToSfnt(await response.arrayBuffer());
         const kit = fontkit.create(sfnt) as unknown as KitFont;
-        const pdf = await this.doc.embedFont(sfnt, { subset: true });
+        // fontkit's subsetter drops composite glyphs of some Latin Extended files (Noto Serif's
+        // ā ī ě ū č ž: pinyin and Central European letters), which then print blank. Those
+        // small files are embedded whole; they are only loaded when such a letter is used.
+        // (Only the Latin Extended file itself: the basic Latin files, which also list ı and Œ,
+        // stay subset, because whole embedding loses the text of ligatures such as "Th" and "fi".)
+        const latinExtended = parseUnicodeRanges(file.ranges).some(([from, to]) => from <= 0x0101 && to >= 0x0101);
+        const pdf = await this.doc.embedFont(sfnt, { subset: !latinExtended });
         return { file, kit, pdf };
       } catch (error) {
         this.failures.push(`${file.family} ${file.weight}: ${error instanceof Error ? error.message : String(error)}`);
@@ -417,6 +423,22 @@ async function paintElement(ctx: Ctx, element: Element, decoration: TextStyle["d
       const cx = X(ctx, rect.left + rect.width / 2); const cy = Y(ctx, rect.top + rect.height / 2);
       const half = (rect.width / 2) * ctx.scale;
       ctx.page.drawSvgPath(`M 0 ${-half} L ${half} 0 L 0 ${half} L ${-half} 0 Z`, { x: cx, y: cy, color: background.color, opacity: background.alpha, borderWidth: 0 });
+    }
+    return;
+  }
+  if (element.classList.contains("ap-vector")) {
+    // A small vector drawing (the Heuresis mark): each filled <path> of its SVG is drawn as a
+    // PDF path at the size laid out on the page. Paths whose fill is "none" are skipped.
+    const svg = element.querySelector("svg");
+    const box = svg?.viewBox.baseVal;
+    if (svg && box && box.width > 0) {
+      const rect = svg.getBoundingClientRect();
+      const scale = (rect.width / box.width) * ctx.scale;
+      for (const path of Array.from(svg.querySelectorAll("path"))) {
+        const fill = parseColour(getComputedStyle(path).fill);
+        const d = path.getAttribute("d");
+        if (fill && d) ctx.page.drawSvgPath(d, { x: X(ctx, rect.left) - box.x * scale, y: Y(ctx, rect.top) + box.y * scale, scale, color: fill.color, opacity: fill.alpha, borderWidth: 0 });
+      }
     }
     return;
   }

@@ -21,6 +21,14 @@ LEARN=../supabase/migrations/20261110120000_heuresis_learn_rounds.sql
 STUDY=../supabase/migrations/20261115150000_heuresis_study_activity.sql
 STUDY_CARDS=../supabase/migrations/20261116133000_heuresis_study_activity_cards.sql
 V2=20261012090000_knowledge_workspace_v2.sql
+# Later Learn migrations (cumulative points, daily limits) change Learn's own tables and
+# functions, so they come after the Learn migration too, in their own order.
+LATER_LEARN=()
+for f in ../supabase/migrations/*.sql; do
+  name="$(basename "$f")"
+  [[ "$name" > "$(basename "$STUDY_CARDS")" ]] && grep -q "heuresis_learn_" "$f" && LATER_LEARN+=("$f")
+done
+is_later_learn() { local f; for f in "${LATER_LEARN[@]}"; do [[ "$(basename "$f")" == "$1" ]] && return 0; done; return 1; }
 fail() { echo "✗ $1"; exit 1; }
 pass() { echo "  ✓ $1"; }
 
@@ -31,6 +39,7 @@ for f in ../supabase/migrations/*.sql; do
   name="$(basename "$f")"
   [[ "$name" < "$V2" ]] && continue
   [[ "$name" == "$(basename "$LEARN")" || "$name" == "$(basename "$STUDY")" || "$name" == "$(basename "$STUDY_CARDS")" ]] && continue
+  is_later_learn "$name" && continue
   $P -d "$DB" -1 -f "$f" >/dev/null 2>&1 || fail "migration failed: $name"
 done
 $P -d "$DB" -f sql/20_showcase.sql >/dev/null
@@ -133,6 +142,12 @@ IFS=: read -r after_new after_learn after_review <<< "$after_activity"
 $P -d "$DB" -1 -f "$STUDY_CARDS" >/dev/null || fail "reapplying the card-count migration failed"
 [ "$(activity_counts)" = "$after_activity" ] || fail "reapplying the migration changed activity"
 pass "five Learn exercises count as one card; New, Review and exercise history are unchanged"
+# The later Learn migrations keep what was earned: the five answers and the round's score.
+# The old ready flag is recomputed under the cumulative rule (ready only at 100).
+for f in "${LATER_LEARN[@]}"; do $P -d "$DB" -1 -f "$f" >/dev/null || fail "migration failed after Learn: $(basename "$f")"; done
+[ "$($P -d "$DB" -c "select score || ':' || ready || ':' || (select count(*) from heuresis_learn_attempts where round_id = '$round') from heuresis_learn_rounds where id = '$round'")" = "50:false:5" ] \
+  || fail "the later Learn migrations changed an existing round"
+pass "the cumulative Learn migrations (${#LATER_LEARN[@]}) apply on existing rounds and keep their answers and score"
 # Deleting a card removes its Learning rounds with it (no orphans).
 $P -d "$DB" -c "delete from heuresis_cards where id = '$learning'" >/dev/null || fail "a card with Learning rounds cannot be deleted"
 [ "$($P -d "$DB" -c "select (select count(*) from heuresis_learn_rounds) + (select count(*) from heuresis_learn_attempts)")" = "0" ] || fail "rounds were left behind by a deleted card"

@@ -1,8 +1,7 @@
 import { supabase } from "../supabase";
 import {
   cleanName, LIMITS, normaliseArticle, normaliseSubject, normaliseVolume, stableJson, validateArticle,
-  type CatalogueArticle, type CatalogueSnapshot, type CatalogueSubject, type CatalogueVolume, type CatalogueFolder,
-} from "./model";
+  type CatalogueArticle, type CatalogueSnapshot, type CatalogueSubject, type CatalogueVolume, type CatalogueFolder, serialisePages } from "./model";
 
 /**
  * Persistence for Catalogue publications. Every row is built on the client
@@ -189,7 +188,7 @@ export async function deleteVolume(userId: string, id: string) {
 // ---------------------------------------------------------------------------
 type ArticleRow = Omit<CatalogueArticle, never> & { deleted_at?: string | null };
 function articleRow(article: CatalogueArticle): ArticleRow {
-  return { ...article };
+  return { ...article, pages: serialisePages(article.pages) };
 }
 
 export async function createArticle(article: CatalogueArticle): Promise<CatalogueArticle> {
@@ -215,6 +214,7 @@ export async function updateArticle(current: CatalogueArticle, patch: ArticlePat
   if (changed.subject_id !== undefined && changed.subject_id !== current.subject_id && current.folder_id && changed.folder_id === undefined) changed.folder_id = null;
   const next: CatalogueArticle = { ...current, ...(changed as ArticlePatch) };
   validateArticle(next);
+  if (changed.pages) changed.pages = serialisePages(changed.pages as CatalogueArticle["pages"]);
   const { data, error } = await db().from("catalogue_articles").update(changed)
     .eq("id", current.id).eq("user_id", current.user_id)
     .eq("updated_at", current.updated_at).is("deleted_at", null)

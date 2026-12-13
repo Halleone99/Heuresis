@@ -241,8 +241,12 @@ const scenarios = {
     await page.locator(".desktop-account-data > summary").click();
     await page.click('.desktop-account-data-items button:has-text("Trash & export")');
     await page.locator(`.ws-dialog :text("${first}")`).first().waitFor({ timeout: 10000 });
-    page.once("dialog", (dialog) => void dialog.accept());
-    await page.locator('.ws-dialog button:has-text("Delete permanently")').first().click();
+    // Trash asks in its own confirmation dialog (useConfirm), not the browser's.
+    await page.locator('.knowledge-trash button:has-text("Delete permanently"), .ws-dialog:not([role="alertdialog"]) button:has-text("Delete permanently")').first().click();
+    const confirmDelete = page.getByRole("alertdialog");
+    await confirmDelete.waitFor();
+    check(await sql(`select count(*) from heuresis_cards where data->>'term'='${first}'`) === "1", "nothing is deleted before the confirmation");
+    await confirmDelete.getByRole("button", { name: "Delete permanently" }).click();
     check(await waitFor(async () => await sql(`select count(*) from heuresis_cards where data->>'term'='${first}'`) === "0"), "Delete permanently (after confirmation) removes it for good");
   },
 
