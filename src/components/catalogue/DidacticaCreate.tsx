@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { BookmarkPlus, Check, ChevronDown, ClipboardCopy, ClipboardPaste } from "lucide-react";
 import { formatDate, Field } from "./parts";
 import { useCatalogue } from "./CatalogueData";
 import { catalogueError } from "../../lib/catalogue/store";
 import type { CatalogueArticle } from "../../lib/catalogue/model";
-import { parseDidactica, looksStructured } from "../../lib/didactica/format";
+import { parseDidactica, looksStructured, type ParsedDidactica } from "../../lib/didactica/format";
 import {
   EMPTY_DETAILS, assistantPrompt, buildDidacticaArticle, isDidacticaArticle, templateFromArticle, templateOf,
   type LessonDetails, type TemplateChoice,
@@ -65,17 +65,17 @@ export function DidacticaCreate({ onCreate, defaultSubjectId }: {
     return article ? { kind: "saved", article } : { kind: "builtin", template: templateById(choiceId) ?? DIDACTICA_TEMPLATES[0] };
   }, [choiceId, saved]);
   const template = useMemo(() => templateOf(effective), [effective]);
-  const pick = useCallback((id: string) => {
+  function pick(id: string) {
     setChoiceId(id);
     writePreference(templateKey, id);
-  }, [templateKey]);
+  }
   function pickBuiltIn(language: DidacticaTemplate["language"], purpose: DidacticaTemplate["purpose"]) {
     const next = DIDACTICA_TEMPLATES.find((item) => item.language === language && item.purpose === purpose);
     if (next) pick(next.id);
   }
 
   const [details, setDetails] = useState<Partial<LessonDetails>>({});
-  const [pasted, setPasted] = useState("");
+  const [{ pasted, parsed }, setContent] = useState<{ pasted: string; parsed: ParsedDidactica | null }>({ pasted: "", parsed: null });
   const [copied, setCopied] = useState(false);
   const [showPrompt, setShowPrompt] = useState(false);
   const [clipboardNote, setClipboardNote] = useState("");
@@ -100,14 +100,7 @@ export function DidacticaCreate({ onCreate, defaultSubjectId }: {
   const collection = selectedCollection === "" || collections.some((subject) => subject.id === selectedCollection)
     ? selectedCollection : NEW_COLLECTION;
 
-  const parsed = useMemo(() => pasted.trim() ? parseDidactica(pasted) : null, [pasted]);
   const validContent = parsed !== null && looksStructured(parsed);
-  const named = parsed?.meta.template;
-  const detectedTemplateId = templateById(named ?? "")?.id ?? (saved.some((row) => `saved:${row.id}` === named) ? named : undefined);
-  useEffect(() => {
-    if (detectedTemplateId) pick(detectedTemplateId);
-  }, [detectedTemplateId, pick]);
-
   const shown: LessonDetails = {
     ...EMPTY_DETAILS,
     date: formatDate(new Date().toISOString().slice(0, 10)),
@@ -128,7 +121,14 @@ export function DidacticaCreate({ onCreate, defaultSubjectId }: {
     } catch { setShowPrompt(true); }
   }
   function takePaste(value: string) {
-    setPasted(value);
+    const next = value.trim() ? parseDidactica(value) : null;
+    const named = next?.meta.template;
+    if (named && named !== parsed?.meta.template) {
+      const builtin = templateById(named);
+      if (builtin) pick(builtin.id);
+      else if (saved.some((row) => `saved:${row.id}` === named)) pick(named);
+    }
+    setContent({ pasted: value, parsed: next });
     setClipboardNote("");
     setError("");
   }

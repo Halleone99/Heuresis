@@ -452,7 +452,7 @@ const scenarios = [
       const language = (name) => page.getByRole("radio", { name, exact: true });
       const content = page.getByLabel("Paste prepared content");
       const create = page.getByRole("button", { name: "Create document" });
-      const collection = page.getByRole("dialog", { name: "Didactica" }).getByLabel("Collection", { exact: true });
+      const collection = page.locator(".dd-placement select").first();
       check(await language("German").isChecked() && await language("Preparation").isChecked(), "German Preparation is the first-use default");
       check(await content.isVisible() && await create.isDisabled(), "the paste field is ready and creation needs content");
       check(!(await page.getByLabel("Original lesson title").isVisible()), "manual options are collapsed");
