@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, BookmarkPlus, Check, ClipboardCopy, ClipboardPaste, FileText, Sparkles } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { BookmarkPlus, Check, ChevronDown, ClipboardCopy, ClipboardPaste } from "lucide-react";
 import { formatDate, Field } from "./parts";
 import { useCatalogue } from "./CatalogueData";
 import { catalogueError } from "../../lib/catalogue/store";
@@ -9,7 +9,7 @@ import {
   EMPTY_DETAILS, assistantPrompt, buildDidacticaArticle, isDidacticaArticle, templateFromArticle, templateOf,
   type LessonDetails, type TemplateChoice,
 } from "../../lib/didactica/build";
-import { DIDACTICA_TEMPLATES, DOCUMENT_COLLECTION, TEMPLATE_COLLECTION, templateById } from "../../lib/didactica/templates";
+import { DIDACTICA_TEMPLATES, DOCUMENT_COLLECTION, TEMPLATE_COLLECTION, templateById, type DidacticaTemplate } from "../../lib/didactica/templates";
 import { flowOverflow } from "./stage";
 import "./didactica.css";
 
@@ -28,96 +28,120 @@ async function preferOnePage(article: CatalogueArticle): Promise<{ article: Cata
   return { article: { ...article, pages }, compacted: false };
 }
 
-type Mode = "empty" | "paste";
 const NEW_COLLECTION = "__didactica";
 const LAST_TEMPLATE = "heuresis.didactica.template.v1";
-const LAST_MODE = "heuresis.didactica.mode.v1";
-function rememberedMode(userId: string): Mode {
-  try { return localStorage.getItem(`${LAST_MODE}:${userId}`) === "paste" ? "paste" : "empty"; } catch { return "empty"; }
+const LAST_COLLECTION = "heuresis.didactica.collection.v1";
+
+function readPreference(key: string) {
+  try { return localStorage.getItem(key); } catch { return null; }
 }
 
-function rememberedTemplate(userId: string) {
-  try { return localStorage.getItem(`${LAST_TEMPLATE}:${userId}`) ?? DIDACTICA_TEMPLATES[0].id; } catch { return DIDACTICA_TEMPLATES[0].id; }
+function writePreference(key: string, value: string) {
+  try { localStorage.setItem(key, value); } catch { /* optional */ }
 }
 
-/**
- * Didactica, step 2 of "New article": choose a template, give the lesson details and,
- * optionally, paste content prepared by an assistant. The result is an ordinary
- * Catalogue draft, opened in the designer.
- */
-export function DidacticaCreate({ onBack, onCreate, defaultSubjectId }: {
-  onBack: () => void;
+const LANGUAGES = ["German", "Chinese"] as const;
+const PURPOSES = [
+  { value: "preparation", label: "Preparation" },
+  { value: "synthesis", label: "Synthesis" },
+] as const;
+
+export function DidacticaCreate({ onCreate, defaultSubjectId }: {
   onCreate: (article: CatalogueArticle, notices: string[]) => Promise<void>;
   defaultSubjectId: string | null;
 }) {
   const catalogue = useCatalogue();
+  const { userId } = catalogue;
   const subjects = catalogue.snapshot.subjects;
-  const templateCollection = subjects.find((subject) => subject.name === TEMPLATE_COLLECTION) ?? null;
+  const templateCollection = subjects.find((subject) => subject.name === TEMPLATE_COLLECTION);
   const saved = useMemo(() => templateCollection
     ? catalogue.snapshot.articles.filter((article) => article.subject_id === templateCollection.id && isDidacticaArticle(article))
       .sort((a, b) => a.title.localeCompare(b.title)) : [], [catalogue.snapshot.articles, templateCollection]);
-  const [choiceId, setChoiceId] = useState(() => rememberedTemplate(catalogue.userId));
-  const choice: TemplateChoice | null = useMemo(() => {
-    if (choiceId.startsWith("saved:")) {
-      const article = saved.find((row) => row.id === choiceId.slice(6));
-      return article ? { kind: "saved", article } : null;
-    }
-    const template = templateById(choiceId);
-    return template ? { kind: "builtin", template } : null;
+  const templateKey = `${LAST_TEMPLATE}:${userId}`;
+  const collectionKey = `${LAST_COLLECTION}:${userId}`;
+  const [choiceId, setChoiceId] = useState(() => readPreference(templateKey) ?? DIDACTICA_TEMPLATES[0].id);
+  const effective = useMemo<TemplateChoice>(() => {
+    const article = saved.find((row) => `saved:${row.id}` === choiceId);
+    return article ? { kind: "saved", article } : { kind: "builtin", template: templateById(choiceId) ?? DIDACTICA_TEMPLATES[0] };
   }, [choiceId, saved]);
-  const effective: TemplateChoice = choice ?? { kind: "builtin", template: DIDACTICA_TEMPLATES[0] };
-  const template = templateOf(effective);
-  // What was typed wins; otherwise what the pasted content says; otherwise the defaults.
-  const [details, setDetails] = useState<LessonDetails>(EMPTY_DETAILS);
-  const [touched, setTouched] = useState<ReadonlySet<keyof LessonDetails>>(() => new Set());
-  const [mode, setModeState] = useState<Mode>(() => rememberedMode(catalogue.userId));
-  const setMode = (value: Mode) => { setModeState(value); try { localStorage.setItem(`${LAST_MODE}:${catalogue.userId}`, value); } catch { /* optional */ } };
+  const template = useMemo(() => templateOf(effective), [effective]);
+  const pick = useCallback((id: string) => {
+    setChoiceId(id);
+    writePreference(templateKey, id);
+  }, [templateKey]);
+  function pickBuiltIn(language: DidacticaTemplate["language"], purpose: DidacticaTemplate["purpose"]) {
+    const next = DIDACTICA_TEMPLATES.find((item) => item.language === language && item.purpose === purpose);
+    if (next) pick(next.id);
+  }
+
+  const [details, setDetails] = useState<Partial<LessonDetails>>({});
   const [pasted, setPasted] = useState("");
   const [copied, setCopied] = useState(false);
-  const [detected, setDetected] = useState("");
-  const [clipboardNote, setClipboardNote] = useState("");
-  const input = useRef<HTMLTextAreaElement>(null);
   const [showPrompt, setShowPrompt] = useState(false);
+  const [clipboardNote, setClipboardNote] = useState("");
   const [error, setError] = useState("");
   const [working, setWorking] = useState(false);
-  const documentCollection = subjects.find((subject) => subject.name === DOCUMENT_COLLECTION) ?? null;
-  const [collection, setCollection] = useState<string>(() => defaultSubjectId ?? documentCollection?.id ?? NEW_COLLECTION);
+  const creating = useRef(false);
+  const input = useRef<HTMLTextAreaElement>(null);
+  const promptInput = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (showPrompt) {
+      promptInput.current?.focus();
+      promptInput.current?.select();
+    }
+  }, [showPrompt]);
 
-  const parsed = useMemo(() => (mode === "paste" && pasted.trim() ? parseDidactica(pasted) : null), [mode, pasted]);
-  const defaults: Partial<LessonDetails> = { date: formatDate(new Date().toISOString().slice(0, 10)), source: template.defaultSource };
-  const shown = Object.fromEntries((Object.keys(EMPTY_DETAILS) as Array<keyof LessonDetails>).map((key) => [key,
-    touched.has(key) ? details[key] : parsed?.meta[key] || defaults[key] || ""])) as LessonDetails;
-  const typed = Object.fromEntries((Object.keys(EMPTY_DETAILS) as Array<keyof LessonDetails>).map((key) => [key, touched.has(key) ? details[key] : ""])) as LessonDetails;
-  const prompt = assistantPrompt(template, typed);
+  const documentCollection = subjects.find((subject) => subject.name === DOCUMENT_COLLECTION);
+  const collections = subjects.filter((subject) => subject.id !== templateCollection?.id && subject.id !== documentCollection?.id);
+  const [selectedCollection, setSelectedCollection] = useState(() => {
+    if (defaultSubjectId && collections.some((subject) => subject.id === defaultSubjectId)) return defaultSubjectId;
+    return defaultSubjectId === documentCollection?.id ? NEW_COLLECTION : readPreference(collectionKey) ?? NEW_COLLECTION;
+  });
+  const collection = selectedCollection === "" || collections.some((subject) => subject.id === selectedCollection)
+    ? selectedCollection : NEW_COLLECTION;
+
+  const parsed = useMemo(() => pasted.trim() ? parseDidactica(pasted) : null, [pasted]);
+  const validContent = parsed !== null && looksStructured(parsed);
+  const named = parsed?.meta.template;
+  const detectedTemplateId = templateById(named ?? "")?.id ?? (saved.some((row) => `saved:${row.id}` === named) ? named : undefined);
+  useEffect(() => {
+    if (detectedTemplateId) pick(detectedTemplateId);
+  }, [detectedTemplateId, pick]);
+
+  const shown: LessonDetails = {
+    ...EMPTY_DETAILS,
+    date: formatDate(new Date().toISOString().slice(0, 10)),
+    source: template.defaultSource,
+    ...parsed?.meta,
+    ...details,
+  };
   const set = (key: keyof LessonDetails) => (event: React.ChangeEvent<HTMLInputElement>) => {
-    setTouched((current) => new Set(current).add(key));
     setDetails((current) => ({ ...current, [key]: event.target.value }));
   };
-  const pick = (id: string) => {
-    setChoiceId(id);
-    try { localStorage.setItem(`${LAST_TEMPLATE}:${catalogue.userId}`, id); } catch { /* optional */ }
-  };
-
-  // A pasted header naming a built-in template selects it.
-  const pastedTemplate = parsed?.meta.template ?? "";
-  useEffect(() => {
-    const named = templateById(pastedTemplate);
-    if (!named || choiceId === named.id) return;
-    pick(named.id);
-    setDetected(`${named.language} · ${named.name}`);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pastedTemplate]);
+  const prompt = assistantPrompt(template, details);
 
   async function copyPrompt() {
     try {
       await navigator.clipboard.writeText(prompt);
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2400);
-      input.current?.focus();
     } catch { setShowPrompt(true); }
   }
-  // While this (modal) step is open: Ctrl+V outside a field puts the answer in the content
-  // box, and Ctrl/⌘+Enter creates the document, wherever the focus is.
+  function takePaste(value: string) {
+    setPasted(value);
+    setClipboardNote("");
+    setError("");
+  }
+  async function pasteFromClipboard() {
+    input.current?.focus();
+    try {
+      const value = await navigator.clipboard.readText();
+      if (value.trim()) takePaste(value);
+      else setClipboardNote("The clipboard is empty.");
+    } catch { setClipboardNote("Paste into the field using your device’s paste command."); }
+  }
+
+  // Keep the existing modal shortcuts, including paste with focus outside a field.
   const latest = useRef({ create: () => Promise.resolve(), takePaste: (_text: string) => undefined as void });
   useEffect(() => {
     const onPaste = (event: ClipboardEvent) => {
@@ -135,136 +159,130 @@ export function DidacticaCreate({ onBack, onCreate, defaultSubjectId }: {
     window.addEventListener("keydown", onKey);
     return () => { window.removeEventListener("paste", onPaste); window.removeEventListener("keydown", onKey); };
   }, []);
-  function takePaste(text: string) {
-    if (!text.trim()) return;
-    setMode("paste");
-    setPasted(text);
-    setClipboardNote("");
-  }
-  async function pasteFromClipboard() {
-    try { takePaste(await navigator.clipboard.readText()); }
-    catch { setClipboardNote("This window may not read the clipboard. Click in the box below and press Ctrl+V (⌘V on a Mac)."); input.current?.focus(); }
-  }
 
-  async function create() {
+  async function create(empty = false) {
+    if (creating.current || (empty ? parsed !== null : !validContent)) return;
+    creating.current = true;
     setError("");
-    if (mode === "paste" && !pasted.trim()) {
-      setError("Paste the assistant's answer first (Ctrl+V), or choose “Start from the template” for an empty document.");
-      return;
-    }
-    if (mode === "paste" && (!parsed || !looksStructured(parsed))) {
-      setError("No sections were recognised in the pasted text. Each section should start with “## ” followed by its heading, as in the prompt.");
-      return;
-    }
     setWorking(true);
     try {
       let subjectId: string | null = collection || null;
       if (collection === NEW_COLLECTION) subjectId = (documentCollection ?? await catalogue.addSubject(DOCUMENT_COLLECTION)).id;
       const { article, notices } = buildDidacticaArticle({
-        userId: catalogue.userId, choice: effective, details: shown, content: mode === "paste" ? parsed : null,
+        userId, choice: effective, details: shown, content: empty ? null : parsed,
         placement: { subject_id: subjectId },
       });
       const fitted = await preferOnePage(article);
       if (fitted.compacted) notices.push("Set in Compact spacing so that it fits on one page. To switch it off, select the details line and press Compact.");
-      const intro = mode === "paste"
-        ? "Made from your prepared content. Notes in a grey “Added” box are not from the lesson source: check or remove them."
-        : "An empty lesson document: click any section to write. Every block can be edited, moved or removed.";
+      const intro = empty
+        ? "An empty lesson document: click any section to write. Every block can be edited, moved or removed."
+        : "Made from your prepared content. Notes in a grey “Added” box are not from the lesson source: check or remove them.";
       await onCreate(fitted.article, [intro, ...notices]);
     } catch (cause) {
       setError(catalogueError(cause));
     } finally {
+      creating.current = false;
       setWorking(false);
     }
   }
 
   latest.current = { create, takePaste };
-  const recognised = parsed ? [
-    parsed.meta.title ? "title" : "", parsed.meta.level ? "level" : "", parsed.meta.date ? "date" : "",
-  ].filter(Boolean) : [];
-  const languages = ["German", "Chinese"] as const;
+  const savedChoice = effective.kind === "saved" ? effective.article : null;
+  const metadata = [shown.level, shown.date, shown.source, shown.reference].filter(Boolean).join(" · ");
 
   return <div className="dd-create">
-    <div className="dd-head">
-      <button type="button" className="ws-icon-button" aria-label="Back to the choices" onClick={onBack}><ArrowLeft size={16} /></button>
-      <p className="ct-quiet">A structured lesson document from a template. It opens in the Catalogue editor, where every part stays editable.</p>
-    </div>
-
-    <section className="dd-step" aria-labelledby="dd-template">
-      <h3 id="dd-template">Template</h3>
-      <div className="dd-templates">
-        {languages.map((language) => <div key={language} className="dd-template-group">
-          <span className="dd-group-label">{language}</span>
-          {DIDACTICA_TEMPLATES.filter((item) => item.language === language).map((item) => <button key={item.id} type="button" role="radio"
-            aria-checked={choiceId === item.id} className={`dd-template ${choiceId === item.id ? "is-on" : ""}`} onClick={() => pick(item.id)}>
-            <strong>{item.name}</strong><span>{item.description}</span>
-          </button>)}
-        </div>)}
-        {saved.length ? <div className="dd-template-group dd-saved">
-          <span className="dd-group-label">Your templates</span>
-          {saved.map((article) => <button key={article.id} type="button" role="radio" aria-checked={choiceId === `saved:${article.id}`}
-            className={`dd-template ${choiceId === `saved:${article.id}` ? "is-on" : ""}`} onClick={() => pick(`saved:${article.id}`)}>
-            <strong>{article.title || "My template"}</strong><span>{templateOf({ kind: "saved", article }).sections.map((section) => section.heading).join(" · ")}</span>
-          </button>)}
-        </div> : null}
-      </div>
-    </section>
-
-    <section className="dd-step" aria-labelledby="dd-lesson">
-      <h3 id="dd-lesson">Lesson</h3>
-      <div className="dd-fields">
-        <Field label="Original lesson title"><input value={shown.title} maxLength={200} onChange={set("title")} placeholder={mode === "paste" ? "Taken from the pasted content if empty" : "e.g. Über Umweltschutz sprechen"} /></Field>
-        <Field label="Translation (optional)"><input value={shown.subtitle} maxLength={300} onChange={set("subtitle")} placeholder="Shown under the title" /></Field>
-        <div className="dd-fields-row">
-          <Field label="Level"><input value={shown.level} maxLength={60} onChange={set("level")} placeholder={template.language === "Chinese" ? "HSK 3" : "B1.2"} /></Field>
-          <Field label="Date"><input value={shown.date} maxLength={60} onChange={set("date")} /></Field>
-          <Field label="Source"><input value={shown.source} maxLength={120} onChange={set("source")} placeholder={template.language === "Chinese" ? "Teacher, textbook…" : "Lingoda"} /></Field>
-          <Field label="Reference"><input value={shown.reference} maxLength={120} onChange={set("reference")} placeholder="e.g. Lektion 14" /></Field>
+    <div className="dd-selectors">
+      <fieldset>
+        <legend>Language</legend>
+        <div className="dd-segments">
+          {LANGUAGES.map((language) => <label key={language}>
+            <input type="radio" name="didactica-language" checked={template.language === language}
+              disabled={working} onChange={() => pickBuiltIn(language, template.purpose)} />
+            <span>{language}</span>
+          </label>)}
         </div>
-      </div>
-    </section>
-
-    <section className="dd-step" aria-labelledby="dd-content">
-      <h3 id="dd-content">Content</h3>
-      <div className="dd-modes" role="radiogroup" aria-label="How to fill the document">
-        <button type="button" role="radio" aria-checked={mode === "empty"} className={`dd-mode ${mode === "empty" ? "is-on" : ""}`} onClick={() => setMode("empty")}>
-          <FileText size={18} strokeWidth={1.5} /><strong>Start from the template</strong><span>Empty sections and tables, ready to fill in or print.</span>
-        </button>
-        <button type="button" role="radio" aria-checked={mode === "paste"} className={`dd-mode ${mode === "paste" ? "is-on" : ""}`} onClick={() => setMode("paste")}>
-          <Sparkles size={18} strokeWidth={1.5} /><strong>Paste prepared content</strong><span>From Claude, ChatGPT or your own notes, organised by the template.</span>
-        </button>
-      </div>
-      {mode === "paste" ? <div className="dd-paste">
-        <ol className="dd-howto">
-          <li><button type="button" className="ws-button is-small" onClick={() => void copyPrompt()}>{copied ? <><Check size={14} /> Copied</> : <><ClipboardCopy size={14} /> Copy the prompt</>}</button>
-            <button type="button" className="ws-button is-small is-quiet" aria-expanded={showPrompt} onClick={() => setShowPrompt((value) => !value)}>{showPrompt ? "Hide" : "View"}</button></li>
-          <li>Give it to Claude or ChatGPT with your lesson PDF or text.</li>
-          <li>Copy its answer with the code block's Copy button, then <button type="button" className="ws-button is-small" onClick={() => void pasteFromClipboard()}><ClipboardPaste size={14} /> Paste</button> or press Ctrl+V.</li>
-        </ol>
-        {clipboardNote ? <p className="ct-quiet" role="status">{clipboardNote}</p> : null}
-        {showPrompt ? <textarea className="dd-prompt" readOnly value={prompt} rows={10} aria-label="Prompt for an assistant" onFocus={(event) => event.currentTarget.select()} /> : null}
-        <textarea ref={input} className="dd-input" value={pasted} onChange={(event) => setPasted(event.target.value)} rows={9} spellCheck={false}
-          aria-label="Prepared content" placeholder={"---\ntitle: …\nlevel: …\n---\n\n## " + template.sections[0]?.heading + "\n…"} />
-        {parsed ? <p className={`dd-recognised ${looksStructured(parsed) ? "" : "is-problem"}`} role="status">
-          {looksStructured(parsed)
-            ? <>Recognised {recognised.length ? `${recognised.join(", ")} and ` : ""}{parsed.sections.length} {parsed.sections.length === 1 ? "section" : "sections"}{parsed.sections.length ? `: ${parsed.sections.map((section) => section.heading).join(" · ")}` : ""}.
-              {parsed.sections.some((section) => section.parts.some((part) => part.added)) ? " Additions marked “[!added]” will be kept apart and labelled." : ""}
-              {detected ? ` Template: ${detected} (named in the pasted text).` : ""}</>
-            : "No sections recognised yet. Each section starts with “## ” and its heading."}
-        </p> : null}
-      </div> : null}
-    </section>
-
-    <div className="dd-foot">
-      <Field label="Collection">
-        <select value={collection} onChange={(event) => setCollection(event.target.value)}>
-          {!documentCollection ? <option value={NEW_COLLECTION}>{DOCUMENT_COLLECTION} (new)</option> : null}
-          {subjects.filter((subject) => subject.name !== TEMPLATE_COLLECTION).map((subject) => <option key={subject.id} value={subject.id}>{subject.name}</option>)}
-          <option value="">None for now</option>
-        </select>
-      </Field>
-      <button type="button" className="ws-button is-primary dd-create-button" disabled={working} onClick={() => void create()} title="Ctrl+Enter">{working ? "Creating…" : "Create document"}</button>
+      </fieldset>
+      <fieldset>
+        <legend>Document type</legend>
+        <div className="dd-segments">
+          {PURPOSES.map(({ value, label }) => <label key={value}>
+            <input type="radio" name="didactica-purpose" checked={template.purpose === value}
+              disabled={working} onChange={() => pickBuiltIn(template.language, value)} />
+            <span>{label}</span>
+          </label>)}
+        </div>
+      </fieldset>
     </div>
+
+    <div className="dd-content">
+      <button type="button" className="ws-button dd-copy" disabled={working} onClick={() => void copyPrompt()}>
+        {copied ? <><Check size={15} /> Copied</> : <><ClipboardCopy size={15} /> Copy prompt</>}
+      </button>
+      {showPrompt ? <textarea className="dd-prompt" readOnly value={prompt} rows={5} aria-label="Prompt for an assistant"
+        ref={promptInput} /> : null}
+      <div className="dd-content-head">
+        <label htmlFor="didactica-content">Paste prepared content</label>
+        <button type="button" className="ws-button is-small is-quiet dd-paste" disabled={working} onClick={() => void pasteFromClipboard()}>
+          <ClipboardPaste size={15} /> Paste
+        </button>
+      </div>
+      <textarea id="didactica-content" ref={input} className="dd-input" value={pasted} onChange={(event) => takePaste(event.target.value)} rows={5}
+        spellCheck={false} readOnly={working} placeholder="Paste the answer from Claude or ChatGPT…" />
+      {clipboardNote ? <p className="dd-feedback" role="status">{clipboardNote}</p> : null}
+      {parsed ? <div className={`dd-recognised${validContent ? "" : " is-problem"}`} role="status">
+        {validContent ? <>
+          <div className="dd-preview-title"><Check size={15} aria-hidden="true" /><strong>{shown.title || template.name}</strong></div>
+          <div className="dd-preview-details">{[metadata, `${parsed.sections.length} ${parsed.sections.length === 1 ? "section" : "sections"}`].filter(Boolean).join(" · ")}</div>
+        </> : "No lesson content recognised. Use the format in the prompt."}
+      </div> : null}
+    </div>
+
+    <details className="dd-advanced">
+      <summary><ChevronDown size={16} aria-hidden="true" /> Advanced options
+        {savedChoice ? <span className="dd-active-template">{savedChoice.title || "My template"}</span> : null}
+      </summary>
+      <div className="dd-advanced-body">
+        <div className="dd-placement">
+          <Field label="Collection">
+            <select value={collection} disabled={working} onChange={(event) => {
+              setSelectedCollection(event.target.value);
+              writePreference(collectionKey, event.target.value);
+            }}>
+              <option value={NEW_COLLECTION}>{DOCUMENT_COLLECTION}{documentCollection ? "" : " (new)"}</option>
+              {collections.map((subject) => <option key={subject.id} value={subject.id}>{subject.name}</option>)}
+              <option value="">None for now</option>
+            </select>
+          </Field>
+          {saved.length ? <Field label="Your templates">
+            <select value={savedChoice?.id ?? ""} disabled={working} onChange={(event) => {
+              const id = event.target.value;
+              if (id) pick(`saved:${id}`);
+              else pickBuiltIn(template.language, template.purpose);
+            }}>
+              <option value="">Built-in template</option>
+              {saved.map((article) => <option key={article.id} value={article.id}>{article.title || "My template"}</option>)}
+            </select>
+          </Field> : null}
+        </div>
+        <fieldset className="dd-fields" disabled={working}>
+          <legend>Lesson details</legend>
+          <Field label="Original lesson title"><input value={shown.title} maxLength={200} onChange={set("title")} /></Field>
+          <Field label="Translation"><input value={shown.subtitle} maxLength={300} onChange={set("subtitle")} /></Field>
+          <Field label="Level"><input value={shown.level} maxLength={60} onChange={set("level")} /></Field>
+          <Field label="Date"><input value={shown.date} maxLength={60} onChange={set("date")} /></Field>
+          <Field label="Source"><input value={shown.source} maxLength={120} onChange={set("source")} /></Field>
+          <Field label="Reference"><input value={shown.reference} maxLength={120} onChange={set("reference")} /></Field>
+        </fieldset>
+        <button type="button" className="ws-button dd-empty" disabled={working || parsed !== null} onClick={() => void create(true)}>Create empty template</button>
+        {parsed ? <p className="dd-feedback">Clear the pasted content to create an empty template.</p> : null}
+      </div>
+    </details>
+
     {error ? <p className="ct-error" role="alert">{error}</p> : null}
+    <div className="dd-foot">
+      <button type="button" className="ws-button is-primary dd-create-button" disabled={working || !validContent}
+        onClick={() => void create()} title="Ctrl+Enter">{working ? "Creating…" : "Create document"}</button>
+    </div>
   </div>;
 }
 

@@ -38,27 +38,17 @@ after `wikimedia` and the field components in `ArticlePage.tsx`; `requestAddBelo
 
 1. **Catalogue → New article → Didactica template** (inside the *Didactica* collection,
    New article opens Didactica directly).
-2. **Choose a template**: German or Chinese, preparation or synthesis, or one of *Your
-   templates*. The last choice is remembered.
-3. **Lesson details**: original title, translation, level, date, source, reference.
-4. **Content**: *Start from the template* (empty sections and tables, ready to type in or
-   print) or *Paste prepared content* (the choice is remembered):
-   - **Copy the prompt** (built for the chosen template, with your details filled in),
-   - give it to Claude or ChatGPT with the lesson PDF or text; the prompt asks for the
-     whole document in one code block, so the assistant's **Copy** button copies exactly it,
-   - press **Ctrl+V** anywhere in the dialog (or **Paste**). Words the assistant adds around
-     the code block are ignored; a `template:` line in the answer selects that template.
-     Didactica says what it recognised before you create anything.
-5. **Create document** (or **Ctrl/⌘+Enter**) → the Catalogue designer opens with the draft,
-   saved at once. If it would need a second page, Didactica tries *Compact* (below) and
-   keeps it only if everything then fits on one page.
-6. Edit freely; **Export PDF** shows the export choices and a preview of page 1.
+2. Choose **Language** and **Document type**. Didactica remembers the last template on this device.
+3. **Copy prompt** and give it to Claude or ChatGPT with the lesson PDF or text.
+4. **Paste prepared content** with the Paste button or Ctrl/⌘+V. Didactica reads the
+   lesson details, selects a recognised template named in the answer, and shows a preview.
+5. **Create document** (or **Ctrl/⌘+Enter**). The saved draft opens in the Catalogue
+   designer. Didactica tries Compact spacing if that can fit the document on one page.
+6. Edit the draft and use **Export PDF** to preview and print it.
 
-Measured in the browser test: from *New article* to a saved document, about 2 seconds of
-interface time; the rest of the two minutes is the assistant reading the lesson.
-
-Precedence of details: what you typed in a field → what the pasted header says → the
-default (today's date; *Lingoda* for German).
+Open **Advanced options** to edit the detected details, choose a collection or one of your
+saved templates, or create an empty template for writing or printing. Typed details take
+precedence over the pasted header, followed by defaults (today’s date and Lingoda for German).
 
 ## 3. Templates
 

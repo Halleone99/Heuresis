@@ -38,8 +38,8 @@ async function openDidactica(page) {
   await page.waitForSelector(".dd-create");
 }
 async function pickTemplate(page, language, name) {
-  await page.locator(".dd-template-group").filter({ has: page.locator(".dd-group-label", { hasText: language }) })
-    .locator(".dd-template", { hasText: name }).click();
+  await page.getByRole("radio", { name: language, exact: true }).check();
+  await page.getByRole("radio", { name, exact: true }).check();
 }
 async function waitSaved(page) {
   await page.waitForFunction(() => document.querySelector(".ct-save")?.textContent === "Saved", null, { timeout: 20000 });
@@ -47,7 +47,6 @@ async function waitSaved(page) {
 async function createFromPaste(page, { language, template, file, shotName }) {
   if (!(await page.locator(".dd-create").count())) await openDidactica(page);
   await pickTemplate(page, language, template);
-  await page.click('.dd-mode:has-text("Paste prepared content")');
   await page.fill(".dd-input", fixture(file));
   await page.waitForSelector(".dd-recognised");
   if (shotName) await shot(page, shotName);
@@ -117,8 +116,9 @@ const scenarios = [
       await signIn(page);
       await openCatalogue(page);
       await openDidactica(page);
-      await shot(page, "01-didactica-templates");
-      await createFromPaste(page, { language: "German", template: "Lesson preparation", file: "german-preparation", shotName: "02-german-preparation-paste" });
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await shot(page, "01-desktop-create");
+      await createFromPaste(page, { language: "German", template: "Preparation", file: "german-preparation", shotName: "02-german-preparation-paste" });
       await shot(page, "03-german-preparation-designer");
       let [doc] = await articles();
       check(doc.title === "Über Umweltschutz sprechen", "title from the pasted header");
@@ -178,8 +178,7 @@ const scenarios = [
       await openCatalogue(page);
       const rows = Array.from({ length: 70 }, (_, i) => `| das Wort ${i + 1} (-e) | word ${i + 1} | Beispiel ${i + 1} |`).join("\n");
       await openDidactica(page);
-      await pickTemplate(page, "German", "Lesson synthesis");
-      await page.click('.dd-mode:has-text("Paste prepared content")');
+      await pickTemplate(page, "German", "Synthesis");
       await page.fill(".dd-input", `---\ntitle: Großer Wortschatz\n---\n## Vocabulary\n| Deutsch | English | Note |\n| --- | --- | --- |\n${rows}\n## Synthesis\nEin Satz.`);
       await page.click(".dd-create-button");
       await page.waitForSelector(".ct-studio .ct-page-slot", { timeout: 30000 });
@@ -206,7 +205,7 @@ const scenarios = [
     try {
       await signIn(page);
       await openCatalogue(page);
-      await createFromPaste(page, { language: "German", template: "Lesson synthesis", file: "german-synthesis" });
+      await createFromPaste(page, { language: "German", template: "Synthesis", file: "german-synthesis" });
       await shot(page, "06-german-synthesis-designer");
       const path = await exportPdf(page, "german-synthesis");
       if (PDF_TOOLS) check(/Ich schlage vor, dass wir/.test(pdfText(path)), "PDF: reusable expressions");
@@ -227,11 +226,11 @@ const scenarios = [
       await page.click('button.ct-create:has-text("New article")');
       await page.waitForSelector(".dd-create");
       check(true, "New article inside the Didactica collection opens Didactica directly");
-      await page.locator(".dd-saved .dd-template").first().click();
-      await page.click('.dd-mode:has-text("Start from the template")'); // the last mode (paste) is remembered
-      await page.fill(".dd-fields input >> nth=0", "Lektion 15: Wohnen in der Stadt");
+      await page.getByText("Advanced options", { exact: true }).click();
+      await page.getByLabel("Your templates").selectOption(template.id);
+      await page.getByLabel("Original lesson title").fill("Lektion 15: Wohnen in der Stadt");
       await shot(page, "08-your-templates");
-      await page.click(".dd-create-button");
+      await page.getByRole("button", { name: "Create empty template" }).click();
       await page.waitForSelector(".ct-studio .ct-page-slot", { timeout: 30000 });
       await waitSaved(page);
       const next = (await articles()).find((a) => a.title === "Lektion 15: Wohnen in der Stadt");
@@ -246,7 +245,7 @@ const scenarios = [
     try {
       await signIn(page);
       await openCatalogue(page);
-      await createFromPaste(page, { language: "Chinese", template: "Lesson preparation", file: "chinese-preparation", shotName: "09-chinese-preparation-paste" });
+      await createFromPaste(page, { language: "Chinese", template: "Preparation", file: "chinese-preparation", shotName: "09-chinese-preparation-paste" });
       await shot(page, "10-chinese-preparation-designer");
       const path = await exportPdf(page, "chinese-preparation");
       if (PDF_TOOLS) {
@@ -258,10 +257,10 @@ const scenarios = [
       await page.click(".ct-bar-back");
       await page.waitForSelector(".ct-library", { timeout: 20000 });
       await openDidactica(page);
-      await pickTemplate(page, "Chinese", "Lesson preparation");
-      await page.click('.dd-mode:has-text("Start from the template")'); // the last mode (paste) is remembered
-      await page.fill(".dd-fields input >> nth=0", "第十课：问路");
-      await page.click(".dd-create-button");
+      await pickTemplate(page, "Chinese", "Preparation");
+      await page.getByText("Advanced options", { exact: true }).click();
+      await page.getByLabel("Original lesson title").fill("第十课：问路");
+      await page.getByRole("button", { name: "Create empty template" }).click();
       await page.waitForSelector(".ct-studio .ct-page-slot", { timeout: 30000 });
       await waitSaved(page);
       await shot(page, "11-chinese-empty-designer");
@@ -281,7 +280,7 @@ const scenarios = [
     try {
       await signIn(page);
       await openCatalogue(page);
-      await createFromPaste(page, { language: "Chinese", template: "Lesson synthesis", file: "chinese-revision" });
+      await createFromPaste(page, { language: "Chinese", template: "Synthesis", file: "chinese-revision" });
       await shot(page, "12-chinese-revision-designer");
       const path = await exportPdf(page, "chinese-revision-print", {
         setPrefs: [["Date", false], ["Heuresis mark", false], ["Printer-friendly", true]], prefsShot: "13-chinese-revision-export-prefs",
@@ -312,7 +311,7 @@ const scenarios = [
     try {
       await signIn(page);
       await openCatalogue(page);
-      await createFromPaste(page, { language: "German", template: "Lesson preparation", file: "german-preparation" });
+      await createFromPaste(page, { language: "German", template: "Preparation", file: "german-preparation" });
       const [doc] = await articles();
       const stored = await row(doc.id);
       check(stored.pages[0].format === 2, "this version marks the stored pages with format 2");
@@ -386,7 +385,7 @@ const scenarios = [
     try {
       await signIn(fresh.page);
       await openCatalogue(fresh.page);
-      await createFromPaste(fresh.page, { language: "German", template: "Lesson preparation", file: "german-preparation" });
+      await createFromPaste(fresh.page, { language: "German", template: "Preparation", file: "german-preparation" });
       id = (await articles())[0].id;
     } finally { await fresh.browser.close(); }
     const before = await row(id);
@@ -422,7 +421,7 @@ const scenarios = [
     try {
       await signIn(page);
       await openCatalogue(page);
-      for (const [language, template, file] of [["German", "Lesson preparation", "german-preparation"], ["German", "Lesson synthesis", "german-synthesis"], ["Chinese", "Lesson preparation", "chinese-preparation"], ["Chinese", "Lesson synthesis", "chinese-revision"]]) {
+      for (const [language, template, file] of [["German", "Preparation", "german-preparation"], ["German", "Synthesis", "german-synthesis"], ["Chinese", "Preparation", "chinese-preparation"], ["Chinese", "Synthesis", "chinese-revision"]]) {
         await createFromPaste(page, { language, template, file });
         const doc = (await articles()).at(-1);
         const pages = doc.pages.length;
@@ -450,17 +449,32 @@ const scenarios = [
       const answer = `Here is your revision sheet.\n\n\`\`\`markdown\n${fixture("chinese-revision").trim()}\n\`\`\`\n\nGood luck with your lesson!`;
       const started = Date.now();
       await openDidactica(page);
-      await pickTemplate(page, "German", "Lesson preparation");
-      await page.click('.dd-mode:has-text("Paste prepared content")');
-      const prompt = await page.evaluate(async () => { document.querySelector(".dd-howto button")?.click(); await new Promise((r) => setTimeout(r, 300)); return navigator.clipboard.readText(); });
-      check(/inside ONE ```markdown code block/.test(prompt) && /## Essential vocabulary/.test(prompt), "Copy the prompt puts the template's prompt on the clipboard");
+      const language = (name) => page.getByRole("radio", { name, exact: true });
+      const content = page.getByLabel("Paste prepared content");
+      const create = page.getByRole("button", { name: "Create document" });
+      const collection = page.getByRole("dialog", { name: "Didactica" }).getByLabel("Collection", { exact: true });
+      check(await language("German").isChecked() && await language("Preparation").isChecked(), "German Preparation is the first-use default");
+      check(await content.isVisible() && await create.isDisabled(), "the paste field is ready and creation needs content");
+      check(!(await page.getByLabel("Original lesson title").isVisible()), "manual options are collapsed");
+      await content.fill("ordinary unstructured text");
+      check(await create.isDisabled() && /No lesson content recognised/.test(await page.locator(".dd-recognised").innerText()), "an unstructured paste is rejected");
+      await page.getByRole("button", { name: "Copy prompt", exact: true }).click();
+      await page.getByRole("button", { name: "Copied", exact: true }).waitFor();
+      const prompt = await page.evaluate(() => navigator.clipboard.readText());
+      check(/inside ONE ```markdown code block/.test(prompt) && /## Essential vocabulary/.test(prompt), "Copy prompt writes the selected template's prompt");
       await page.evaluate((text) => navigator.clipboard.writeText(text), answer);
-      await page.click(".dd-step h3 >> nth=0"); // somewhere in the dialog, not in a field
+      await page.getByRole("heading", { name: "Didactica" }).click();
       await page.keyboard.press("Control+V");
       await page.waitForSelector(".dd-recognised");
-      check((await page.inputValue(".dd-input")).includes("以前和以后"), "Ctrl+V outside a field fills the content box");
-      check(await page.locator(".dd-template.is-on", { hasText: "Lesson synthesis" }).locator("xpath=ancestor::div[contains(@class,'dd-template-group')]").filter({ hasText: "Chinese" }).count() === 1, "the template named in the answer is selected");
-      check(/Template: Chinese · Lesson synthesis/.test(await page.locator(".dd-recognised").innerText()), "and the person is told");
+      check((await content.inputValue()).includes("以前和以后"), "Ctrl+V outside a field fills the content box");
+      check(await language("Chinese").isChecked() && await language("Synthesis").isChecked(), "the template named in the answer is selected");
+      check(/以前和以后.*HSK 2/s.test(await page.locator(".dd-recognised").innerText()), "the recognised title and level are visible");
+      await page.getByText("Advanced options", { exact: true }).click();
+      check(await page.getByLabel("Original lesson title").inputValue() === "以前和以后", "advanced fields show the detected metadata");
+      await page.getByLabel("Source", { exact: true }).fill("Manual source");
+      await collection.selectOption("");
+      check(await page.getByRole("button", { name: "Create empty template" }).isDisabled(), "an empty template cannot discard pasted content");
+      await page.getByText("Advanced options", { exact: true }).click();
       await shot(page, "20-fast-path-paste");
       await page.keyboard.press("Control+Enter");
       await page.waitForSelector(".ct-studio .ct-page-slot", { timeout: 30000 });
@@ -470,11 +484,17 @@ const scenarios = [
       check(doc.title === "以前和以后" && sections(doc)[0] === "Main concepts", "Ctrl+Enter creates the document from the answer, chatter ignored");
       check(!JSON.stringify(doc.pages).includes("Good luck"), "the assistant's closing words are not in the document");
       check(seconds < 30, `from New article to a saved document in ${seconds.toFixed(1)} s of interface time`);
-      // The mode is remembered for next time.
+      const source = blocksOf(doc).find((block) => block.type === "details")?.items.find((item) => item.role === "source");
+      check(source?.value === "Manual source", "manual metadata takes precedence over the parsed header");
+      check(doc.collection === null, "the selected destination is used");
+      // The template and destination are remembered while the next paste starts empty.
       await page.click(".ct-bar-back");
       await page.waitForSelector(".ct-library", { timeout: 20000 });
       await openDidactica(page);
-      check(await page.locator(".dd-mode.is-on", { hasText: "Paste prepared content" }).count() === 1, "paste mode is remembered");
+      check(await language("Chinese").isChecked() && await language("Synthesis").isChecked(), "language and document type are remembered");
+      check(await content.inputValue() === "" && !(await collection.isVisible()), "the next paste starts empty with advanced options closed");
+      await page.getByText("Advanced options", { exact: true }).click();
+      check(await collection.inputValue() === "", "the destination is remembered");
       check(!errors.length, "no page errors");
     } finally { await browser.close(); }
   }],
@@ -488,11 +508,15 @@ const scenarios = [
       await openCatalogue(page);
       await openDidactica(page);
       await shot(page, "14-phone-templates");
-      await pickTemplate(page, "German", "Lesson preparation");
-      await page.click('.dd-mode:has-text("Paste prepared content")');
-      await page.fill(".dd-input", fixture("german-preparation"));
-      await page.locator(".dd-create-button").scrollIntoViewIfNeeded();
-      await shot(page, "15-phone-paste");
+      await pickTemplate(page, "German", "Preparation");
+      await page.evaluate((text) => navigator.clipboard.writeText(text), fixture("german-preparation"));
+      await page.getByRole("button", { name: "Paste", exact: true }).click();
+      await page.locator(".dd-recognised").waitFor();
+      const dialogFits = await page.getByRole("dialog", { name: "Didactica" }).evaluate((dialog) =>
+        dialog.scrollWidth <= dialog.clientWidth + 1 && dialog.scrollHeight <= dialog.clientHeight + 1);
+      check(dialogFits, "the default creation flow fits on a phone without scrolling");
+      await page.getByLabel("Paste prepared content").blur();
+      await shot(page, "15-phone-create");
       await page.click(".dd-create-button");
       await page.waitForSelector(".ct-studio .ct-page-slot", { timeout: 30000 });
       await waitSaved(page);
