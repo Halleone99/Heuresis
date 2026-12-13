@@ -56,7 +56,7 @@ async function desktopStudy() {
       check(await page.locator("#review-session-size").count() === 1, "Review uses one editable session-size field");
       check(await page.locator('[role="group"][aria-label="Review card order"] button').count() === 3, "Exactly three order choices");
       check(await page.locator(".review-filter-chips").count() === 2, "Content and review filters may be combined");
-      check(await page.locator(".review-include-mastered input").count() === 1, "Mastered cards can be included on demand");
+      check(await page.locator('.compact-study-launcher button[aria-pressed]:has-text("Review mastered")').count() === 1, "Mastered cards can be reviewed on demand");
       check(await page.locator(".study-start").count() === 1, "One start action");
       await page.keyboard.press("Escape");
       check(await page.locator(".compact-study-launcher").count() === 0, "Escape dismisses Review");
@@ -101,7 +101,8 @@ async function tabletNavigation() {
     await page.fill("input[type=password]", "heuresis");
     await page.click("button[type=submit]");
     await page.locator(".mobile-workspace-nav:visible").waitFor({ timeout: 15000 });
-    check(await page.locator(".mobile-workspace-nav button").count() === 7, "Seven main sections include Reading and a pinned Captures destination");
+    check(await page.locator(".mobile-workspace-nav button").count() === 9 && await page.locator(".mobile-workspace-nav .q-mobile-pinned:has-text(\"Captures\")").count() === 1,
+      "All nine sections, with Captures pinned");
     await page.locator('.mobile-workspace-nav button:has-text("Overview")').tap();
     await page.locator('.ov-cards .ov-card').first().waitFor({ timeout: 15000 });
     check(await page.locator('.ov-cards .ov-card').count() === 4,
