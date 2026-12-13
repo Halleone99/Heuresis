@@ -37,7 +37,9 @@ type Props = {
 
 type Entry = { card: CardWithStats; topic: LearnTopic; view: LearnCard; status: LearnStatus };
 type Current = { entry: Entry; round: LearnRound; plan: Exercise[] };
-type Screen = "loading" | "select" | "setup" | "failed" | "empty" | "exercise" | "summary" | "finished";
+type Screen = "loading" | "select" | "setup" | "failed" | "empty" | "exercise" | "summary" | "batch-summary" | "finished";
+const MIXED_SESSION_SIZE = 10;
+type BatchAnswer = { id: string; correct: boolean; assisted: boolean; points: number };
 type LearnPhase = "first" | "mixed";
 /** How the answer on screen is being given: scored, or as unscored practice. */
 type Mode = "scored" | "again" | "practice";
@@ -117,6 +119,8 @@ export default function LearningSession({ topics, title, onClose, onChanged, all
   const [moved, setMoved] = useState<string[]>([]);
   const [finishedCards, setFinishedCards] = useState(0);
   const [startedIds, setStartedIds] = useState<string[]>([]);
+  // Count newly scored exercises, not distinct cards or unscored retries.
+  const [batchAnswers, setBatchAnswers] = useState<BatchAnswer[]>([]);
   const [flagResult, setFlagResult] = useState<boolean | null>(null);
 
   const overview = useRef<LearnOverview | null>(null);
@@ -214,6 +218,8 @@ export default function LearningSession({ topics, title, onClose, onChanged, all
   const mixedNext = !firstLearning && mixedCandidates.length ? randomLearnCard(mixedCandidates) : undefined;
   const mixing = Boolean(mixedNext);
   const dailyDone = Boolean(current && blockedToday.current.has(current.entry.card.id));
+  const mixedSession = !flagSession && sessionPhase.current === "mixed";
+  const batchAtLimit = mixedSession && batchAnswers.length >= MIXED_SESSION_SIZE;
 
   /* ---------------------------------------------------------------- saving */
 
@@ -420,6 +426,10 @@ export default function LearningSession({ topics, title, onClose, onChanged, all
     playFeedback();
     setGain(attempt.points);
     const outcome = roundResult(round.attempts, round.baseScore);
+    if (mixedSession) {
+      const answer = { id: `${round.id}:${attempt.position}`, correct: attempt.correct, assisted: attempt.assisted, points: outcome.score - result.score };
+      setBatchAnswers((answers) => answers.some((item) => item.id === answer.id) ? answers : [...answers, answer]);
+    }
     scores.current.set(round.cardId, outcome.score);
     if (!firstLearnRound(round) && attempt.points > 0) {
       const earned = (dailyPoints.current.get(round.cardId) ?? 0) + attempt.points;
@@ -442,6 +452,8 @@ export default function LearningSession({ topics, title, onClose, onChanged, all
       setCurrent({ ...current, round });
       cacheRound(round);
       const score = roundResult(round.attempts, round.baseScore);
+      if (mixedSession) setBatchAnswers((answers) => answers.map((item) => item.id === `${round.id}:${corrected.position}`
+        ? { ...item, correct: corrected.correct, assisted: corrected.assisted, points: item.points + score.score - result.score } : item));
       scores.current.set(round.cardId, score.score);
       if (!firstLearnRound(round) && corrected.points > 0) {
         const original = current.round.attempts.find((attempt) => attempt.position === exercise.position);
@@ -461,7 +473,7 @@ export default function LearningSession({ topics, title, onClose, onChanged, all
   }
 
   async function proceed() {
-    if (!current || !shown || correcting) return;
+    if (screen !== "exercise" || !current || !shown || correcting) return;
     stopReviewAudio();
     if (flagSession) {
       if (step + 1 < flagSession.plan.length) {
@@ -481,6 +493,13 @@ export default function LearningSession({ topics, title, onClose, onChanged, all
       return;
     }
     setAgain(false); setGain(0);
+    if (batchAtLimit) {
+      if (outbox.current.length || flushing.current) { void flush(); return; }
+      if (result.complete) completeRound(current);
+      setShown(null);
+      setScreen("batch-summary");
+      return;
+    }
     if (result.complete || mixing || dailyDone) {
       if (outbox.current.length || flushing.current) { void flush(); return; }
       if (result.complete) {
@@ -488,7 +507,7 @@ export default function LearningSession({ topics, title, onClose, onChanged, all
         if (!firstLearning && !result.ready) {
           const next = mixedNext ?? chooseNext(upcoming) ?? (!dailyDone ? current.entry : undefined);
           if (next) void startCard(next);
-          else { setCurrent(null); setScreen("finished"); }
+          else { setCurrent(null); setScreen(mixedSession ? "batch-summary" : "finished"); }
         }
         return;
       }
@@ -496,7 +515,7 @@ export default function LearningSession({ topics, title, onClose, onChanged, all
       if (dailyDone) {
         const next = chooseNext(upcoming);
         if (next) void startCard(next);
-        else { setCurrent(null); setScreen("finished"); }
+        else { setCurrent(null); setScreen(mixedSession ? "batch-summary" : "finished"); }
         return;
       }
     }
@@ -536,6 +555,7 @@ export default function LearningSession({ topics, title, onClose, onChanged, all
 
   function startPhase(phase: LearnPhase) {
     sessionPhase.current = phase;
+    setBatchAnswers([]);
     const next = phase === "first" ? firstPool[0] : randomLearnCard(mixedPool);
     if (next) void startCard(next);
   }
@@ -543,7 +563,15 @@ export default function LearningSession({ topics, title, onClose, onChanged, all
   function nextCard() {
     const next = chooseNext(upcoming);
     if (next) void startCard(next);
-    else { setCurrent(null); setScreen("finished"); }
+    else { setCurrent(null); setScreen(mixedSession && batchAnswers.length ? "batch-summary" : "finished"); }
+  }
+
+  function anotherBatch() {
+    if (opening.current || moving || saving !== "idle" || outbox.current.length) return;
+    const next = randomLearnCard(mixedPool, current?.entry.card.id);
+    if (!next) return;
+    setBatchAnswers([]);
+    void startCard(next);
   }
 
   function leave() {
@@ -661,7 +689,7 @@ export default function LearningSession({ topics, title, onClose, onChanged, all
   useEffect(() => {
     const target = screen === "exercise" && !shown && exercise?.format === "type" ? input.current
       : screen === "exercise" && !shown && exercise?.format === "judge" && !judging ? area.current
-        : (screen === "exercise" && shown) || screen === "summary" || screen === "finished" ? primary.current : null;
+        : (screen === "exercise" && shown) || screen === "summary" || screen === "batch-summary" || screen === "finished" ? primary.current : null;
     if (target && !target.disabled) target.focus({ preventScroll: true });
     else if (!shell.current?.contains(document.activeElement)) shell.current?.focus({ preventScroll: true });
   }, [screen, exercise, shown, again, saving, moving, moved.length, judging]);
@@ -809,10 +837,10 @@ export default function LearningSession({ topics, title, onClose, onChanged, all
           disabled={correcting || saving !== "idle" || outbox.current.length > 0} onClick={() => void acceptAsCorrect()}
           title="Accept your answer and correct the learning score">
           <CheckCircle2 size={16} aria-hidden="true" /> {correcting ? "Correcting…" : "I was right"}</button> : null}
-        <button type="button" ref={primary} className="lrn-primary" disabled={correcting || (flagSession ? saving === "saving" : (!practice && (result.complete || mixing || dailyDone) && (saving === "saving" || notSaved)))} onClick={() => void proceed()}>
+        <button type="button" ref={primary} className="lrn-primary" disabled={correcting || (flagSession ? saving === "saving" : (!practice && (batchAtLimit || result.complete || mixing || dailyDone) && (saving === "saving" || notSaved)))} onClick={() => void proceed()}>
           {flagSession ? (step + 1 < flagSession.plan.length ? "Continue" : saving === "saving" ? "Saving…" : "See result")
             : practice ? (practice.at + 1 < practice.positions.length ? "Next" : "Back to summary")
-            : result.ready || (result.complete && firstLearning) ? "See result" : mixing || dailyDone || result.complete ? "Next card" : "Continue"}
+            : batchAtLimit ? "See session result" : result.ready || (result.complete && firstLearning) ? "See result" : mixing || dailyDone || result.complete ? "Next card" : "Continue"}
           <ArrowRight size={17} aria-hidden="true" />
         </button>
       </div>
@@ -867,11 +895,37 @@ export default function LearningSession({ topics, title, onClose, onChanged, all
           ? <button type="button" ref={primary} className="lrn-primary is-ready" disabled={moving || waiting || notSaved} onClick={() => void moveToReview([done.entry])}>
             {moving ? "Moving…" : waiting ? "Saving…" : "Move to Review"} <ArrowRight size={17} aria-hidden="true" /></button>
           : result.ready
-            ? <button type="button" ref={primary} className="lrn-primary" onClick={upcoming.length ? nextCard : leave}>{upcoming.length ? "Continue learning another card" : "Return to Learn"} <ArrowRight size={17} aria-hidden="true" /></button>
+            ? <button type="button" ref={primary} className="lrn-primary" onClick={upcoming.length || mixedSession ? nextCard : leave}>{upcoming.length ? "Continue learning another card" : mixedSession ? "See session result" : "Return to Learn"} <ArrowRight size={17} aria-hidden="true" /></button>
             : <button type="button" ref={primary} className="lrn-primary" disabled={waiting || notSaved} onClick={() => blockedToday.current.has(done.entry.card.id) ? nextCard() : void startCard(mixedNext ?? done.entry)}>{waiting ? "Saving…" : blockedToday.current.has(done.entry.card.id) ? (upcoming.length ? "Continue learning another card" : "Finish for today") : mixing ? "Continue learning another card" : "Start another round"} <ArrowRight size={17} aria-hidden="true" /></button>}
         {upcoming.length && (result.ready || !mixing) && !(result.ready && wasMoved) && !(firstLearning && !result.ready) ? <button type="button" className="lrn-quiet" onClick={nextCard}>Continue learning another card</button> : null}
+        {mixedSession && result.ready && !wasMoved && !upcoming.length ? <button type="button" className="lrn-quiet" onClick={nextCard}>See session result</button> : null}
         {mistakes.some((attempt) => !attempt.correct) ? <button type="button" className="lrn-quiet" onClick={practiseMistakes}>Review mistakes</button> : null}
         {!(result.ready && wasMoved && !upcoming.length) ? <button type="button" className="lrn-quiet" onClick={leave}>Return to Learn</button> : null}
+      </div>
+    </div>;
+  }
+
+  function renderBatchSummary() {
+    const answered = batchAnswers.length;
+    const correct = batchAnswers.filter((answer) => answer.correct && !answer.assisted).length;
+    const points = batchAnswers.reduce((total, answer) => total + answer.points, 0);
+    const waiting = saving !== "idle" || outbox.current.length > 0 || moving;
+    return <div className="lrn-summary">
+      <p className="lrn-ask">Mixed learning</p>
+      <CheckCircle2 className="lrn-success-icon" size={40} aria-hidden="true" />
+      <h2 className="lrn-title">Session complete</h2>
+      <p className="lrn-note">{answered} of {MIXED_SESSION_SIZE} exercises completed{answered < MIXED_SESSION_SIZE ? " · No more eligible mixed exercises today" : ""}</p>
+      <dl className="lrn-facts">
+        <div><dt>Unaided accuracy</dt><dd>{answered ? Math.round(correct / answered * 100) : 0}%</dd></div>
+        <div><dt>Net learning points</dt><dd>{points > 0 ? "+" : ""}{points}</dd></div>
+      </dl>
+      {ready.length ? <p className="lrn-note">{ready.length} {ready.length === 1 ? "card ready" : "cards ready"} for Review.</p> : null}
+      {notSaved ? <p className="lrn-alert" role="alert">{saveProblem} <button type="button" className="lrn-link" onClick={() => void flush()}>Save again</button></p> : null}
+      {problem ? <p className="lrn-alert" role="alert">{problem}</p> : null}
+      <div className="lrn-actions">
+        {mixedPool.length ? <button type="button" className="lrn-primary" disabled={waiting} onClick={anotherBatch}>Another 10? <ArrowRight size={17} aria-hidden="true" /></button> : <p className="lrn-note">No more mixed exercises available today.</p>}
+        {ready.length ? <button type="button" className="lrn-quiet" disabled={waiting} onClick={() => void moveToReview(ready)}>{moving ? "Moving…" : `Move ${ready.length === 1 ? "card" : `${ready.length} cards`} to Review`}</button> : null}
+        <button type="button" ref={primary} className={mixedPool.length ? "lrn-quiet" : "lrn-primary"} disabled={waiting} onClick={leave}>Finish session</button>
       </div>
     </div>;
   }
@@ -910,7 +964,7 @@ export default function LearningSession({ topics, title, onClose, onChanged, all
     <header className="lrn-top">
       <button type="button" className="lrn-exit" onClick={leave} disabled={Boolean(flagSession && saving === "saving")} aria-label={flagSession ? "Back to Red flags" : "Exit Learn"} title={flagSession ? "Back to Red flags (Esc)" : "Exit (Esc). Your progress is saved."}><ArrowLeft size={19} /></button>
       <div className="lrn-context"><strong>{title}</strong>
-        {inRound && !flagSession ? <span>Card {Math.min(startedCount, cardTotal)} of {cardTotal}</span> : null}</div>
+        {inRound && !flagSession ? <span>{mixedSession ? `Exercise ${Math.min(MIXED_SESSION_SIZE, Math.max(1, batchAnswers.length + (shown || again || practice || screen === "summary" ? 0 : 1)))} of ${MIXED_SESSION_SIZE}` : `Card ${Math.min(startedCount, cardTotal)} of ${cardTotal}`}</span> : null}</div>
       {inRound ? <div className={`lrn-status${gain ? " has-gain" : ""}`} aria-live="polite">
         {screen === "exercise" && flagSession?.kind !== "recall" ? <span className="lrn-step">{firstLearning || practice || flagSession ? stepLabel : "Daily practice"}{exercise && !practice ? <i> · {exerciseLabel(exercise)}</i> : null}</span> : null}
         {flagSession?.kind !== "recall" && chinese && screen === "exercise" && exercise?.kind !== "choose-reading" ? <button type="button" className="lrn-pinyin-toggle" data-pinyin-toggle aria-pressed={showPinyin} aria-label="Show pinyin" title={showPinyin ? "Hide pinyin" : "Show pinyin"} onClick={togglePinyin}>Pinyin <span aria-hidden="true">{showPinyin ? "On" : "Off"}</span></button> : null}
@@ -925,7 +979,7 @@ export default function LearningSession({ topics, title, onClose, onChanged, all
         <p className="lrn-ask">Learn</p><h2 className="lrn-title">Choose your learning session</h2>
         <div className="lrn-mode-list">
           <button type="button" onClick={() => startPhase("first")}><span><strong>First learning</strong><small>Five exercises per new card · up to 50 points</small></span><b>{firstPool.length}</b><ArrowRight size={17} aria-hidden="true" /></button>
-          <button type="button" onClick={() => startPhase("mixed")}><span><strong>Mixed learning</strong><small>Random recall · up to 20 points per card today</small></span><b>{mixedPool.length}</b><ArrowRight size={17} aria-hidden="true" /></button>
+          <button type="button" onClick={() => startPhase("mixed")}><span><strong>Mixed learning</strong><small>10 exercises per session · up to 20 points per card today</small></span><b>{mixedPool.length}</b><ArrowRight size={17} aria-hidden="true" /></button>
         </div>
         <p className="lrn-note">{entries.filter(e => e.status !== "ready" && blockedToday.current.has(e.card.id)).length} done for today · {ready.length} ready for Review</p>
       </div>
@@ -978,6 +1032,7 @@ export default function LearningSession({ topics, title, onClose, onChanged, all
     </> : null}
 
     {screen === "summary" && current ? <main className={`lrn-stage is-summary${result.ready ? " lrn-success-stage" : ""}`}>{renderSummary(current)}</main> : null}
+    {screen === "batch-summary" ? <main className="lrn-stage is-summary">{renderBatchSummary()}</main> : null}
     {screen === "finished" ? <main className="lrn-stage is-summary">{renderFinished()}</main> : null}
   </div>, document.body);
 }
