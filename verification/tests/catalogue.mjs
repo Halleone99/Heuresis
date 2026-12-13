@@ -758,7 +758,9 @@ const scenarios = {
     // Whether the PDF's text layer carries the CSS capitals or the typed case depends on the
     // Chromium build (stable Chrome: capitals; Playwright's Chromium on CI: as typed). Either way
     // the attribution must be there, whole and searchable.
-    check(/AUGUSTUS, ACCORDING TO SUETONIUS|Augustus, according to Suetonius/.test(text), "the small-capital attribution is exported whole and searchable");
+    const attribution = /AUGUSTUS, ACCORDING TO SUETONIUS|Augustus, according to Suetonius/.test(text);
+    check(attribution, "the small-capital attribution is exported whole and searchable");
+    if (!attribution) console.log(`    attribution as extracted: ${JSON.stringify(text.split("\n").filter((line) => /suet|augu|quintili/i.test(line)).slice(0, 4))}`);
     const fonts = execFileSync("pdffonts", [path], { encoding: "utf8" });
     check(/EBGaramond/.test(fonts) && /LibreCaslonDisplay/.test(fonts) && /NotoSerifSC/.test(fonts) && !/\bno\s+no\b.*Type 1/.test(fonts), "the fonts are embedded (EB Garamond, Libre Caslon Display, Noto Serif SC)");
     check(/\/Subtype\s*\/Image/.test(bytes.toString("latin1")), "the picture is embedded");
