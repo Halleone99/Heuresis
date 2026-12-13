@@ -1389,6 +1389,8 @@
     position: fixed; top: 48px; left: 0; bottom: 0; height: calc(100dvh - 48px);
     width: 240px; padding: 14px 12px; box-shadow: var(--ws-shadow-2);
   }
+  /* The overlay leaves the grid; keep the page in its own column instead of the 60px rail column. */
+  .heuresis-desktop[data-sidebar="full"] .desktop-content { grid-column: 2; }
   .heuresis-desktop[data-sidebar="full"] .hw-sections button { justify-content: flex-start; padding: 0 11px; }
   .heuresis-desktop[data-sidebar="full"] .hw-sections button > span:not(.capture-mark):not(.q-nav-badge) { display: block; }
   .heuresis-desktop[data-sidebar="full"] .hw-lesson { grid-template-columns: 1fr auto; justify-items: stretch; }

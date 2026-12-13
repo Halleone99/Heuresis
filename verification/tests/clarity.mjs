@@ -48,8 +48,12 @@ async function selectStudyDeskTopic(page) {
 }
 async function openTopic(page) {
   await page.click('.hw-sections button:has-text("Study")');
+  // In a narrow window the section rail stays open while the pointer is over it.
+  const size = page.viewportSize();
+  await page.mouse.move(size.width - 4, size.height / 2);
   await selectStudyDeskTopic(page);
-  await page.locator(".study-desk-title").click();
+  // At tablet width the title sits beside the icon rail, which widens under a passing pointer.
+  await page.locator(".study-desk-title").dispatchEvent("click");
   await page.locator('.topic-card-main:has-text("HSK 2 — Time")').first().click();
   if (await page.locator('.topic-browse-actions button:has-text("Show all")').count()) await page.locator('.topic-browse-actions button:has-text("Show all")').click();
   await page.locator(".modern-topic-row").first().waitFor();
