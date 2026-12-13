@@ -405,6 +405,45 @@ const scenarios = [
     } finally { await browser.close(); }
   }],
 
+  ["fast path: paste anywhere, template from the answer, Ctrl+Enter", async () => {
+    restore();
+    const { browser, page, errors } = await launch({ width: 1440, height: 900 });
+    try {
+      await signIn(page);
+      await openCatalogue(page);
+      // An answer as Claude or ChatGPT give it: a sentence, the document in a code block, a closing line.
+      const answer = `Here is your revision sheet.\n\n\`\`\`markdown\n${fixture("chinese-revision").trim()}\n\`\`\`\n\nGood luck with your lesson!`;
+      const started = Date.now();
+      await openDidactica(page);
+      await pickTemplate(page, "German", "Lesson preparation");
+      await page.click('.dd-mode:has-text("Paste prepared content")');
+      const prompt = await page.evaluate(async () => { document.querySelector(".dd-howto button")?.click(); await new Promise((r) => setTimeout(r, 300)); return navigator.clipboard.readText(); });
+      check(/inside ONE ```markdown code block/.test(prompt) && /## Essential vocabulary/.test(prompt), "Copy the prompt puts the template's prompt on the clipboard");
+      await page.evaluate((text) => navigator.clipboard.writeText(text), answer);
+      await page.click(".dd-step h3 >> nth=0"); // somewhere in the dialog, not in a field
+      await page.keyboard.press("Control+V");
+      await page.waitForSelector(".dd-recognised");
+      check((await page.inputValue(".dd-input")).includes("以前和以后"), "Ctrl+V outside a field fills the content box");
+      check(await page.locator(".dd-template.is-on", { hasText: "Lesson synthesis" }).locator("xpath=ancestor::div[contains(@class,'dd-template-group')]").filter({ hasText: "Chinese" }).count() === 1, "the template named in the answer is selected");
+      check(/Template: Chinese · Lesson synthesis/.test(await page.locator(".dd-recognised").innerText()), "and the person is told");
+      await shot(page, "20-fast-path-paste");
+      await page.keyboard.press("Control+Enter");
+      await page.waitForSelector(".ct-studio .ct-page-slot", { timeout: 30000 });
+      await waitSaved(page);
+      const seconds = (Date.now() - started) / 1000;
+      const [doc] = await articles();
+      check(doc.title === "以前和以后" && sections(doc)[0] === "Main concepts", "Ctrl+Enter creates the document from the answer, chatter ignored");
+      check(!JSON.stringify(doc.pages).includes("Good luck"), "the assistant's closing words are not in the document");
+      check(seconds < 30, `from New article to a saved document in ${seconds.toFixed(1)} s of interface time`);
+      // The mode is remembered for next time.
+      await page.click(".ct-bar-back");
+      await page.waitForSelector(".ct-library", { timeout: 20000 });
+      await openDidactica(page);
+      check(await page.locator(".dd-mode.is-on", { hasText: "Paste prepared content" }).count() === 1, "paste mode is remembered");
+      check(!errors.length, "no page errors");
+    } finally { await browser.close(); }
+  }],
+
   ["phone: create and edit", async () => {
     restore();
     const { browser, page, errors } = await launch(PHONE);

@@ -1,5 +1,5 @@
-import { useMemo, useState } from "react";
-import { ArrowLeft, BookmarkPlus, Check, ClipboardCopy, FileText, Sparkles } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ArrowLeft, BookmarkPlus, Check, ClipboardCopy, ClipboardPaste, FileText, Sparkles } from "lucide-react";
 import { formatDate, Field } from "./parts";
 import { useCatalogue } from "./CatalogueData";
 import { catalogueError } from "../../lib/catalogue/store";
@@ -31,6 +31,10 @@ async function preferOnePage(article: CatalogueArticle): Promise<{ article: Cata
 type Mode = "empty" | "paste";
 const NEW_COLLECTION = "__didactica";
 const LAST_TEMPLATE = "heuresis.didactica.template.v1";
+const LAST_MODE = "heuresis.didactica.mode.v1";
+function rememberedMode(userId: string): Mode {
+  try { return localStorage.getItem(`${LAST_MODE}:${userId}`) === "paste" ? "paste" : "empty"; } catch { return "empty"; }
+}
 
 function rememberedTemplate(userId: string) {
   try { return localStorage.getItem(`${LAST_TEMPLATE}:${userId}`) ?? DIDACTICA_TEMPLATES[0].id; } catch { return DIDACTICA_TEMPLATES[0].id; }
@@ -66,9 +70,13 @@ export function DidacticaCreate({ onBack, onCreate, defaultSubjectId }: {
   // What was typed wins; otherwise what the pasted content says; otherwise the defaults.
   const [details, setDetails] = useState<LessonDetails>(EMPTY_DETAILS);
   const [touched, setTouched] = useState<ReadonlySet<keyof LessonDetails>>(() => new Set());
-  const [mode, setMode] = useState<Mode>("empty");
+  const [mode, setModeState] = useState<Mode>(() => rememberedMode(catalogue.userId));
+  const setMode = (value: Mode) => { setModeState(value); try { localStorage.setItem(`${LAST_MODE}:${catalogue.userId}`, value); } catch { /* optional */ } };
   const [pasted, setPasted] = useState("");
   const [copied, setCopied] = useState(false);
+  const [detected, setDetected] = useState("");
+  const [clipboardNote, setClipboardNote] = useState("");
+  const input = useRef<HTMLTextAreaElement>(null);
   const [showPrompt, setShowPrompt] = useState(false);
   const [error, setError] = useState("");
   const [working, setWorking] = useState(false);
@@ -90,9 +98,52 @@ export function DidacticaCreate({ onBack, onCreate, defaultSubjectId }: {
     try { localStorage.setItem(`${LAST_TEMPLATE}:${catalogue.userId}`, id); } catch { /* optional */ }
   };
 
+  // A pasted header naming a built-in template selects it.
+  const pastedTemplate = parsed?.meta.template ?? "";
+  useEffect(() => {
+    const named = templateById(pastedTemplate);
+    if (!named || choiceId === named.id) return;
+    pick(named.id);
+    setDetected(`${named.language} · ${named.name}`);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pastedTemplate]);
+
   async function copyPrompt() {
-    try { await navigator.clipboard.writeText(prompt); setCopied(true); window.setTimeout(() => setCopied(false), 2400); }
-    catch { setShowPrompt(true); }
+    try {
+      await navigator.clipboard.writeText(prompt);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2400);
+      input.current?.focus();
+    } catch { setShowPrompt(true); }
+  }
+  // While this (modal) step is open: Ctrl+V outside a field puts the answer in the content
+  // box, and Ctrl/⌘+Enter creates the document, wherever the focus is.
+  const latest = useRef({ create: () => Promise.resolve(), takePaste: (_text: string) => undefined as void });
+  useEffect(() => {
+    const onPaste = (event: ClipboardEvent) => {
+      const target = event.target instanceof HTMLElement ? event.target : null;
+      if (target?.closest("input, textarea, select, [contenteditable='true'], [contenteditable='plaintext-only']")) return;
+      const text = event.clipboardData?.getData("text/plain") ?? "";
+      if (!text.trim()) return;
+      event.preventDefault();
+      latest.current.takePaste(text);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key === "Enter" && !event.isComposing) { event.preventDefault(); void latest.current.create(); }
+    };
+    window.addEventListener("paste", onPaste);
+    window.addEventListener("keydown", onKey);
+    return () => { window.removeEventListener("paste", onPaste); window.removeEventListener("keydown", onKey); };
+  }, []);
+  function takePaste(text: string) {
+    if (!text.trim()) return;
+    setMode("paste");
+    setPasted(text);
+    setClipboardNote("");
+  }
+  async function pasteFromClipboard() {
+    try { takePaste(await navigator.clipboard.readText()); }
+    catch { setClipboardNote("This window may not read the clipboard. Click in the box below and press Ctrl+V (⌘V on a Mac)."); input.current?.focus(); }
   }
 
   async function create() {
@@ -122,6 +173,7 @@ export function DidacticaCreate({ onBack, onCreate, defaultSubjectId }: {
     }
   }
 
+  latest.current = { create, takePaste };
   const recognised = parsed ? [
     parsed.meta.title ? "title" : "", parsed.meta.level ? "level" : "", parsed.meta.date ? "date" : "",
   ].filter(Boolean) : [];
@@ -182,15 +234,17 @@ export function DidacticaCreate({ onBack, onCreate, defaultSubjectId }: {
           <li><button type="button" className="ws-button is-small" onClick={() => void copyPrompt()}>{copied ? <><Check size={14} /> Copied</> : <><ClipboardCopy size={14} /> Copy the prompt</>}</button>
             <button type="button" className="ws-button is-small is-quiet" aria-expanded={showPrompt} onClick={() => setShowPrompt((value) => !value)}>{showPrompt ? "Hide" : "View"}</button></li>
           <li>Give it to Claude or ChatGPT with your lesson PDF or text.</li>
-          <li>Paste the answer here.</li>
+          <li>Copy its answer with the code block's Copy button, then <button type="button" className="ws-button is-small" onClick={() => void pasteFromClipboard()}><ClipboardPaste size={14} /> Paste</button> or press Ctrl+V.</li>
         </ol>
+        {clipboardNote ? <p className="ct-quiet" role="status">{clipboardNote}</p> : null}
         {showPrompt ? <textarea className="dd-prompt" readOnly value={prompt} rows={10} aria-label="Prompt for an assistant" onFocus={(event) => event.currentTarget.select()} /> : null}
-        <textarea className="dd-input" value={pasted} onChange={(event) => setPasted(event.target.value)} rows={9} spellCheck={false}
+        <textarea ref={input} className="dd-input" value={pasted} onChange={(event) => setPasted(event.target.value)} rows={9} spellCheck={false}
           aria-label="Prepared content" placeholder={"---\ntitle: …\nlevel: …\n---\n\n## " + template.sections[0]?.heading + "\n…"} />
         {parsed ? <p className={`dd-recognised ${looksStructured(parsed) ? "" : "is-problem"}`} role="status">
           {looksStructured(parsed)
             ? <>Recognised {recognised.length ? `${recognised.join(", ")} and ` : ""}{parsed.sections.length} {parsed.sections.length === 1 ? "section" : "sections"}{parsed.sections.length ? `: ${parsed.sections.map((section) => section.heading).join(" · ")}` : ""}.
-              {parsed.sections.some((section) => section.parts.some((part) => part.added)) ? " Additions marked “[!added]” will be kept apart and labelled." : ""}</>
+              {parsed.sections.some((section) => section.parts.some((part) => part.added)) ? " Additions marked “[!added]” will be kept apart and labelled." : ""}
+              {detected ? ` Template: ${detected} (named in the pasted text).` : ""}</>
             : "No sections recognised yet. Each section starts with “## ” and its heading."}
         </p> : null}
       </div> : null}
@@ -204,7 +258,7 @@ export function DidacticaCreate({ onBack, onCreate, defaultSubjectId }: {
           <option value="">None for now</option>
         </select>
       </Field>
-      <button type="button" className="ws-button is-primary dd-create-button" disabled={working} onClick={() => void create()}>Create document</button>
+      <button type="button" className="ws-button is-primary dd-create-button" disabled={working} onClick={() => void create()} title="Ctrl+Enter">{working ? "Creating…" : "Create document"}</button>
     </div>
     {error ? <p className="ct-error" role="alert">{error}</p> : null}
   </div>;

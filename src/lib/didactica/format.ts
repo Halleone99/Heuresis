@@ -35,12 +35,15 @@ const META_ALIASES: Record<string, MetaKey> = {
 const ADDED_RE = /^>\s?\[!added\][ \t]*(.*)$/i;
 export const ADDED_LABEL = "Added · not in the source";
 
-/** Removes a wrapping ``` fence (assistants often answer inside one) and normalises line ends. */
+/**
+ * The document itself: assistants are asked to answer inside one ``` code block (so their
+ * Copy button copies exactly the document); any words before or after it are ignored.
+ */
 function unwrap(text: string) {
-  let body = text.replace(/\r\n?/g, "\n").replace(/ /g, " ").trim();
-  const fence = body.match(/^```[a-z]*\n([\s\S]*?)\n```$/i);
-  if (fence) body = fence[1].trim();
-  return body;
+  const body = text.replace(/\r\n?/g, "\n").replace(/\u00a0/g, " ").trim();
+  const fences = [...body.matchAll(/(^|\n)```[a-z]*[ \t]*\n([\s\S]*?)\n```[ \t]*(?=\n|$)/gi)].map((match) => match[2].trim());
+  const document = fences.find((block) => /^---\n|^##?[ \t]/m.test(block)) ?? fences[0];
+  return (document ?? body).trim();
 }
 
 function readHeader(lines: string[]) {

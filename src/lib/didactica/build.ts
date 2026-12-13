@@ -281,7 +281,7 @@ export function assistantPrompt(template: DidacticaTemplate, details: Partial<Le
   return [
     `Please write ${purpose}, for my study app. It is a ${template.language} lesson.`,
     "Use only the lesson material I attach or paste below.",
-    "Answer with the document only, in exactly this format (Markdown), starting with the --- lines:",
+    "Answer with the document only, inside ONE ```markdown code block, in exactly this format, starting with the --- lines:",
     "",
     ...header,
     "",
@@ -296,7 +296,7 @@ export function assistantPrompt(template: DidacticaTemplate, details: Partial<Le
     "- Tables exactly as shown: one row per item, the same columns, no merged cells.",
     "- Keep the section headings exactly as written above, in this order.",
     ...template.rules.map((rule) => `- ${rule}`),
-    "- No commentary before or after the document.",
+    "- Put the whole document in a single code block and add no commentary before or after it.",
   ].join("\n");
 }
 

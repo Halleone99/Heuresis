@@ -41,6 +41,13 @@ safe to run more than once. It creates:
 description and illustration to each subject. Apply it before deploying the collection
 editor. Existing collections acquire an empty description and a blank illustration.
 
+`supabase/migrations/20261213180000_catalogue_keep_newer_blocks.sql` adds a guard: every
+save by a current build marks the first page with the page `format` it needs (1, or 2 with
+Didactica's Details block or ruled lines), and a change of `pages` without that mark is
+refused when the stored article contains format-2 content, so a build from before
+Didactica cannot strip blocks it cannot show. Blocks of an unknown type are kept verbatim
+and written back unchanged. Details: `docs/DIDACTICA.md`, section 8.
+
 Every table has row-level security (owner only); clients may update only content columns,
 never `id`, `user_id` or `created_at`. Removing a subject or volume leaves its articles in
 place (the reference is set to empty). The migration does not read, move or alter any
