@@ -380,6 +380,31 @@ const scenarios = [
     } finally { await browser.close(); }
   }],
 
+  ["gallery: four templates, colour and printer-friendly", async () => {
+    restore();
+    const { browser, page, errors } = await launch({ width: 1440, height: 900 });
+    const isNotesOnly = (blocks) => blocks.some((b) => b.type === "divider" && b.style === "lines") && blocks.every((b) => (b.type === "heading" && b.level !== "opening") || (b.type === "divider" && ["lines", "space"].includes(b.style)) || (b.type === "text" && !b.content.trim()));
+    try {
+      await signIn(page);
+      await openCatalogue(page);
+      for (const [language, template, file] of [["German", "Lesson preparation", "german-preparation"], ["German", "Lesson synthesis", "german-synthesis"], ["Chinese", "Lesson preparation", "chinese-preparation"], ["Chinese", "Lesson synthesis", "chinese-revision"]]) {
+        await createFromPaste(page, { language, template, file });
+        const doc = (await articles()).at(-1);
+        const pages = doc.pages.length;
+        const compact = doc.pages.flatMap((p) => p.blocks).some((b) => b.type === "details" && b.density === "compact");
+        check(!(pages > 1 && isNotesOnly(doc.pages.at(-1).blocks)), `${file}: no last page with only the notes space (${pages} page${pages === 1 ? "" : "s"}${compact ? ", compact" : ""})`);
+        if (pages > 1) check(!compact, `${file}: Compact is kept only when it brings the sheet to one page`);
+        await shot(page, `gallery-${file}-designer`);
+        await exportPdf(page, `gallery-${file}-colour`, { setPrefs: [["Printer-friendly", false], ["Date", true], ["Heuresis mark", true]] });
+        await exportPdf(page, `gallery-${file}-print`, { setPrefs: [["Printer-friendly", true]] });
+        if (PDF_TOOLS) check(pdfPages(`${SHOTS}/gallery-${file}-colour.pdf`) === pages, `${file}: the PDF has the document's ${pages} page${pages === 1 ? "" : "s"}`);
+        await page.click(".ct-bar-back");
+        await page.waitForSelector(".ct-library", { timeout: 20000 });
+      }
+      check(!errors.length, "no page errors");
+    } finally { await browser.close(); }
+  }],
+
   ["phone: create and edit", async () => {
     restore();
     const { browser, page, errors } = await launch(PHONE);

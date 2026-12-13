@@ -24,7 +24,7 @@ import { clearDesignerNotice, peekDesignerNotice } from "./notices";
 import { Dialog, Field, Menu, PageThumb, Segmented, formatDate, type MenuItem } from "./parts";
 import { flowOverflow, pageOverflowPx } from "./stage";
 import { VolumeDialog } from "./VolumeView";
-import { GraduationCap, PenLine, Tags } from "lucide-react";
+import { PenLine, Tags } from "lucide-react";
 import { LINES_RANGE, PAGES_FORMAT, pagesFormat, type DetailItem } from "../../lib/catalogue/model";
 import { SaveTemplateButton } from "./DidacticaCreate";
 
@@ -1207,8 +1207,9 @@ function BlockToolbar({ block, pageIndex, pageCount, index, blocksOnPage, positi
       specific = <>
         <button type="button" className="ct-tool-text" disabled={items.length >= 8} onClick={() => add({ role: "other", label: "", value: "" })}><Plus size={14} /> Detail</button>
         {items.some((item) => !item.value.trim()) ? <button type="button" className="ct-tool-text" title="Remove the details that have no value" onClick={() => onPatch({ items: items.filter((item) => item.value.trim()) })}>Remove empty</button> : null}
-        <button type="button" className={`ct-tool-text ${block.mark ? "is-on" : ""}`} aria-pressed={block.mark} title="The Heuresis mark at the end of the line" onClick={() => onPatch({ mark: !block.mark })}><GraduationCap size={14} /> Mark</button>
+        <button type="button" className={`ct-tool-text ${block.mark ? "is-on" : ""}`} aria-pressed={block.mark} title="The Heuresis mark at the end of the line" onClick={() => onPatch({ mark: !block.mark })}>Mark</button>
         <button type="button" className={`ct-tool-text ${block.tone === "mono" ? "is-on" : ""}`} aria-pressed={block.tone === "mono"} title="Print the whole document in black and white" onClick={() => onPatch({ tone: block.tone === "mono" ? undefined : "mono" })}>Black and white</button>
+        <button type="button" className={`ct-tool-text ${block.density === "compact" ? "is-on" : ""}`} aria-pressed={block.density === "compact"} title="Slightly smaller type and tighter spacing, to keep the sheet on one page" onClick={() => onPatch({ density: block.density === "compact" ? undefined : "compact" })}>Compact</button>
       </>;
       break;
     }

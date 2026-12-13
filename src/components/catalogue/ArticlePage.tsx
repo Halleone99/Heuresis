@@ -357,8 +357,11 @@ function BlockBody({ block, article, kicker, titleOnCover, folioOffset }: { bloc
         {block.attribution.trim() || selected ? <PlainField className="ap-quote-source" value={block.attribution} label="Attribution" placeholder="Attribution (optional)" onChange={(attribution) => patch({ attribution })} /> : null}
       </blockquote>;
     case "divider":
-      if (block.style === "lines") return <div className="ap-lines" aria-hidden="true">
+      // Exactly `lines` lines; at the end of a study document a clipped layer of further lines
+      // extends them to the foot of the page without changing the block's size (didactica.css).
+      if (block.style === "lines") return <div className="ap-lines" aria-hidden="true" style={{ "--ap-lines": block.lines ?? 6 } as CSSProperties}>
         {Array.from({ length: block.lines ?? 6 }, (_, index) => <span key={index} className="ap-line" />)}
+        <span className="ap-lines-more">{Array.from({ length: 40 }, (_, index) => <span key={index} className="ap-line" />)}</span>
       </div>;
       return block.style === "ornament"
         ? <div className="ap-ornament" aria-hidden="true"><span className="ap-orn-rule" /><span className="ap-orn-diamond" /><span className="ap-orn-rule" /></div>
@@ -417,7 +420,7 @@ export type PageRenderProps = {
   folioOffset?: number;
 };
 
-export const ArticlePageView = memo(function ArticlePageView({ article, page, pageIndex, kicker = "", runningTitle, mode, className = "", scale, folioOffset = 0 }: PageRenderProps) {
+export const ArticlePageView = memo(function ArticlePageView({ article, page, pageIndex, pageCount, kicker = "", runningTitle, mode, className = "", scale, folioOffset = 0 }: PageRenderProps) {
   const designer = useDesigner();
   const cover = isCoverPage(page);
   const showFolio = article.page_numbers && !cover;
@@ -430,7 +433,7 @@ export const ArticlePageView = memo(function ArticlePageView({ article, page, pa
     && lastBlock.callout === nextFirst.callout && lastBlock.calloutLabel === nextFirst.calloutLabel ? lastBlock.id : null;
   // A study document (Didactica) uses the study-sheet styles in didactica.css.
   const studyDetails = article.pages.flatMap((item) => item.blocks).find((block): block is DetailsBlock => block.type === "details");
-  const study = isStudyArticle(article) ? `ap-study${studyDetails?.tone === "mono" ? " ap-study-mono" : ""}` : "";
+  const study = isStudyArticle(article) ? `ap-study${studyDetails?.tone === "mono" ? " ap-study-mono" : ""}${studyDetails?.density === "compact" ? " ap-study-compact" : ""}${pageIndex >= pageCount - 1 ? " is-last-page" : ""}` : "";
   return <div className={`ap-page ap-type-${article.typography_preset} ap-colour-${article.colour_preset} ${study} ${cover ? "is-cover" : ""} ${mode === "edit" ? "is-editing" : "is-reading"} ${className}`}
     style={scale && scale !== 1 ? { ...pageStyle(article.typography_preset), transform: `scale(${scale})`, transformOrigin: "0 0" } : pageStyle(article.typography_preset)}
     data-page-id={page.id} data-page-index={pageIndex}>

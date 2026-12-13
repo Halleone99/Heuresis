@@ -6,13 +6,14 @@
    pseudo-element text. */
 
 /* ---------------------------------------------------------------- tokens */
+.ap-page { --ap-line-h: 7.2mm; }
 .ap-page.ap-study {
-  --ap-gap: 4.2mm;
+  --ap-gap: 3.6mm;
   --ap-tint: rgba(164, 125, 88, .10);
   --ap-tint-soft: rgba(164, 125, 88, .045);
   --ap-mark-tile: #630D19; --ap-mark-glyph: #F8EDDC;
 }
-.ap-page.ap-study.ap-type-archive { --ap-size: 9.8pt; --ap-leading: 1.55; }
+.ap-page.ap-study.ap-type-archive { --ap-size: 9.4pt; --ap-leading: 1.5; }
 /* White paper: the Heuresis bordeaux as the single accent colour. */
 .ap-page.ap-study.ap-colour-white {
   --ap-accent: #7B2D35; --ap-rule: rgba(123, 45, 53, .38); --ap-hair: #E4E0DC;
@@ -27,22 +28,30 @@
   --ap-red: #3A3632; --ap-blue: #3A3632; --ap-green: #3A3632; --ap-amber: #3A3632; --ap-purple: #3A3632;
 }
 
+/* Compact: about 8 % denser, to keep a sheet on one page (still a normal print size). */
+.ap-page.ap-study.ap-study-compact { --ap-gap: 3mm; --ap-line-h: 6.6mm; }
+.ap-page.ap-study.ap-study-compact.ap-type-archive { --ap-size: 8.9pt; --ap-leading: 1.42; }
+.ap-page.ap-study.ap-study-compact:is(.ap-type-classical, .ap-type-literary) { --ap-size: 10.4pt; --ap-leading: 1.38; }
+
 /* ---------------------------------------------------------------- opening */
 .ap-study .ap-heading.is-opening { padding-top: 0; }
-.ap-study .ap-heading.is-opening .ap-kicker { margin-bottom: 2.2mm; color: var(--ap-accent); }
-.ap-study .ap-heading.is-opening .ap-title { font-size: 21pt; line-height: 1.12; letter-spacing: -.01em; }
+.ap-study .ap-heading.is-opening .ap-kicker { margin-bottom: 1.6mm; color: var(--ap-accent); }
+.ap-study .ap-heading.is-opening .ap-title { font-size: 19pt; line-height: 1.12; letter-spacing: -.01em; }
 .ap-study.ap-type-classical .ap-heading.is-opening .ap-title,
-.ap-study.ap-type-literary .ap-heading.is-opening .ap-title { font-size: 25pt; }
-.ap-study .ap-heading.is-opening .ap-subtitle { margin-top: 1.4mm; font-size: 11pt; }
+.ap-study.ap-type-literary .ap-heading.is-opening .ap-title { font-size: 23pt; }
+.ap-study .ap-heading.is-opening .ap-subtitle { margin-top: 1.1mm; font-size: 10.5pt; }
 .ap-study .ap-heading.is-opening .ap-byline { margin-top: 2mm; }
 .ap-study .ap-heading.is-opening .ap-standfirst { margin-top: 3mm; font-size: 1.04em; }
 .ap-study .ap-heading.is-opening .ap-opening-rule { display: none; }
-.ap-study .ap-heading.is-opening + .ap-details:not([data-space]) { margin-top: 4.2mm; }
+.ap-study .ap-heading.is-opening + .ap-details:not([data-space]) { margin-top: 3.2mm; }
+.ap-study-compact .ap-heading.is-opening .ap-title { font-size: 17pt; }
+.ap-study-compact .ap-heading.is-opening + .ap-details:not([data-space]) { margin-top: 2.6mm; }
+.ap-study-compact .ap-details-row { padding: 1.1mm 0; }
 
 /* ---------------------------------------------------------------- details line */
 .ap-details-row {
   display: flex; align-items: center; gap: 4mm;
-  padding: 1.7mm 0; border-top: .6pt solid var(--ap-rule); border-bottom: .5pt solid var(--ap-hair);
+  padding: 1.35mm 0; border-top: .6pt solid var(--ap-rule); border-bottom: .5pt solid var(--ap-hair);
 }
 .ap-details-items { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 6.5mm; row-gap: 1mm; flex: 1; min-width: 0; }
 .ap-detail { display: inline-flex; align-items: baseline; gap: 1.6mm; min-width: 0; }
@@ -61,10 +70,12 @@
 .ap-details-mark { width: 5.2mm; height: 5.2mm; }
 
 /* ---------------------------------------------------------------- sections */
-.ap-study .ap-block:not([data-space]) + .ap-heading.is-section:not([data-space]) { margin-top: 6.4mm; }
-.ap-study .ap-heading.is-section + .ap-block:not([data-space]) { margin-top: 2.2mm; }
+.ap-study .ap-block:not([data-space]) + .ap-heading.is-section:not([data-space]) { margin-top: 5.2mm; }
+.ap-study .ap-heading.is-section + .ap-block:not([data-space]) { margin-top: 1.7mm; }
+.ap-study-compact .ap-block:not([data-space]) + .ap-heading.is-section:not([data-space]) { margin-top: 4.2mm; }
+.ap-study-compact .ap-heading.is-section + .ap-block:not([data-space]) { margin-top: 1.3mm; }
 .ap-study .ap-heading.is-section .ap-section-title {
-  padding-bottom: 1.1mm; border-bottom: .5pt solid var(--ap-hair);
+  padding-bottom: .9mm; border-bottom: .5pt solid var(--ap-hair);
   font-family: var(--ap-meta); font-size: 7.6pt; font-weight: 600; line-height: 1.3;
   letter-spacing: .15em; text-transform: uppercase; color: var(--ap-accent);
 }
@@ -80,17 +91,18 @@
 .ap-study .ap-text-body h4 { margin: .9em 0 .2em; }
 .ap-study .ap-text-body > :is(h2, h3, h4):first-child { margin-top: 0; }
 .ap-study :is(.ap-text-body) :is(ul, ol) { margin: .25em 0; padding-left: 1.25em; }
-.ap-study :is(.ap-text-body) li + li { margin-top: .18em; }
+.ap-study :is(.ap-text-body) li + li { margin-top: .12em; }
 .ap-study .ap-text-body blockquote[data-callout] { margin: .55em 0; padding: 1.6mm 3mm; background: var(--ap-tint-soft); }
 
 /* Vocabulary and expression tables (Heuresis "study" table style). */
-.ap-study .ap-text-body table { margin: 0; font-size: .96em; line-height: 1.38; }
-.ap-study .ap-text-body :is(th, td) { padding: 1.25mm 2.4mm; border-bottom: .5pt solid var(--ap-hair); }
+.ap-study .ap-text-body table { margin: 0; font-size: .97em; line-height: 1.32; }
+.ap-study .ap-text-body :is(th, td) { padding: .95mm 2.2mm; border-bottom: .5pt solid var(--ap-hair); }
+.ap-study-compact .ap-text-body :is(th, td) { padding-top: .7mm; padding-bottom: .7mm; }
 .ap-study .ap-text-body th {
-  padding-top: 1.1mm; padding-bottom: 1.1mm; background: var(--ap-tint); border-bottom: .7pt solid var(--ap-rule);
+  padding-top: .9mm; padding-bottom: .9mm; background: var(--ap-tint); border-bottom: .7pt solid var(--ap-rule);
   font-family: var(--ap-meta); font-size: 6.4pt; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--ap-muted);
 }
-.ap-study .ap-text-body table[data-table-style="study"] td:first-child { font-weight: var(--ap-strong); font-size: 1.08em; color: var(--ap-ink); }
+.ap-study .ap-text-body table[data-table-style="study"] td:first-child { font-weight: var(--ap-strong); font-size: 1.06em; color: var(--ap-ink); }
 .ap-study .ap-text-body table[data-table-style="study"] tbody tr:nth-child(even) td { background: var(--ap-tint-soft); }
 .ap-study .ap-text-body table[data-table-style="striped"] tbody tr:nth-child(even) td { background: var(--ap-tint-soft); }
 .ap-study .ap-text-body table + :is(p, ul, ol) { margin-top: .6em; }
@@ -98,18 +110,29 @@
 .ap-study .ap-text-body td:empty::after { content: ""; display: inline-block; height: 1.25em; }
 
 /* Callouts: "Added · not in the source" is a comment callout. */
-.ap-study .ap-text[data-callout] { padding: 1.9mm 3.2mm; }
+.ap-study .ap-text[data-callout] { padding: 1.5mm 3mm; }
 .ap-study .ap-text[data-callout] .ap-callout-label { font-size: 6.4pt; margin-bottom: .7mm; }
+.ap-study .ap-callout-symbol { display: none; }
 .ap-study .ap-text[data-callout="comment"] { background: var(--ap-tint-soft); border-left: .9pt solid var(--ap-rule); }
 .ap-study .ap-heading.is-section + .ap-text + .ap-text[data-callout]:not([data-space]),
 .ap-study .ap-text + .ap-text[data-callout="comment"]:not([data-space]) { margin-top: 2.2mm; }
 
 /* ---------------------------------------------------------------- ruled writing space */
-.ap-lines { display: block; padding-top: .5mm; }
-.ap-line { display: block; height: 7.6mm; border-bottom: .5pt solid var(--ap-rule); }
-.ap-page:not(.ap-study) .ap-line { border-bottom-color: var(--ap-hair); }
-.ap-study .ap-line { border-bottom-color: var(--ap-hair); }
+.ap-lines { display: block; position: relative; }
+.ap-line { display: block; height: var(--ap-line-h); border-bottom: .5pt solid var(--ap-hair); }
+.ap-lines-more { display: none; }
 .ap-study.ap-study-mono .ap-line { border-bottom-color: #BDB8B2; }
+/* At the end of a study document the lines extend to the foot of the last page. The block
+   keeps the size of its own lines (so it overflows only when even those do not fit); the
+   further lines are an absolutely placed, clipped layer. */
+.ap-study .ap-content { display: flex; flex-direction: column; }
+.ap-study .ap-content > * { flex: none; }
+.ap-study.is-last-page .ap-content > .ap-divider.style-lines:last-child { flex: 1 1 auto; display: flex; flex-direction: column; }
+.ap-study.is-last-page .ap-content > .ap-divider.style-lines:last-child .ap-lines { flex: 1 1 auto; }
+.ap-study.is-last-page .ap-content > .ap-divider.style-lines:last-child .ap-lines-more {
+  display: block; position: absolute; left: 0; right: 0; bottom: 0; overflow: hidden;
+  top: calc(var(--ap-lines, 6) * var(--ap-line-h));
+}
 
 /* ================================================================= app interface */
 .dd-create { display: grid; gap: 18px; }

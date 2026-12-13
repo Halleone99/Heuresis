@@ -10,7 +10,23 @@ import {
   type LessonDetails, type TemplateChoice,
 } from "../../lib/didactica/build";
 import { DIDACTICA_TEMPLATES, DOCUMENT_COLLECTION, TEMPLATE_COLLECTION, templateById } from "../../lib/didactica/templates";
+import { flowOverflow } from "./stage";
 import "./didactica.css";
+
+/**
+ * One page is the preferred format: when the document would need a second page, try the
+ * Compact setting and keep it only if everything then fits on one page.
+ */
+async function preferOnePage(article: CatalogueArticle): Promise<{ article: CatalogueArticle; compacted: boolean }> {
+  const normal = await flowOverflow(article).catch(() => null);
+  const pages = normal?.changed ? normal.pages : article.pages;
+  const hasDetails = article.pages.some((page) => page.blocks.some((block) => block.type === "details"));
+  if (pages.length <= 1 || !hasDetails) return { article: { ...article, pages }, compacted: false };
+  const compactArticle: CatalogueArticle = { ...article, pages: article.pages.map((page) => ({ ...page, blocks: page.blocks.map((block) => (block.type === "details" ? { ...block, density: "compact" as const } : block)) })) };
+  const compact = await flowOverflow(compactArticle).catch(() => null);
+  if (compact && (compact.changed ? compact.pages : compactArticle.pages).length === 1) return { article: { ...compactArticle, pages: compact.changed ? compact.pages : compactArticle.pages }, compacted: true };
+  return { article: { ...article, pages }, compacted: false };
+}
 
 type Mode = "empty" | "paste";
 const NEW_COLLECTION = "__didactica";
@@ -93,10 +109,12 @@ export function DidacticaCreate({ onBack, onCreate, defaultSubjectId }: {
         userId: catalogue.userId, choice: effective, details: shown, content: mode === "paste" ? parsed : null,
         placement: { subject_id: subjectId },
       });
+      const fitted = await preferOnePage(article);
+      if (fitted.compacted) notices.push("Set in Compact spacing so that it fits on one page. To switch it off, select the details line and press Compact.");
       const intro = mode === "paste"
         ? "Made from your prepared content. Notes in a grey “Added” box are not from the lesson source: check or remove them."
         : "An empty lesson document: click any section to write. Every block can be edited, moved or removed.";
-      await onCreate(article, [intro, ...notices]);
+      await onCreate(fitted.article, [intro, ...notices]);
     } catch (cause) {
       setError(catalogueError(cause));
     } finally {

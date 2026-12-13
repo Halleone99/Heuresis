@@ -168,6 +168,8 @@ export type DetailsBlock = BlockBase & {
   type: "details"; items: DetailItem[]; mark: boolean;
   /** "mono": the document prints in black and white (no tints, the mark without its colour). */
   tone?: "mono";
+  /** "compact": slightly smaller type and tighter spacing, to keep a sheet on one page. */
+  density?: "compact";
 };
 export const DETAIL_LIMITS = { items: 8, label: 40, value: 200 } as const;
 export const LINES_RANGE = { min: 2, max: 30, default: 6 } as const;
@@ -384,7 +386,7 @@ export function normaliseBlock(raw: unknown): Block | null {
         const item = entry as Record<string, unknown>;
         return [{ role: oneOf(item.role, DETAIL_ROLES, "other"), label: str(item.label).slice(0, DETAIL_LIMITS.label), value: str(item.value).slice(0, DETAIL_LIMITS.value) }];
       });
-      return { ...base, type: "details", items, mark: row.mark !== false, ...(row.tone === "mono" ? { tone: "mono" as const } : {}) };
+      return { ...base, type: "details", items, mark: row.mark !== false, ...(row.tone === "mono" ? { tone: "mono" as const } : {}), ...(row.density === "compact" ? { density: "compact" as const } : {}) };
     }
     default:
       // A type from a newer version is kept as it is, never dropped.

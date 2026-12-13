@@ -9,6 +9,7 @@ import {
 } from "../../lib/catalogue/model";
 import { ArticlePageView, LayoutPlaceholders } from "./ArticlePage";
 import { VolumeContentsPage, volumeTitleArticle, type ContentsEntry, type VolumeLook } from "./VolumeFrontMatter";
+import { LINES_RANGE, isStudyArticle, type DividerBlock } from "../../lib/catalogue/model";
 
 /**
  * An off-screen place where pages are laid out at their true size (100 %, no
@@ -202,6 +203,10 @@ function partAt(body: HTMLElement, cut: Cut, keep: "before" | "after"): HTMLElem
   const item = node.parentElement?.closest("li");
   // A cut between top-level items should leave neither page with an empty item.
   const betweenItems = item && !cut.midParagraph && item.parentElement?.parentElement === clone;
+  // A cut at the start of a paragraph or subheading falls before the whole element, so
+  // neither part keeps an empty one (an empty "##" line would be printed literally).
+  const leading = !cut.midParagraph && !item ? node.parentElement?.closest("p, h2, h3, h4, blockquote") : null;
+  const wholeBlock = leading && leading.parentElement === clone ? leading : null;
   // A cut in a table falls before a whole row; at the header row, before the whole table.
   const row = node.parentElement?.closest("tr");
   const table = row?.closest("table") ?? null;
@@ -209,12 +214,14 @@ function partAt(body: HTMLElement, cut: Cut, keep: "before" | "after"): HTMLElem
   const boundary: Element | null = !row || !table ? null : rowIndex === 0 ? (table.closest(".nb-table-scroll") ?? table) : row;
   if (keep === "before") {
     if (boundary) range.setStartBefore(boundary);
+    else if (wholeBlock) range.setStartBefore(wholeBlock);
     else if (betweenItems) range.setStartBefore(item);
     else range.setStart(node, cut.offset);
     range.setEnd(clone, clone.childNodes.length);
   } else {
     range.setStart(clone, 0);
     if (boundary) range.setEndBefore(boundary);
+    else if (wholeBlock) range.setEndBefore(wholeBlock);
     else if (betweenItems) range.setEndBefore(item);
     else range.setEnd(node, cut.offset);
   }
@@ -465,8 +472,50 @@ export async function flowOverflow(article: CatalogueArticle, options: { startPa
       else pages.splice(index + 1, 0, newPage(division.carry));
       index += 1;
     }
+    if (isStudyArticle(article) && compactNotesTail(article, pages, stage, options.labels)) changed = true;
   } finally {
     stage.destroy();
   }
   return { pages, changed, unresolved };
+}
+
+// ---------------------------------------------------------------------------
+// Study documents (Didactica): no last page holding only a few ruled lines
+// ---------------------------------------------------------------------------
+const MIN_NOTE_LINES = 3;
+/** A last page made only of writing space: section headings, ruled lines, spaces and empty text. */
+function isNotesTail(page: ArticlePage) {
+  return page.blocks.some((block) => block.type === "divider" && block.style === "lines")
+    && page.blocks.every((block) => (block.type === "heading" && block.level !== "opening")
+      || (block.type === "divider" && (block.style === "lines" || block.style === "space"))
+      || (block.type === "text" && !block.content.trim()));
+}
+function withLines(blocks: Block[], lines: number): Block[] {
+  return blocks.map((block) => (block.type === "divider" && block.style === "lines" ? { ...block, lines } as DividerBlock : block));
+}
+/**
+ * One page is the preferred format of a study sheet. When the last page holds only the
+ * notes space, it goes back onto the page before with as many lines as fit there (at
+ * least three). On the last page the notes then extend to the foot of the page (CSS),
+ * so they never leave a page almost empty. Returns whether the pages changed.
+ */
+function compactNotesTail(article: CatalogueArticle, pages: ArticlePage[], stage: PageStage, labels?: StageLabels): boolean {
+  const last = pages.length - 1;
+  if (last < 1 || !isNotesTail(pages[last]) || isCoverPage(pages[last - 1])) return false;
+  const tail = pages[last].blocks;
+  const fits = (index: number, blocks: Block[]) => {
+    const page = { ...pages[index], blocks };
+    const [element] = stage.render({ ...article, pages: pages.map((item, at) => (at === index ? page : item)) }, [page], index, labels);
+    return Boolean(element) && pageOverflowPx(element) <= 1;
+  };
+  const current = Math.max(...tail.map((block) => (block.type === "divider" && block.style === "lines" ? block.lines ?? LINES_RANGE.default : 0)));
+  for (let lines = current; lines >= MIN_NOTE_LINES; lines -= 1) {
+    const merged = [...pages[last - 1].blocks, ...withLines(tail, lines)];
+    if (merged.length <= LIMITS.blocksPerPage && fits(last - 1, merged)) {
+      pages[last - 1] = { ...pages[last - 1], blocks: merged };
+      pages.splice(last, 1);
+      return true;
+    }
+  }
+  return false;
 }
