@@ -1,5 +1,5 @@
-import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, CircleAlert, Clock3, Flag, Layers3, Play, RotateCcw, Search, Shuffle, Sparkle, Star, TrendingUp, X } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { Check, ChevronDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, CircleAlert, Clock3, Flag, Layers3, Play, RotateCcw, Search, Sparkle, Star, TrendingUp, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Collection, PackWithType } from "../lib/heuresis";
 import type { LearnKind, ReviewOverview } from "../lib/reviewOverview";
 import { loadStudyActivity, type StudyActivity } from "../lib/studyActivity";
@@ -37,67 +37,34 @@ type Props = {
 };
 const MODE_KEY = "heuresis.study.mode.v1";
 const RAIL_KEY = "heuresis.study.rail.v1";
-type ReviewFlag = "favourite" | "important" | "missed" | "red";
-const REVIEW_FLAGS: Array<{ id: ReviewFlag; label: string }> = [
-  { id: "favourite", label: "Favourite" }, { id: "important", label: "Important" },
-  { id: "missed", label: "Frequently missed" }, { id: "red", label: "Red flags" },
+type ReviewFlag = "favourite" | "important" | "missed";
+const REVIEW_FLAGS: Array<{ id: ReviewFlag; label: string; icon: typeof Star }> = [
+  { id: "favourite", label: "Favourite", icon: Star }, { id: "important", label: "Important", icon: CircleAlert },
+  { id: "missed", label: "Often missed", icon: RotateCcw },
 ];
 const LEARN_KINDS: Array<{ id: LearnKind; label: string }> = [
   { id: "first", label: "First time" }, { id: "learn", label: "Learn" }, { id: "relearn", label: "Relearn" },
 ];
-const TAG_PREVIEW = 18;
+const TAG_PREVIEW = 10;
 function storedRail(): boolean {
   try { return localStorage.getItem(RAIL_KEY) !== "closed"; } catch { return true; }
 }
 
-/** Horizontal pill row: arrows only where there is more, mouse drag, wheel scrolls sideways. */
-function useSlider(deps: unknown[]) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [edges, setEdges] = useState({ left: false, right: false });
-  const drag = useRef<{ x: number; start: number; id: number; moved: boolean } | null>(null);
-  const update = () => {
-    const el = ref.current;
-    if (!el) return;
-    const next = { left: el.scrollLeft > 2, right: el.scrollLeft + el.clientWidth < el.scrollWidth - 2 };
-    setEdges((current) => current.left === next.left && current.right === next.right ? current : next);
-  };
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    update();
-    const wheel = (event: WheelEvent) => {
-      if (Math.abs(event.deltaY) > Math.abs(event.deltaX) && el.scrollWidth > el.clientWidth) { el.scrollLeft += event.deltaY; event.preventDefault(); }
-    };
-    el.addEventListener("wheel", wheel, { passive: false });
-    window.addEventListener("resize", update);
-    return () => { el.removeEventListener("wheel", wheel); window.removeEventListener("resize", update); };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, deps);
-  const by = (direction: 1 | -1) => ref.current?.scrollBy({ left: direction * ref.current.clientWidth * 0.7, behavior: "smooth" });
-  const handlers = {
-    onScroll: update,
-    onPointerDown: (event: ReactPointerEvent<HTMLDivElement>) => {
-      if (event.pointerType !== "mouse" || event.button !== 0 || !ref.current) return;
-      drag.current = { x: event.clientX, start: ref.current.scrollLeft, id: event.pointerId, moved: false };
-    },
-    onPointerMove: (event: ReactPointerEvent<HTMLDivElement>) => {
-      const state = drag.current, el = ref.current;
-      if (!state || !el) return;
-      const dx = event.clientX - state.x;
-      if (!state.moved && Math.abs(dx) > 5) { state.moved = true; el.setPointerCapture(state.id); el.classList.add("dragging"); }
-      if (state.moved) el.scrollLeft = state.start - dx;
-    },
-    onPointerUp: () => {
-      ref.current?.classList.remove("dragging");
-      // A drag ends with a click on whatever was under the pointer; swallow that one click only.
-      if (drag.current?.moved) setTimeout(() => { drag.current = null; }, 0); else drag.current = null;
-    },
-    onClickCapture: (event: ReactMouseEvent) => {
-      if (drag.current?.moved) { event.stopPropagation(); event.preventDefault(); }
-      drag.current = null;
-    },
-  };
-  return { ref, edges, by, handlers, update };
+/**
+ * One rule for every "All or some" choice in the Start popup (null = all): with All on, a click keeps
+ * only that item; further clicks add or remove; an empty or complete choice is All again.
+ */
+function pickSome<T>(chosen: T[] | null, item: T, all: T[]): T[] | null {
+  const next = !chosen ? [item] : chosen.includes(item) ? chosen.filter((value) => value !== item) : [...chosen, item];
+  return next.length && next.length < all.length ? next : null;
+}
+/** Up to three one-click session sizes below "All": the suggested one first, then round numbers not too close to it. */
+function sizePresets(maximum: number, suggested: number, today: number): number[] {
+  const sizes: number[] = [];
+  for (const size of [suggested, today, 20, 50, 10]) {
+    if (sizes.length < 3 && size > 0 && size < maximum && sizes.every((other) => Math.abs(other - size) >= 5)) sizes.push(size);
+  }
+  return sizes.sort((a, b) => a - b);
 }
 const VIEW_KEY = "heuresis.study.statistics.v1";
 const STAGES: StudyMode[] = ["new", "learn", "review"];
@@ -134,13 +101,19 @@ function rangeLabel(from: Date, to: Date) {
 }
 function weekName(date: Date) { return dayFormat.format(date).slice(0, 2); }
 
-function PillSlider({ label, watch, children }: { label: string; watch: string; children: ReactNode }) {
-  const { ref, edges, by, handlers, update } = useSlider([watch]);
-  useEffect(() => { const frame = requestAnimationFrame(update); return () => cancelAnimationFrame(frame); }, [watch]);
-  return <div className={"sh-slider" + (edges.left ? " can-l" : "") + (edges.right ? " can-r" : "")}>
-    <div className="sh-slider-track" ref={ref} role="group" aria-label={label} {...handlers}>{children}</div>
-    <button type="button" className="sh-slider-nav prev" tabIndex={-1} aria-hidden="true" onClick={() => by(-1)}><ChevronLeft size={13} /></button>
-    <button type="button" className="sh-slider-nav next" tabIndex={-1} aria-hidden="true" onClick={() => by(1)}><ChevronRight size={13} /></button>
+/** One line of the Start popup that says what is chosen and opens in place to change it. */
+function LaunchPick({ label, value, open, onToggle, onClear, children }: {
+  label: string; value: string; open: boolean; onToggle: () => void; onClear?: () => void; children: ReactNode;
+}) {
+  return <div className="sh-launch-row pick">
+    <span className="sh-launch-label" aria-hidden="true">{label}</span>
+    <div className={"sh-pick" + (open ? " open" : "") + (onClear ? " set" : "")}>
+      <button type="button" className="sh-pick-toggle" aria-expanded={open} aria-label={label + ": " + value} onClick={onToggle}>
+        <span>{value}</span><ChevronDown size={14} aria-hidden="true" /></button>
+      {onClear ? <button type="button" className="sh-pick-clear" aria-label={"Clear " + label.toLowerCase()} title="Clear" onClick={onClear}>
+        <X size={13} aria-hidden="true" /></button> : null}
+      {open ? <div className="sh-pick-body" role="group" aria-label={label}>{children}</div> : null}
+    </div>
   </div>;
 }
 
@@ -155,21 +128,23 @@ export default function TodayStudyPanel({
   const [extra, setExtra] = useState(false);
   const [offset, setOffset] = useState(0);
   const [sessionOpen, setSessionOpen] = useState(false);
-  const [sessionSizeDraft, setSessionSizeDraft] = useState("10");
   const [newOrder, setNewOrder] = useState(readNewCardOrder);
   const [activity, setActivity] = useState<StudyActivity | null>(null);
   const [activityStatus, setActivityStatus] = useState<"loading" | "ready" | "unavailable">("loading");
   const [railOpen, setRailOpen] = useState(storedRail);
-  // Start popup choices. null decks = every deck in the selection.
+  // Start popup choices. null = all of them (decks, learning cards) or the suggested number of cards.
   const [deckIds, setDeckIds] = useState<string[] | null>(null);
+  const [learnKinds, setLearnKinds] = useState<LearnKind[] | null>(null);
   const [tagIds, setTagIds] = useState<string[]>([]);
   const [flags, setFlags] = useState<ReviewFlag[]>([]);
-  const [learnKinds, setLearnKinds] = useState<LearnKind[]>(["first", "learn", "relearn"]);
   const [tagQuery, setTagQuery] = useState("");
-  const [tagSearch, setTagSearch] = useState(false);
-  const [sizeTouched, setSizeTouched] = useState(false);
+  const [allTags, setAllTags] = useState(false);
+  const [sizePick, setSizePick] = useState<number | "all" | null>(null);
+  const [sizeDraft, setSizeDraft] = useState("");
+  const [openPick, setOpenPick] = useState<"decks" | "filter" | null>(null);
   const pickerRef = useRef<HTMLDivElement>(null);
   const startRef = useRef<HTMLDivElement>(null);
+  const confirmRef = useRef<HTMLButtonElement>(null);
   const handledLaunch = useRef<number | null>(null);
   const reviewChosen = useRef(false);
   const panelRef = useRef<HTMLElement>(null);
@@ -218,61 +193,69 @@ export default function TodayStudyPanel({
     if (!topic) return [];
     return mode === "new" ? topic.newCardIds ?? [] : mode === "learn" ? topic.learnActionableCardIds : topic.readyCardIds;
   };
-  const redMode = mode === "review" && flags.includes("red");
   const passes = (packId: string, id: string, ignoreKind = false) => {
     const facet = topicOf(packId)?.facets?.[id];
-    if (!facet) return !tagIds.length && !(mode === "review" && flags.some((flag) => flag !== "red"))
-      && (ignoreKind || mode !== "learn" || learnKinds.length === LEARN_KINDS.length);
+    if (!facet) return !tagIds.length && !(mode === "review" && flags.length) && (ignoreKind || mode !== "learn" || !learnKinds);
     if (tagIds.some((tag) => !facet.tags.some((item) => item.id === tag))) return false;
-    if (mode === "review" && flags.some((flag) => flag !== "red" && !facet[flag])) return false;
-    if (mode === "learn" && !ignoreKind && facet.learnKind && !learnKinds.includes(facet.learnKind)) return false;
+    if (mode === "review" && flags.some((flag) => !facet[flag])) return false;
+    if (mode === "learn" && !ignoreKind && learnKinds && facet.learnKind && !learnKinds.includes(facet.learnKind)) return false;
     return true;
   };
-  const popPacks = scopePacks.filter((pack) => redMode ? (topicOf(pack.id)?.redFlagCount ?? 0) > 0 : stageIdsOf(pack.id).length > 0);
-  const chosenPacks = popPacks.filter((pack) => !deckIds || deckIds.includes(pack.id));
-  const idsByPack: Record<string, string[]> = Object.fromEntries(chosenPacks.map((pack) =>
-    [pack.id, redMode ? [] : stageIdsOf(pack.id).filter((id) => passes(pack.id, id))]));
-  const filteredCount = redMode ? sum(chosenPacks.map((pack) => topicOf(pack.id)?.redFlagCount ?? 0))
-    : sum(Object.values(idsByPack).map((ids) => ids.length));
+  const popPacks = scopePacks.filter((pack) => stageIdsOf(pack.id).length > 0);
+  // A deck can run out while the popup is open (another device); a choice left empty by that means all again.
+  const liveDecks = deckIds?.filter((id) => popPacks.some((pack) => pack.id === id)) ?? [];
+  const decks = liveDecks.length ? liveDecks : null;
+  const chosenPacks = popPacks.filter((pack) => !decks || decks.includes(pack.id));
+  const idsByPack: Record<string, string[]> = Object.fromEntries(popPacks.map((pack) =>
+    [pack.id, stageIdsOf(pack.id).filter((id) => passes(pack.id, id))]));
   // The daily target is a recommendation, not a limit on a manually configured session.
-  const maximum = filteredCount;
+  const maximum = sum(chosenPacks.map((pack) => idsByPack[pack.id].length));
   const recommendedSize = Math.min(maximum, stageCounts[mode]);
   const defaultSize = mode === "review" ? Math.min(10, recommendedSize || maximum)
     : recommendedSize || Math.min(10, maximum);
-  const typedSize = Number(sessionSizeDraft);
-  const sessionSize = sizeTouched ? typedSize : defaultSize;
-  const validSize = Number.isSafeInteger(sessionSize) && sessionSize >= 1 && sessionSize <= maximum;
-  const setSessionSize = (size: number) => { setSizeTouched(true); setSessionSizeDraft(String(size)); };
-  const kindCount = (kind: LearnKind) => sum(chosenPacks.map((pack) => stageIdsOf(pack.id)
-    .filter((id) => topicOf(pack.id)?.facets?.[id]?.learnKind === kind && passes(pack.id, id, true)).length));
-  const tagList = useMemo(() => {
+  const wantedSize = sizeDraft ? Number(sizeDraft) : sizePick === "all" ? maximum : sizePick ?? defaultSize;
+  // Narrowing decks or filters below the chosen number starts what is left instead of refusing.
+  const sessionSize = Math.min(wantedSize, maximum);
+  const validSize = Number.isSafeInteger(sessionSize) && sessionSize >= 1;
+  const sizes = sizePresets(maximum, defaultSize, recommendedSize);
+  const pickSize = (size: number | "all") => { setSizePick(size); setSizeDraft(""); };
+  const kindCount = (kind: LearnKind, packList: PackWithType[], filtered: boolean) => sum(packList.map((pack) => stageIdsOf(pack.id)
+    .filter((id) => topicOf(pack.id)?.facets?.[id]?.learnKind === kind && (!filtered || passes(pack.id, id, true))).length));
+  const kinds = mode === "learn" ? LEARN_KINDS.filter((kind) => kindCount(kind.id, popPacks, false) > 0) : [];
+  // Only what this selection actually has is offered as a filter.
+  const { tagList, flagList } = useMemo(() => {
     const counts = new Map<string, { id: string; name: string; n: number }>();
-    for (const pack of popPacks) for (const id of stageIdsOf(pack.id)) for (const tag of topicOf(pack.id)?.facets?.[id]?.tags ?? []) {
-      if (tag.name.toLowerCase() === "important") continue;
-      const entry = counts.get(tag.id) ?? { id: tag.id, name: tag.name, n: 0 };
-      entry.n += 1;
-      counts.set(tag.id, entry);
+    const found = new Set<ReviewFlag>();
+    for (const pack of popPacks) for (const id of stageIdsOf(pack.id)) {
+      const facet = topicOf(pack.id)?.facets?.[id];
+      if (!facet) continue;
+      for (const flag of REVIEW_FLAGS) if (facet[flag.id]) found.add(flag.id);
+      for (const tag of facet.tags) {
+        if (tag.name.toLowerCase() === "important") continue;
+        const entry = counts.get(tag.id) ?? { id: tag.id, name: tag.name, n: 0 };
+        entry.n += 1;
+        counts.set(tag.id, entry);
+      }
     }
-    return [...counts.values()].sort((a, b) => b.n - a.n || a.name.localeCompare(b.name));
+    return {
+      tagList: [...counts.values()].sort((a, b) => b.n - a.n || a.name.localeCompare(b.name)),
+      flagList: mode === "review" ? REVIEW_FLAGS.filter((flag) => found.has(flag.id)) : [],
+    };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [overview, mode, idsKey, redMode, sessionOpen]);
+  }, [overview, mode, idsKey, sessionOpen]);
   const query = tagQuery.trim().toLowerCase();
-  const pickedTags = tagIds.map((id) => tagList.find((tag) => tag.id === id)).filter((tag): tag is { id: string; name: string; n: number } => Boolean(tag));
-  const otherTags = tagList.filter((tag) => !tagIds.includes(tag.id) && (!query || tag.name.toLowerCase().includes(query)));
-  const shownTags = query ? otherTags : otherTags.slice(0, TAG_PREVIEW);
-  const hiddenTags = query ? 0 : otherTags.length - shownTags.length;
+  const shownTags = tagList.filter((tag, index) => query ? tag.name.toLowerCase().includes(query)
+    : allTags || index < TAG_PREVIEW || tagIds.includes(tag.id));
+  const hiddenTags = query ? 0 : tagList.length - shownTags.length;
+  const filterNames = [...REVIEW_FLAGS.filter((flag) => flags.includes(flag.id)).map((flag) => flag.label),
+    ...tagList.filter((tag) => tagIds.includes(tag.id)).map((tag) => tag.name)];
+  const redFlags = sum(Object.values(overview?.topics ?? {}).map((topic) => topic.redFlagCount));
   function resetSession() {
-    setDeckIds(null); setTagIds([]); setFlags([]); setLearnKinds(["first", "learn", "relearn"]);
-    setTagQuery(""); setTagSearch(false); setSizeTouched(false);
+    setDeckIds(null); setLearnKinds(null); setTagIds([]); setFlags([]);
+    setTagQuery(""); setAllTags(false); setSizePick(null); setSizeDraft(""); setOpenPick(null);
   }
   const toggleIn = <T,>(list: T[], item: T) => list.includes(item) ? list.filter((value) => value !== item) : [...list, item];
-  function toggleDeck(id: string) {
-    const all = popPacks.map((pack) => pack.id);
-    const current = deckIds ?? all;
-    const next = toggleIn(current, id);
-    setDeckIds(next.length === all.length && all.every((value) => next.includes(value)) ? null : next);
-  }
-  const allDecksOn = !deckIds || popPacks.every((pack) => deckIds.includes(pack.id));
+  const togglePick = (pick: "decks" | "filter") => setOpenPick((current) => current === pick ? null : pick);
   const activeCollectionId = selectedCollection?.id ?? selectedPack?.collection_id ?? null;
   const topicCollection = collections.find((c) => c.id === (menuCollectionId ?? activeCollectionId)) ?? null;
   const topicPacks = topicCollection ? packs.filter((p) => p.collection_id === topicCollection.id) : [];
@@ -345,12 +328,13 @@ export default function TodayStudyPanel({
     if (opening || (stage !== "review" && (!overview || !backlog[stage]))) return;
     // Start always opens the popup for the chosen stage; the popup's own Start opens the session.
     resetSession();
-    setSessionSizeDraft("");
     if (stage === "new") setNewOrder(readNewCardOrder());
     setSessionOpen(true);
     panelRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }
   function launch() { launchForStage(mode); }
+  // The popup is ready to go: Enter (or Space) starts with the suggested session.
+  useEffect(() => { if (sessionOpen) confirmRef.current?.focus({ preventScroll: true }); }, [sessionOpen]);
   useEffect(() => {
     if (!launchRequest || !overview || selection !== "topic:" + launchRequest.topicId
         || handledLaunch.current === launchRequest.nonce) return;
@@ -367,7 +351,6 @@ export default function TodayStudyPanel({
   }, [launchRequest, selection, overview]);
   function confirmSession() {
     if (opening) return;
-    if (redMode) { setSessionOpen(false); onRedFlags(); return; }
     if (!validSize) return;
     setSessionOpen(false);
     const withCards = chosenPacks.filter((pack) => (idsByPack[pack.id] ?? []).length);
@@ -574,74 +557,74 @@ export default function TodayStudyPanel({
             <button type="button" className="sh-launch-x" aria-label="Close" onClick={() => setSessionOpen(false)}><X size={15} aria-hidden="true" /></button>
           </div>
 
-          {mode === "learn" ? <div className="sh-learn-kinds" role="group" aria-label="Learning cards">
-            {LEARN_KINDS.map((kind) => <button type="button" key={kind.id} aria-pressed={learnKinds.includes(kind.id)}
-              className={learnKinds.includes(kind.id) ? "on" : ""} onClick={() => setLearnKinds((list) => toggleIn(list, kind.id))}>
-              <strong>{countText(kindCount(kind.id))}</strong><span>{kind.label}</span>
-            </button>)}
-          </div> : null}
-
-          {!redMode ? <div className="sh-launch-row">
-            <span className="sh-launch-label">Decks</span>
-            {popPacks.length ? <PillSlider label="Decks" watch={popPacks.map((pack) => pack.id).join("|") + "/" + (deckIds ?? []).join("|")}>
-              {popPacks.length > 1 ? <button type="button" className={"sh-pill all" + (allDecksOn ? " on" : "")} aria-pressed={allDecksOn}
-                onClick={() => setDeckIds(allDecksOn ? [] : null)}>All</button> : null}
-              {popPacks.map((pack) => { const on = !deckIds || deckIds.includes(pack.id); const glyph = collections.find((c) => c.id === pack.collection_id)?.glyph;
-                return <button type="button" key={pack.id} aria-pressed={on} title={pack.title}
-                  className={"sh-pill" + (on ? " on" : "")} onClick={() => toggleDeck(pack.id)}>
-                  {selection === "all" && glyph ? <span className="sh-pill-glyph" aria-hidden="true">{glyph}</span> : null}{pack.title}
-                </button>; })}
-            </PillSlider> : <span className="sh-launch-empty">Nothing to study here</span>}
-          </div> : null}
-
-          <div className="sh-launch-row">
-            <span className="sh-launch-label">Filter</span>
-            <div className="sh-filter">
-              {mode === "review" ? <><div className="sh-flags" role="group" aria-label="Review flags">
-                {REVIEW_FLAGS.map((flag) => { const on = flags.includes(flag.id); const Icon = flag.id === "favourite" ? Star : flag.id === "important" ? CircleAlert : flag.id === "missed" ? RotateCcw : Flag;
-                  return <button type="button" key={flag.id} className={"sh-flag" + (on ? " on" : "") + (flag.id === "red" ? " red" : "")}
-                    aria-pressed={on} aria-label={flag.label} title={flag.label}
-                    onClick={() => setFlags((list) => flag.id === "red" ? (list.includes("red") ? [] : ["red"]) : toggleIn(list.filter((item) => item !== "red"), flag.id))}>
-                    <Icon size={14} aria-hidden="true" fill={flag.id === "favourite" && on ? "currentColor" : "none"} />{on ? <span>{flag.label}</span> : null}
-                  </button>; })}
-              </div><i className="sh-filter-sep" /></> : null}
-              {!redMode ? <PillSlider label="Tags" watch={tagIds.join("|") + "/" + query + "/" + shownTags.length}>
-                {tagIds.length ? <button type="button" className="sh-tag clear" aria-label="Clear tags" onClick={() => setTagIds([])}><X size={12} aria-hidden="true" /></button> : null}
-                {[...pickedTags, ...shownTags].map((tag) => { const on = tagIds.includes(tag.id);
-                  return <button type="button" key={tag.id} aria-pressed={on} className={"sh-tag" + (on ? " on" : "")}
-                    onClick={() => setTagIds((list) => toggleIn(list, tag.id))}><span aria-hidden="true">#</span>{tag.name}</button>; })}
-                {hiddenTags > 0 ? <button type="button" className="sh-tag more" onClick={() => setTagSearch(true)}>+{countText(hiddenTags)}</button> : null}
-                {!tagList.length ? <span className="sh-launch-empty">No tags</span> : null}
-                {query && !otherTags.length ? <span className="sh-launch-empty">No tag matches “{tagQuery.trim()}”</span> : null}
-              </PillSlider> : <span className="sh-launch-empty">Red flags open their own review across all collections</span>}
-              {!redMode && tagList.length ? <button type="button" className={"sh-tag-search-toggle" + (tagSearch ? " on" : "")} aria-label="Search tags"
-                aria-pressed={tagSearch} onClick={() => { setTagSearch((open) => !open); setTagQuery(""); }}><Search size={14} aria-hidden="true" /></button> : null}
+          {maximum > 1 ? <div className="sh-launch-row sh-launch-size">
+            <span className="sh-launch-label" aria-hidden="true">Cards</span>
+            <div className="sh-seg" role="group" aria-label="Number of cards">
+              {sizes.map((size) => { const on = !sizeDraft && sessionSize === size;
+                return <button type="button" key={size} className={on ? "on" : ""} aria-pressed={on} onClick={() => pickSize(size)}>{countText(size)}</button>; })}
+              <button type="button" className={"sh-size-all" + (!sizeDraft && sessionSize === maximum ? " on" : "")}
+                aria-pressed={!sizeDraft && sessionSize === maximum} onClick={() => pickSize("all")}>All {countText(maximum)}</button>
+              <input type="number" min={1} max={maximum} step={1} inputMode="numeric" placeholder="Other" aria-label="Other number of cards"
+                className={sizeDraft ? "on" : ""} value={sizeDraft} onChange={(event) => setSizeDraft(event.target.value)} />
             </div>
-          </div>
-          {tagSearch && !redMode ? <div className="sh-tag-search"><Search size={14} aria-hidden="true" />
-            <input type="search" autoFocus value={tagQuery} placeholder={"Search " + countText(tagList.length) + " tags"}
-              aria-label="Search tags" onChange={(event) => setTagQuery(event.target.value)} />
-            <button type="button" aria-label="Close tag search" onClick={() => { setTagSearch(false); setTagQuery(""); }}><X size={13} aria-hidden="true" /></button>
           </div> : null}
 
-          {!redMode && maximum > 1 ? <div className="sh-launch-size">
-            <label htmlFor="sh-session-count">Cards</label>
-            <input id="sh-session-count" type="number" min={1} max={maximum} step={1} inputMode="numeric"
-              value={sizeTouched ? sessionSizeDraft : String(defaultSize)}
-              onChange={(event) => { setSizeTouched(true); setSessionSizeDraft(event.target.value); }} />
-            <button type="button" className={"sh-pill" + (sessionSize === maximum ? " on" : "")} aria-pressed={sessionSize === maximum}
-              onClick={() => setSessionSize(maximum)}>All {countText(maximum)}</button>
-            {mode === "new" ? <SegmentedChoice label="New card order" className="sh-session-order" value={newOrder} onChange={setNewOrder}
-              options={[{ value: "topic", label: "Topic order" }, { value: "random", label: "Random", icon: <Shuffle size={13} aria-hidden="true" /> }]} /> : null}
+          {mode === "new" && maximum > 1 ? <div className="sh-launch-row">
+            <span className="sh-launch-label" aria-hidden="true">Order</span>
+            <SegmentedChoice label="New card order" className="sh-seg" value={newOrder} onChange={setNewOrder}
+              options={[{ value: "topic", label: "Topic order" }, { value: "random", label: "Random" }]} />
           </div> : null}
 
-          <button className="sh-session-confirm" type="submit" disabled={opening || (!redMode && !validSize)}>
-            <Play size={12} fill="currentColor" aria-hidden="true" />
-            {redMode ? "Open red flags review"
-              : validSize ? "Start " + countText(sessionSize) + (sessionSize === 1 ? " card" : " cards") : maximum ? "Start" : "Nothing selected"}
+          {kinds.length > 1 ? <div className="sh-launch-row">
+            <span className="sh-launch-label" aria-hidden="true">Type</span>
+            <div className="sh-seg" role="group" aria-label="Learning cards">
+              <button type="button" className={learnKinds ? "" : "on"} aria-pressed={!learnKinds} onClick={() => setLearnKinds(null)}>All</button>
+              {kinds.map((kind) => { const on = Boolean(learnKinds?.includes(kind.id)); const n = kindCount(kind.id, chosenPacks, true);
+                return <button type="button" key={kind.id} className={on ? "on" : ""} aria-pressed={on} disabled={!n && !on}
+                  onClick={() => setLearnKinds((list) => pickSome(list, kind.id, kinds.map((item) => item.id)))}>{kind.label} <small>{countText(n)}</small></button>; })}
+            </div>
+          </div> : null}
+
+          {popPacks.length > 1 ? <LaunchPick label="Decks" open={openPick === "decks"} onToggle={() => togglePick("decks")}
+            value={!decks ? "All " + countText(popPacks.length) + " decks" : decks.length === 1 ? chosenPacks[0].title : countText(decks.length) + " of " + countText(popPacks.length) + " decks"}
+            onClear={decks ? () => setDeckIds(null) : undefined}>
+            <button type="button" className={"sh-deck" + (decks ? "" : " on")} aria-pressed={!decks} onClick={() => setDeckIds(null)}>
+              <Check size={14} aria-hidden="true" /><span>All decks</span></button>
+            {popPacks.map((pack) => { const on = Boolean(decks?.includes(pack.id)); const glyph = collections.find((c) => c.id === pack.collection_id)?.glyph;
+              return <button type="button" key={pack.id} className={"sh-deck" + (on ? " on" : "")} aria-pressed={on}
+                onClick={() => setDeckIds(pickSome(decks, pack.id, popPacks.map((item) => item.id)))}>
+                <Check size={14} aria-hidden="true" /><span>{selection === "all" && glyph ? <i aria-hidden="true">{glyph}</i> : null}{pack.title}</span>
+                <small>{countText(idsByPack[pack.id].length)}</small></button>; })}
+          </LaunchPick> : null}
+
+          {tagList.length || flagList.length ? <LaunchPick label="Filter" open={openPick === "filter"} onToggle={() => togglePick("filter")}
+            value={filterNames.join(", ") || "None"} onClear={filterNames.length ? () => { setFlags([]); setTagIds([]); } : undefined}>
+            {tagList.length > TAG_PREVIEW ? <label className="sh-tag-search"><Search size={13} aria-hidden="true" />
+              <input type="search" value={tagQuery} placeholder={"Search " + countText(tagList.length) + " tags"} aria-label="Search tags"
+                onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); }}
+                onChange={(event) => setTagQuery(event.target.value)} /></label> : null}
+            <div className="sh-tags">
+              {!query ? flagList.map((flag) => { const on = flags.includes(flag.id); const Icon = flag.icon;
+                return <button type="button" key={flag.id} className={"sh-tag" + (on ? " on" : "")} aria-pressed={on}
+                  onClick={() => setFlags((list) => toggleIn(list, flag.id))}><Icon size={13} aria-hidden="true" />{flag.label}</button>; }) : null}
+              {shownTags.map((tag) => { const on = tagIds.includes(tag.id);
+                return <button type="button" key={tag.id} className={"sh-tag" + (on ? " on" : "")} aria-pressed={on}
+                  onClick={() => setTagIds((list) => toggleIn(list, tag.id))}>{tag.name}</button>; })}
+              {hiddenTags > 0 ? <button type="button" className="sh-tag more" onClick={() => setAllTags(true)}>{countText(hiddenTags)} more</button> : null}
+              {query && !shownTags.length ? <span className="sh-launch-empty">No tag matches “{tagQuery.trim()}”</span> : null}
+            </div>
+          </LaunchPick> : null}
+
+          <button className="sh-session-confirm" type="submit" ref={confirmRef} disabled={opening || !validSize}>
+            {validSize ? <Play size={12} fill="currentColor" aria-hidden="true" /> : null}
+            {validSize ? "Start " + countText(sessionSize) + (sessionSize === 1 ? " card" : " cards")
+              : maximum ? "Choose how many cards" : filterNames.length || decks || learnKinds ? "No cards match" : "Nothing to study here"}
           </button>
-          {mode === "new" && onResumeNew ? <button className="sh-session-resume" type="button" disabled={opening}
+          {mode === "new" && onResumeNew ? <button className="sh-session-more" type="button" disabled={opening}
             onClick={() => { setSessionOpen(false); onResumeNew(scopePacks); }}>Resume previous session</button> : null}
+          {mode === "review" ? <button className="sh-session-more" type="button" disabled={opening} aria-label="Red flags"
+            title="Practise the cards you flagged red, from every collection"
+            onClick={() => { setSessionOpen(false); onRedFlags(); }}><Flag size={13} aria-hidden="true" />Red flags{redFlags ? <small>{countText(redFlags)}</small> : null}</button> : null}
         </form> : null}
       </div>
 
