@@ -7,11 +7,13 @@ import {
   contentsEntries, roman, articleTitle, emptyFrameAspect, isCoverPage, type ArticlePage as Page, type Block, type CatalogueArticle, type CoverBlock, type HeadingBlock, type ImageRef,
 } from "../../lib/catalogue/model";
 import { HEURESIS_MARK_GLYPH, HEURESIS_MARK_TILE, HEURESIS_MARK_VIEWBOX } from "../../lib/catalogue/mark";
-import { isStudyArticle, type DetailsBlock, type DetailItem } from "../../lib/catalogue/model";
+import { isStudyArticle, sheetLook, type DetailsBlock, type DetailItem, type SheetLook } from "../../lib/catalogue/model";
+import { hasWordTable, leadCapitals, planSheet, type BlockPlace, type SheetPart } from "../../lib/didactica/sheet";
 import "./didactica.css";
-import { coverFrameAspect, pageStyle } from "../../lib/catalogue/presets";
+import "./sheets.css";
+import { coverFrameAspect, lookStyle, pageStyle } from "../../lib/catalogue/presets";
 import { attributionLine } from "../../lib/catalogue/wikimedia";
-import { insertMarkdown, isBlankField, pastedHtmlToMarkdown } from "./editing";
+import { insertMarkdown, isBlankField, pastedHtmlToMarkdown, wordTableKey } from "./editing";
 
 /**
  * One A4 page. The same component draws a page in the Article Designer
@@ -55,11 +57,38 @@ export function articleTextHtml(markdown: string) {
   return markdownToEditorHtml(markdown, true);
 }
 
+/**
+ * The opening words of the summary in small capitals (Literature look). Presentation only:
+ * the added span carries no meaning, so the text is stored exactly as it was typed.
+ */
+function leadHtml(markdown: string) {
+  const html = articleTextHtml(markdown);
+  if (typeof document === "undefined") return html;
+  const holder = document.createElement("div");
+  holder.innerHTML = html;
+  const first = holder.firstElementChild?.tagName === "P" ? holder.firstElementChild.firstChild : null;
+  if (!(first instanceof Text)) return html;
+  const length = leadCapitals(first.data);
+  if (!length) return html;
+  const capitals = document.createElement("span");
+  capitals.className = "ap-lead-caps";
+  const rest = first.splitText(length);
+  rest.before(capitals);
+  capitals.append(first);
+  return holder.innerHTML;
+}
+/** Plural endings ("die Staffel, -n") are never divided at their hyphen. Presentation only, as above. */
+function wordsHtml(markdown: string) {
+  return articleTextHtml(markdown).replace(/(?<=[\s(])-[\p{L}¨]+/gu, '<span class="ap-nobreak">$&</span>');
+}
+
 // ---------------------------------------------------------------------------
 // Editable fields
 // ---------------------------------------------------------------------------
-function RichField({ value, className, onChange, placeholder, label }: {
+function RichField({ value, className, onChange, placeholder, label, toHtml = articleTextHtml }: {
   value: string; className: string; onChange: (value: string) => void; placeholder: string; label: string;
+  /** How the stored text is shown (the Literature look sets the opening words of a summary in small capitals). */
+  toHtml?: (markdown: string) => string;
 }) {
   const designer = useDesigner();
   const ref = useRef<HTMLDivElement>(null);
@@ -109,13 +138,13 @@ function RichField({ value, className, onChange, placeholder, label }: {
       timer.current = null;
     }
     latest.current = value;
-    ref.current.innerHTML = articleTextHtml(value);
+    ref.current.innerHTML = toHtml(value);
     try { document.execCommand("defaultParagraphSeparator", false, "p"); } catch { /* optional */ }
     // Only an outside replacement of the content resets the DOM; typing never does.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [designer?.resetKey]);
+  }, [designer?.resetKey, toHtml]);
   useEffect(() => () => { if (timer.current) window.clearTimeout(timer.current); }, []);
-  if (!designer) return <div className={className} dangerouslySetInnerHTML={{ __html: articleTextHtml(value) }} />;
+  if (!designer) return <div className={className} dangerouslySetInnerHTML={{ __html: toHtml(value) }} />;
   // Empty means no text and no lines at all: empty lines typed on purpose are content,
   // keep their space when the page is measured and are not covered by the placeholder.
   return <div ref={ref} className={`${className} ap-editable`} contentEditable suppressContentEditableWarning
@@ -128,7 +157,14 @@ function RichField({ value, className, onChange, placeholder, label }: {
       const root = ref.current;
       if (root) root.dataset.empty = isBlankField(root) ? "true" : "";
     }}
-    onBlur={() => { forgetAutoList(); flush(); }}
+    onBlur={() => {
+      forgetAutoList();
+      flush();
+      // The opening words may have changed: set the small capitals again once typing is over.
+      if (toHtml === articleTextHtml || !ref.current) return;
+      const html = toHtml(latest.current);
+      if (ref.current.innerHTML !== html) ref.current.innerHTML = html;
+    }}
     onKeyDown={(event) => {
       if ((event.ctrlKey || event.metaKey) && event.code === "KeyS" && !event.nativeEvent.isComposing) { flush(); return; }
       if (autoList.current && !event.nativeEvent.isComposing && !["Shift", "Control", "Meta", "Alt"].includes(event.key)) {
@@ -141,6 +177,11 @@ function RichField({ value, className, onChange, placeholder, label }: {
           return;
         }
         forgetAutoList();
+      }
+      if (!event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229 && wordTableKey(event.nativeEvent, event.currentTarget)) {
+        event.preventDefault();
+        flush();
+        return;
       }
       if (event.key !== " " || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229
         || event.ctrlKey || event.altKey || event.metaKey) return;
@@ -275,9 +316,11 @@ function blockClass(block: Block) {
   return parts.filter(Boolean).join(" ");
 }
 
-function Opening({ block, article, kicker, titleOnCover }: { block: HeadingBlock; article: CatalogueArticle; kicker: string; titleOnCover: boolean }) {
+function Opening({ block, article, kicker: pageKicker, titleOnCover, look }: { block: HeadingBlock; article: CatalogueArticle; kicker: string; titleOnCover: boolean; look: SheetLook | null }) {
   const designer = useDesigner();
   const shown = useShown(block.id);
+  // A one-page sheet prints a label above the title only when one was written for it.
+  const kicker = look ? "" : pageKicker;
   const showKicker = Boolean(block.kicker.trim() || kicker) || shown("kicker");
   if (titleOnCover) {
     // The cover already carries the title, subtitle and author: the text page only
@@ -338,7 +381,7 @@ export function PageMark({ className = "" }: { className?: string }) {
   </span>;
 }
 
-function Details({ block }: { block: DetailsBlock }) {
+function Details({ block, look }: { block: DetailsBlock; look: SheetLook | null }) {
   const designer = useDesigner();
   const editing = Boolean(designer);
   const update = (index: number, patch: Partial<DetailItem>) =>
@@ -347,16 +390,23 @@ function Details({ block }: { block: DetailsBlock }) {
   const shown = block.items.map((item, index) => ({ item, index })).filter(({ item }) => editing || item.value.trim());
   return <div className="ap-details-row">
     <div className="ap-details-items">
-      {shown.map(({ item, index }) => <span key={index} className="ap-detail" data-role={item.role} data-empty={item.value.trim() ? undefined : "true"}>
-        {item.label.trim() || editing ? <PlainField className="ap-detail-label" value={item.label} label="Detail name" placeholder="Name" onChange={(label) => update(index, { label })} /> : null}
-        <PlainField className="ap-detail-value" value={item.value} label={item.label || "Detail"} placeholder={editing ? "—" : ""} onChange={(value) => update(index, { value })} />
+      {shown.map(({ item, index }, position) => <span key={index} className="ap-detail" data-role={item.role} data-empty={item.value.trim() ? undefined : "true"}>
+        {look === "professional" && position > 1 ? <span className="ap-detail-comma" aria-hidden="true">,</span> : null}
+        {!look && (item.label.trim() || editing) ? <PlainField className="ap-detail-label" value={item.label} label="Detail name" placeholder="Name" onChange={(label) => update(index, { label })} /> : null}
+        <PlainField className="ap-detail-value" value={item.value} label={item.label || "Detail"} placeholder={editing ? (look && item.label.trim()) || "—" : ""} onChange={(value) => update(index, { value })} />
       </span>)}
     </div>
-    {block.mark ? <PageMark className="ap-details-mark" /> : null}
+    {block.mark && !look ? <PageMark className="ap-details-mark" /> : null}
   </div>;
 }
 
-function BlockBody({ block, article, kicker, titleOnCover, folioOffset }: { block: Block; article: CatalogueArticle; kicker: string; titleOnCover: boolean; folioOffset: number }) {
+/** What an empty part of a one-page sheet asks for. */
+const PART_PLACEHOLDERS: Partial<Record<SheetPart, string>> = {
+  lead: "The lesson in two or three sentences…", points: "Key points: “- ”, a bold word, then one sentence…",
+  phrase: "An expression in bold; below it the meaning and an example…", later: "Words or notes added later…",
+};
+
+function BlockBody({ block, article, kicker, titleOnCover, folioOffset, look, part }: { block: Block; article: CatalogueArticle; kicker: string; titleOnCover: boolean; folioOffset: number; look: SheetLook | null; part: SheetPart | null }) {
   const designer = useDesigner();
   const placeholders = useContext(LayoutPlaceholders);
   const shown = useShown(block.id);
@@ -378,7 +428,7 @@ function BlockBody({ block, article, kicker, titleOnCover, folioOffset }: { bloc
     }
     case "cover": return <Cover block={block} article={article} kicker={kicker} />;
     case "heading":
-      if (block.level === "opening") return <Opening block={block} article={article} kicker={kicker} titleOnCover={titleOnCover} />;
+      if (block.level === "opening") return <Opening block={block} article={article} kicker={kicker} titleOnCover={titleOnCover} look={look} />;
       return <>
         {block.kicker.trim() || shown("kicker") ? <PlainField className="ap-kicker" value={block.kicker} label="Section label" placeholder="Label (optional), e.g. I or Part One"
           onChange={(kickerText) => patch({ kicker: kickerText })} /> : null}
@@ -392,7 +442,8 @@ function BlockBody({ block, article, kicker, titleOnCover, folioOffset }: { bloc
           <span className="ap-callout-symbol" aria-hidden="true">{{ example: "e.g.", rule: "§", comment: "i", correction: "×", tip: "!" }[block.callout]}</span>
           <PlainField className="ap-callout-label" value={block.calloutLabel || CALLOUTS[block.callout]} label="Callout label" placeholder={CALLOUTS[block.callout]} onChange={(label) => patch({ calloutLabel: label.trim() || undefined })} />
         </div> : null}
-        <RichField className="ap-text-body" value={block.content} label="Text" placeholder="Write, or paste text…" onChange={(content) => patch({ content })} />
+        <RichField className="ap-text-body" value={block.content} label="Text" placeholder={(part && PART_PLACEHOLDERS[part]) || "Write, or paste text…"} onChange={(content) => patch({ content })}
+          toHtml={!look || block.callout ? articleTextHtml : look === "literature" && part === "lead" ? leadHtml : hasWordTable(block.content) ? wordsHtml : articleTextHtml} />
       </>;
     case "image":
       return <figure className="ap-figure">
@@ -438,17 +489,22 @@ function BlockBody({ block, article, kicker, titleOnCover, folioOffset }: { bloc
         {block.source.trim() || shown("source") ? <PlainField className="ap-caption-source" value={block.source} label="Source" placeholder="Source (optional)" onChange={(source) => patch({ source })} /> : null}
       </div>;
     case "details":
-      return <Details block={block} />;
+      return <Details block={block} look={look} />;
     case "unknown":
       return <p className="ap-unknown ap-no-print">A block from a newer version of Heuresis. It is kept as it is; update Heuresis to see and edit it.</p>;
   }
 }
 
-const BlockView = memo(function BlockView({ block, article, kicker, selected, titleOnCover, folioOffset, runsOn = false }: {
+const BlockView = memo(function BlockView({ block, article, kicker, selected, titleOnCover, folioOffset, runsOn = false, look = null, placeKey = "" }: {
   block: Block; article: CatalogueArticle; kicker: string; selected: boolean; titleOnCover: boolean; folioOffset: number;
   /** The paragraph continues on the next page: its last line here is set full width. */
   runsOn?: boolean;
+  /** One-page sheets: the look, and where it puts this block. */
+  look?: SheetLook | null;
+  /** The place (BlockPlace) as text, so that a block is drawn again only when its place really changes. */
+  placeKey?: string;
 }) {
+  const place = placeKey ? JSON.parse(placeKey) as BlockPlace : null;
   const designer = useDesigner();
   const placeholders = useContext(LayoutPlaceholders);
   // An empty picture frame is a placeholder for the designer only: never read or printed.
@@ -456,17 +512,20 @@ const BlockView = memo(function BlockView({ block, article, kicker, selected, ti
   // A block from a newer version is kept but only noted in the designer.
   if (!designer && block.type === "unknown") return null;
   // An opening after a cover with no introduction prints nothing at all.
+  if (place?.hidden && !designer) return null;
   const printsNothing = titleOnCover && block.type === "heading" && block.level === "opening" && !block.intro.trim();
   if (printsNothing && !designer) return null;
-  return <section className={`${blockClass(block)}${titleOnCover && block.type === "heading" && block.level === "opening" ? " is-after-cover" : ""}${runsOn ? " runs-on" : ""}`} data-block-id={block.id} data-space={block.spaceBefore ?? undefined}
-    data-selected={selected ? "true" : undefined} data-print-empty={printsNothing ? "true" : undefined}
+  return <section className={`${blockClass(block)}${titleOnCover && block.type === "heading" && block.level === "opening" ? " is-after-cover" : ""}${runsOn ? " runs-on" : ""}${place ? ` ${place.className}` : ""}`} data-block-id={block.id}
+    style={place ? { gridRow: place.row, gridColumn: GRID_COLUMNS[place.column], ...(place.count ? { "--dsh-points": place.count } : {}) } as CSSProperties : undefined} data-space={block.spaceBefore ?? undefined}
+    title={place?.hidden ? "Printed in the Clear look only" : undefined} data-selected={selected ? "true" : undefined} data-print-empty={printsNothing ? "true" : undefined}
     data-callout={block.type === "text" ? block.callout : undefined}
     onMouseDown={designer ? (event) => { if (!(event.target as HTMLElement).closest(".ap-no-print")) designer.select(block.id); } : undefined}
     onFocusCapture={designer ? () => designer.select(block.id) : undefined}>
-    <BlockBody block={block} article={article} kicker={kicker} titleOnCover={titleOnCover} folioOffset={folioOffset} />
+    <BlockBody block={block} article={article} kicker={kicker} titleOnCover={titleOnCover} folioOffset={folioOffset} look={look} part={place?.part ?? null} />
     {selected && designer?.requestAddBelow && block.type !== "cover" && <button type="button" className="ap-no-print ap-inline-add" aria-label="Add block below current block" title="Add block below" onMouseDown={(event) => event.preventDefault()} onClick={(event) => { event.stopPropagation(); designer.requestAddBelow?.(block.id); }}><Plus size={16} aria-hidden="true" /></button>}
   </section>;
 });
+const GRID_COLUMNS: Record<BlockPlace["column"], string> = { full: "1 / -1", left: "1", right: "2", aside: "1 / -1" };
 
 // ---------------------------------------------------------------------------
 // The page
@@ -490,7 +549,10 @@ export type PageRenderProps = {
 export const ArticlePageView = memo(function ArticlePageView({ article, page, pageIndex, pageCount, kicker = "", runningTitle, mode, className = "", scale, folioOffset = 0 }: PageRenderProps) {
   const designer = useDesigner();
   const cover = isCoverPage(page);
-  const showFolio = article.page_numbers && !cover;
+  // A one-page sheet has its own look: fonts, colours, margins and the place of each part.
+  const look = cover ? null : sheetLook(article);
+  const plan = look ? planSheet(page.blocks, look, { last: pageIndex >= pageCount - 1 }) : null;
+  const showFolio = article.page_numbers && !cover && !(look && pageCount <= 1);
   const showRunning = article.running_header && !cover && pageIndex > 0;
   const coverIndex = article.pages.findIndex(isCoverPage);
   const titleOnCover = coverIndex >= 0 && coverIndex < pageIndex;
@@ -500,14 +562,22 @@ export const ArticlePageView = memo(function ArticlePageView({ article, page, pa
     && lastBlock.callout === nextFirst.callout && lastBlock.calloutLabel === nextFirst.calloutLabel ? lastBlock.id : null;
   // A study document (Didactica) uses the study-sheet styles in didactica.css.
   const studyDetails = article.pages.flatMap((item) => item.blocks).find((block): block is DetailsBlock => block.type === "details");
-  const study = isStudyArticle(article) ? `ap-study${studyDetails?.tone === "mono" ? " ap-study-mono" : ""}${studyDetails?.density === "compact" ? " ap-study-compact" : ""}${pageIndex >= pageCount - 1 ? " is-last-page" : ""}` : "";
-  return <div className={`ap-page ap-type-${article.typography_preset} ap-colour-${article.colour_preset} ${study} ${cover ? "is-cover" : ""} ${mode === "edit" ? "is-editing" : "is-reading"} ${className}`}
-    style={scale && scale !== 1 ? { ...pageStyle(article.typography_preset), transform: `scale(${scale})`, transformOrigin: "0 0" } : pageStyle(article.typography_preset)}
+  const study = isStudyArticle(article) ? `ap-study${studyDetails?.tone === "mono" ? " ap-study-mono" : ""}${studyDetails?.density ? " ap-study-compact" : ""}${pageIndex >= pageCount - 1 ? " is-last-page" : ""}` : "";
+  const typeClasses = look
+    ? `ap-sheet ap-look-${look}${studyDetails?.tone === "mono" ? " ap-sheet-mono" : ""}${studyDetails?.density ? " ap-sheet-compact" : ""}${studyDetails?.density === "tight" ? " ap-sheet-tight" : ""}`
+    : `ap-type-${article.typography_preset} ap-colour-${article.colour_preset} ${study}`;
+  const margins = look ? lookStyle(look) : pageStyle(article.typography_preset);
+  return <div className={`ap-page ${typeClasses} ${cover ? "is-cover" : ""} ${mode === "edit" ? "is-editing" : "is-reading"} ${className}`}
+    style={scale && scale !== 1 ? { ...margins, transform: `scale(${scale})`, transformOrigin: "0 0" } : margins}
     data-page-id={page.id} data-page-index={pageIndex}>
     {showRunning ? <div className="ap-running">{runningTitle || articleTitle(article)}</div> : null}
-    <div className="ap-content">
-      {page.blocks.map((block) => <BlockView key={block.id} block={block} article={article} kicker={kicker}
-        selected={designer?.selectedId === block.id} titleOnCover={titleOnCover} folioOffset={folioOffset} runsOn={block.id === runsOnId} />)}
+    <div className="ap-content" style={plan ? { gridTemplateRows: plan.open && plan.rows > 1 ? `repeat(${plan.rows - 1}, auto) 1fr` : `repeat(${Math.max(1, plan.rows)}, auto)` } : undefined}>
+      {page.blocks.map((block) => {
+        const place = plan?.places.get(block.id) ?? null;
+        return <BlockView key={block.id} block={block} article={article} kicker={kicker}
+          selected={designer?.selectedId === block.id} titleOnCover={titleOnCover} folioOffset={folioOffset} runsOn={block.id === runsOnId}
+          look={look} placeKey={place ? JSON.stringify(place) : ""} />;
+      })}
     </div>
     {showFolio ? <div className="ap-folio">{folioOffset + pageIndex + 1}</div> : null}
   </div>;

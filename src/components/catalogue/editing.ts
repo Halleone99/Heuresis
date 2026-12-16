@@ -122,6 +122,60 @@ export function enterField(field: HTMLElement, direction: -1 | 1, x: number | nu
 }
 
 /**
+ * Keys inside a vocabulary table (the "study" tables of lesson documents), as in a list:
+ * Tab goes to the next cell and, after the last one, starts a new row; Enter starts a new
+ * row below, or leaves the table from an empty last row; Backspace removes an empty row.
+ * Returns true when the key was used. Other tables keep the browser's behaviour.
+ */
+export function wordTableKey(event: KeyboardEvent, field: HTMLElement): boolean {
+  if (!["Tab", "Enter", "Backspace"].includes(event.key) || event.ctrlKey || event.metaKey || event.altKey) return false;
+  const selection = window.getSelection();
+  const anchor = selection?.anchorNode;
+  const cell = (anchor instanceof Element ? anchor : anchor?.parentElement)?.closest<HTMLTableCellElement>("td, th");
+  const row = cell?.closest("tr");
+  const table = cell?.closest<HTMLTableElement>('table[data-table-style="study"]');
+  const body = table?.tBodies[0];
+  if (!selection || !cell || !row || !table || !body || !field.contains(table)) return false;
+  const blank = (item: HTMLTableRowElement) => !(item.textContent ?? "").trim();
+  const enter = (target: HTMLElement | null | undefined) => { if (target) placeCaret(target, true); };
+  const addRow = (after: HTMLTableRowElement | null) => {
+    const made = document.createElement("tr");
+    for (let index = 0; index < row.cells.length; index += 1) made.append(document.createElement("td"));
+    for (const item of Array.from(made.cells)) item.append(document.createElement("br"));
+    if (after) after.after(made); else body.prepend(made);
+    return made;
+  };
+  if (event.key === "Tab") {
+    const cells = Array.from(body.querySelectorAll<HTMLElement>("td"));
+    const at = cells.indexOf(cell) + (event.shiftKey ? -1 : 1);
+    if (at < 0) return false;
+    if (at < cells.length) { enter(cells[at]); return true; }
+    if (blank(row)) return false;
+    enter(addRow(row).cells[0]);
+    return true;
+  }
+  if (event.shiftKey || !selection.isCollapsed) return false;
+  if (event.key === "Enter") {
+    const last = row === body.rows[body.rows.length - 1];
+    if (blank(row) && last) {
+      let next = table.nextElementSibling;
+      if (!next) { next = document.createElement("p"); next.append(document.createElement("br")); table.after(next); }
+      if (body.rows.length > 1) row.remove();
+      enter(next as HTMLElement);
+      return true;
+    }
+    enter(addRow(row.parentElement === body ? row : null).cells[0]);
+    return true;
+  }
+  if (!blank(row) || row.parentElement !== body || body.rows.length < 2) return false;
+  const neighbour = (row.previousElementSibling ?? row.nextElementSibling) as HTMLTableRowElement;
+  const target = row.previousElementSibling ? neighbour.cells[neighbour.cells.length - 1] : neighbour.cells[0];
+  row.remove();
+  enter(target);
+  return true;
+}
+
+/**
  * Where a block chosen at the caret goes in a text field. The text is divided between
  * whole lines (a sentence is never cut): "at" puts the new block where the caret's line
  * is (the slash menu is opened at the start of a line), "below" just under that line.

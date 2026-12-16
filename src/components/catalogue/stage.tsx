@@ -9,7 +9,8 @@ import {
 } from "../../lib/catalogue/model";
 import { ArticlePageView, LayoutPlaceholders } from "./ArticlePage";
 import { VolumeContentsPage, volumeTitleArticle, type ContentsEntry, type VolumeLook } from "./VolumeFrontMatter";
-import { LINES_RANGE, isStudyArticle, type DividerBlock } from "../../lib/catalogue/model";
+import { LINES_RANGE, isStudyArticle, sheetLook, type DividerBlock, type SheetDensity } from "../../lib/catalogue/model";
+import { isBlankText } from "../../lib/didactica/sheet";
 
 /**
  * An off-screen place where pages are laid out at their true size (100 %, no
@@ -479,6 +480,33 @@ export async function flowOverflow(article: CatalogueArticle, options: { startPa
   return { pages, changed, unresolved };
 }
 
+/**
+ * One page is the preferred format of a lesson document: when it would need a second page,
+ * try the Compact setting (and, for a sheet in one of the looks, the tightest one) and
+ * keep it only if everything then fits on one page.
+ */
+export async function fitOnePage(article: CatalogueArticle): Promise<{ article: CatalogueArticle; compacted: boolean }> {
+  const withDensity = (density: SheetDensity | undefined): CatalogueArticle => ({ ...article, pages: article.pages.map((page) => ({
+    ...page, blocks: page.blocks.map((block) => {
+      if (block.type !== "details" || block.density === density) return block;
+      const { density: _previous, ...rest } = block;
+      return density ? { ...rest, density } : rest;
+    }),
+  })) });
+  const lay = async (candidate: CatalogueArticle) => {
+    const result = await flowOverflow(candidate).catch(() => null);
+    return { ...candidate, pages: result?.changed ? result.pages : candidate.pages };
+  };
+  const normal = await lay(withDensity(undefined));
+  const hasDetails = article.pages.some((page) => page.blocks.some((block) => block.type === "details"));
+  if (normal.pages.length <= 1 || !hasDetails) return { article: normal, compacted: false };
+  for (const density of sheetLook(article) ? ["compact", "tight"] as const : ["compact"] as const) {
+    const denser = await lay(withDensity(density));
+    if (denser.pages.length === 1) return { article: denser, compacted: true };
+  }
+  return { article: normal, compacted: false };
+}
+
 // ---------------------------------------------------------------------------
 // Study documents (Didactica): no last page holding only a few ruled lines
 // ---------------------------------------------------------------------------
@@ -501,13 +529,25 @@ function withLines(blocks: Block[], lines: number): Block[] {
  */
 function compactNotesTail(article: CatalogueArticle, pages: ArticlePage[], stage: PageStage, labels?: StageLabels): boolean {
   const last = pages.length - 1;
-  if (last < 1 || !isNotesTail(pages[last]) || isCoverPage(pages[last - 1])) return false;
+  if (last < 1 || isCoverPage(pages[last - 1])) return false;
   const tail = pages[last].blocks;
+  // A one-page sheet: space for later that is still empty never makes a page of its own.
+  const emptySpace = sheetLook(article) !== null && tail.every((block) => (block.type === "heading" && block.level === "section")
+    || (block.type === "text" && !block.callout && isBlankText(block.content)));
+  if (!emptySpace && !isNotesTail(pages[last])) return false;
   const fits = (index: number, blocks: Block[]) => {
     const page = { ...pages[index], blocks };
-    const [element] = stage.render({ ...article, pages: pages.map((item, at) => (at === index ? page : item)) }, [page], index, labels);
+    // Rendered as the last page, which it becomes.
+    const [element] = stage.render({ ...article, pages: [...pages.slice(0, index), page] }, [page], index, labels);
     return Boolean(element) && pageOverflowPx(element) <= 1;
   };
+  if (emptySpace) {
+    const merged = [...pages[last - 1].blocks, ...tail];
+    if (merged.length > LIMITS.blocksPerPage || !fits(last - 1, merged)) return false;
+    pages[last - 1] = { ...pages[last - 1], blocks: merged };
+    pages.splice(last, 1);
+    return true;
+  }
   const current = Math.max(...tail.map((block) => (block.type === "divider" && block.style === "lines" ? block.lines ?? LINES_RANGE.default : 0)));
   for (let lines = current; lines >= MIN_NOTE_LINES; lines -= 1) {
     const merged = [...pages[last - 1].blocks, ...withLines(tail, lines)];

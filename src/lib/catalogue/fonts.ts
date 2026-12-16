@@ -1,6 +1,6 @@
 import { CATALOGUE_FONT_FILES } from "./pdf/fontManifest.generated";
-import { PRESET_FACES } from "./presets";
-import { articleText, type CatalogueArticle } from "./model";
+import { LOOK_FACES, PRESET_FACES } from "./presets";
+import { articleText, sheetLook, type CatalogueArticle } from "./model";
 
 let registered = false;
 
@@ -29,7 +29,8 @@ export async function ensureArticleFonts(article: Pick<CatalogueArticle, "typogr
   registerCatalogueFonts();
   if (typeof document === "undefined" || !document.fonts) return;
   const text = Array.from(new Set(`${article.pages ? articleText(article as CatalogueArticle) : ""} ${extraText} 0123456789 ABCabc`)).join("");
-  const faces = [...PRESET_FACES[article.typography_preset],
+  const look = article.pages ? sheetLook({ pages: article.pages, source_label: article.source_label ?? "" }) : null;
+  const faces = [...(look ? LOOK_FACES[look] : PRESET_FACES[article.typography_preset]),
     { family: CJK_FAMILY, weight: 400, style: "normal" as const },
     { family: "Noto Serif", weight: 400, style: "normal" as const }];
   await Promise.allSettled(faces.map((face) =>

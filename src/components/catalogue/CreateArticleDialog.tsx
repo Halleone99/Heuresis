@@ -179,7 +179,7 @@ export function CreateArticleDialog({ onClose, defaultSubjectId = null, defaultV
           <FileUp size={22} strokeWidth={1.4} /><strong>Import DOCX</strong><span>Headings, lists, emphasis, quotations and pictures from Word.</span>
         </button>
         <button type="button" className="ct-choice ct-choice-didactica" onClick={() => setStep("didactica")}>
-          <GraduationCap size={22} strokeWidth={1.4} /><strong>Didactica template</strong><span>A lesson preparation or synthesis, structured and ready to print.</span>
+          <GraduationCap size={22} strokeWidth={1.4} /><strong>Didactica template</strong><span>A lesson on one page, a preparation or a synthesis, structured and ready to print.</span>
         </button>
         <input ref={fileInput} type="file" hidden accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
           aria-label="Word document to import"

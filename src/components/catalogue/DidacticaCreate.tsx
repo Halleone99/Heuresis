@@ -1,35 +1,24 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { BookmarkPlus, Check, ChevronDown, ClipboardCopy, ClipboardPaste } from "lucide-react";
-import { formatDate, Field } from "./parts";
+import { formatDate, Field, PageThumb } from "./parts";
 import { useCatalogue } from "./CatalogueData";
 import { catalogueError } from "../../lib/catalogue/store";
-import type { CatalogueArticle } from "../../lib/catalogue/model";
+import { SHEET_LOOKS, isSheetLook, type CatalogueArticle, type SheetLook } from "../../lib/catalogue/model";
+import { registerCatalogueFonts } from "../../lib/catalogue/fonts";
 import { parseDidactica, looksStructured, type ParsedDidactica } from "../../lib/didactica/format";
 import {
   EMPTY_DETAILS, assistantPrompt, buildDidacticaArticle, isDidacticaArticle, templateFromArticle, templateOf,
   type LessonDetails, type TemplateChoice,
 } from "../../lib/didactica/build";
-import { DIDACTICA_TEMPLATES, DOCUMENT_COLLECTION, TEMPLATE_COLLECTION, templateById, type DidacticaTemplate } from "../../lib/didactica/templates";
-import { flowOverflow } from "./stage";
+import { DEFAULT_TEMPLATE, DIDACTICA_TEMPLATES, DOCUMENT_COLLECTION, TEMPLATE_COLLECTION, templateById, type DidacticaTemplate } from "../../lib/didactica/templates";
+import { SAMPLE_LESSON } from "../../lib/didactica/sample";
+import { fitOnePage } from "./stage";
 import "./didactica.css";
 
-/**
- * One page is the preferred format: when the document would need a second page, try the
- * Compact setting and keep it only if everything then fits on one page.
- */
-async function preferOnePage(article: CatalogueArticle): Promise<{ article: CatalogueArticle; compacted: boolean }> {
-  const normal = await flowOverflow(article).catch(() => null);
-  const pages = normal?.changed ? normal.pages : article.pages;
-  const hasDetails = article.pages.some((page) => page.blocks.some((block) => block.type === "details"));
-  if (pages.length <= 1 || !hasDetails) return { article: { ...article, pages }, compacted: false };
-  const compactArticle: CatalogueArticle = { ...article, pages: article.pages.map((page) => ({ ...page, blocks: page.blocks.map((block) => (block.type === "details" ? { ...block, density: "compact" as const } : block)) })) };
-  const compact = await flowOverflow(compactArticle).catch(() => null);
-  if (compact && (compact.changed ? compact.pages : compactArticle.pages).length === 1) return { article: { ...compactArticle, pages: compact.changed ? compact.pages : compactArticle.pages }, compacted: true };
-  return { article: { ...article, pages }, compacted: false };
-}
-
 const NEW_COLLECTION = "__didactica";
-const LAST_TEMPLATE = "heuresis.didactica.template.v1";
+// v2: the one-page sheet came first when it was added; afterwards the last choice is remembered.
+const LAST_TEMPLATE = "heuresis.didactica.template.v2";
+const LAST_LOOK = "heuresis.didactica.look.v1";
 const LAST_COLLECTION = "heuresis.didactica.collection.v1";
 
 function readPreference(key: string) {
@@ -42,9 +31,36 @@ function writePreference(key: string, value: string) {
 
 const LANGUAGES = ["German", "Chinese"] as const;
 const PURPOSES = [
+  { value: "one-page", label: "One page" },
   { value: "preparation", label: "Preparation" },
   { value: "synthesis", label: "Synthesis" },
 ] as const;
+
+const SAMPLE = parseDidactica(SAMPLE_LESSON);
+
+/** The three looks of a one-page sheet, each shown as the real page: the pasted lesson, or a sample before that. */
+function LookPicker({ look, onPick, content, details, userId, disabled }: {
+  look: SheetLook; onPick: (look: SheetLook) => void; content: ParsedDidactica | null; details: LessonDetails; userId: string; disabled: boolean;
+}) {
+  useEffect(() => { registerCatalogueFonts(); }, []);
+  const shown = JSON.stringify(content ? details : null);
+  const previews = useMemo(() => SHEET_LOOKS.map((item) => ({
+    ...item, article: buildDidacticaArticle({
+      userId, choice: { kind: "builtin", template: DEFAULT_TEMPLATE }, look: item.id,
+      details: content ? JSON.parse(shown) as LessonDetails : EMPTY_DETAILS, content: content ?? SAMPLE,
+    }).article,
+  })), [content, shown, userId]);
+  return <fieldset className="dd-looks">
+    <legend>Look</legend>
+    <div className="dd-look-grid">
+      {previews.map((item) => <label key={item.id} title={item.description}>
+        <input type="radio" name="didactica-look" checked={look === item.id} disabled={disabled} onChange={() => onPick(item.id)} aria-label={item.label} />
+        <span className="dd-look-page"><PageThumb article={item.article} page={item.article.pages[0]} pageIndex={0} width={220} /></span>
+        <span className="dd-look-name">{item.label}</span>
+      </label>)}
+    </div>
+  </fieldset>;
+}
 
 export function DidacticaCreate({ onCreate, defaultSubjectId }: {
   onCreate: (article: CatalogueArticle, notices: string[]) => Promise<void>;
@@ -59,10 +75,12 @@ export function DidacticaCreate({ onCreate, defaultSubjectId }: {
       .sort((a, b) => a.title.localeCompare(b.title)) : [], [catalogue.snapshot.articles, templateCollection]);
   const templateKey = `${LAST_TEMPLATE}:${userId}`;
   const collectionKey = `${LAST_COLLECTION}:${userId}`;
-  const [choiceId, setChoiceId] = useState(() => readPreference(templateKey) ?? DIDACTICA_TEMPLATES[0].id);
+  const [choiceId, setChoiceId] = useState(() => readPreference(templateKey) ?? DEFAULT_TEMPLATE.id);
+  const lookKey = `${LAST_LOOK}:${userId}`;
+  const [look, setLook] = useState<SheetLook>(() => { const last = readPreference(lookKey); return isSheetLook(last) ? last : SHEET_LOOKS[0].id; });
   const effective = useMemo<TemplateChoice>(() => {
     const article = saved.find((row) => `saved:${row.id}` === choiceId);
-    return article ? { kind: "saved", article } : { kind: "builtin", template: templateById(choiceId) ?? DIDACTICA_TEMPLATES[0] };
+    return article ? { kind: "saved", article } : { kind: "builtin", template: templateById(choiceId) ?? DEFAULT_TEMPLATE };
   }, [choiceId, saved]);
   const template = useMemo(() => templateOf(effective), [effective]);
   function pick(id: string) {
@@ -70,7 +88,9 @@ export function DidacticaCreate({ onCreate, defaultSubjectId }: {
     writePreference(templateKey, id);
   }
   function pickBuiltIn(language: DidacticaTemplate["language"], purpose: DidacticaTemplate["purpose"]) {
-    const next = DIDACTICA_TEMPLATES.find((item) => item.language === language && item.purpose === purpose);
+    // A language without this kind of document (one page: German only) opens on its first one.
+    const next = DIDACTICA_TEMPLATES.find((item) => item.language === language && item.purpose === purpose)
+      ?? (language === "German" ? DEFAULT_TEMPLATE : DIDACTICA_TEMPLATES.find((item) => item.language === language));
     if (next) pick(next.id);
   }
 
@@ -169,12 +189,16 @@ export function DidacticaCreate({ onCreate, defaultSubjectId }: {
       let subjectId: string | null = collection || null;
       if (collection === NEW_COLLECTION) subjectId = (documentCollection ?? await catalogue.addSubject(DOCUMENT_COLLECTION)).id;
       const { article, notices } = buildDidacticaArticle({
-        userId, choice: effective, details: shown, content: empty ? null : parsed,
+        userId, choice: effective, details: shown, content: empty ? null : parsed, look,
         placement: { subject_id: subjectId },
       });
-      const fitted = await preferOnePage(article);
+      const fitted = await fitOnePage(article);
+      if (template.looks && fitted.article.pages.length > 1) notices.push("This lesson needs a second page even with tighter spacing. Shorten it, or keep both pages.");
       if (fitted.compacted) notices.push("Set in Compact spacing so that it fits on one page. To switch it off, select the details line and press Compact.");
-      const intro = empty
+      const intro = template.looks ? empty
+        ? "An empty one-page sheet: click any part to write. The look can be changed at the top at any time."
+        : "Your one-page sheet. Change the look at the top at any time; add words or notes at the bottom whenever you like."
+        : empty
         ? "An empty lesson document: click any section to write. Every block can be edited, moved or removed."
         : "Made from your prepared content. Notes in a grey “Added” box are not from the lesson source: check or remove them.";
       await onCreate(fitted.article, [intro, ...notices]);
@@ -188,7 +212,7 @@ export function DidacticaCreate({ onCreate, defaultSubjectId }: {
 
   latest.current = { create, takePaste };
   const savedChoice = effective.kind === "saved" ? effective.article : null;
-  const metadata = [shown.level, shown.date, shown.source, shown.reference].filter(Boolean).join(" · ");
+  const metadata = [shown.level, template.details.some((item) => item.role === "date") ? shown.date : "", shown.source, shown.reference].filter(Boolean).join(" · ");
 
   return <div className="dd-create">
     <div className="dd-selectors">
@@ -205,7 +229,7 @@ export function DidacticaCreate({ onCreate, defaultSubjectId }: {
       <fieldset>
         <legend>Document type</legend>
         <div className="dd-segments">
-          {PURPOSES.map(({ value, label }) => <label key={value}>
+          {PURPOSES.filter(({ value }) => DIDACTICA_TEMPLATES.some((item) => item.language === template.language && item.purpose === value)).map(({ value, label }) => <label key={value}>
             <input type="radio" name="didactica-purpose" checked={template.purpose === value}
               disabled={working} onChange={() => pickBuiltIn(template.language, value)} />
             <span>{label}</span>
@@ -213,6 +237,9 @@ export function DidacticaCreate({ onCreate, defaultSubjectId }: {
         </div>
       </fieldset>
     </div>
+
+    {template.looks && effective.kind === "builtin" ? <LookPicker look={look} onPick={(next) => { setLook(next); writePreference(lookKey, next); }}
+      content={validContent ? parsed : null} details={shown} userId={userId} disabled={working} /> : null}
 
     <div className="dd-content">
       <button type="button" className="ws-button dd-copy" disabled={working} onClick={() => void copyPrompt()}>
@@ -269,7 +296,7 @@ export function DidacticaCreate({ onCreate, defaultSubjectId }: {
           <Field label="Original lesson title"><input value={shown.title} maxLength={200} onChange={set("title")} /></Field>
           <Field label="Translation"><input value={shown.subtitle} maxLength={300} onChange={set("subtitle")} /></Field>
           <Field label="Level"><input value={shown.level} maxLength={60} onChange={set("level")} /></Field>
-          <Field label="Date"><input value={shown.date} maxLength={60} onChange={set("date")} /></Field>
+          {template.details.some((item) => item.role === "date") ? <Field label="Date"><input value={shown.date} maxLength={60} onChange={set("date")} /></Field> : null}
           <Field label="Source"><input value={shown.source} maxLength={120} onChange={set("source")} /></Field>
           <Field label="Reference"><input value={shown.reference} maxLength={120} onChange={set("reference")} /></Field>
         </fieldset>

@@ -24,10 +24,10 @@ import { ImageDialog } from "./ImageDialog";
 import { caretOffset, caretOnEdgeLine, caretRect, enterField, isBlankField, liveFields, placeCaret, placeCaretAtOffset, splitAtCaret, type CaretSplit } from "./editing";
 import { clearDesignerNotice, peekDesignerNotice } from "./notices";
 import { Dialog, Field, Menu, PageThumb, Segmented, formatDate, type MenuItem } from "./parts";
-import { flowOverflow, pageOverflowPx } from "./stage";
+import { fitOnePage, flowOverflow, pageOverflowPx } from "./stage";
 import { VolumeDialog } from "./VolumeView";
 import { PenLine, Tags } from "lucide-react";
-import { LINES_RANGE, PAGES_FORMAT, pagesFormat, type DetailItem } from "../../lib/catalogue/model";
+import { LINES_RANGE, PAGES_FORMAT, SHEET_LOOKS, pagesFormat, sheetLook, withSheetLook, type DetailItem, type SheetLook } from "../../lib/catalogue/model";
 import { SaveTemplateButton } from "./DidacticaCreate";
 
 type SaveState = "saved" | "unsaved" | "saving" | "offline" | "error" | "conflict";
@@ -702,6 +702,35 @@ function DesignerStudio({ articleId }: { articleId: string }) {
     } finally { setFlowing(false); }
   }
 
+  /** A one-page sheet in another look: laid out again, on one page wherever it fits. */
+  async function changeLook(look: SheetLook) {
+    const current = articleRef.current;
+    if (!current || flowing || sheetLook(current) === look) return;
+    flushEditing();
+    setFlowing(true);
+    try {
+      const fitted = await fitOnePage(withSheetLook(articleRef.current ?? current, look));
+      replaceContent({ ...(articleRef.current ?? current), pages: fitted.article.pages });
+    } catch (error) {
+      workspace.toast(catalogueError(error), { tone: "error" });
+    } finally { setFlowing(false); }
+  }
+
+  /** A one-page sheet that became too long: tighter spacing first, and only then a second page. */
+  async function fitSheet(fromIndex: number) {
+    const current = articleRef.current;
+    if (!current || flowing) return;
+    if (!sheetLook(current) || current.pages.length > 1) { void flow(fromIndex); return; }
+    flushEditing();
+    setFlowing(true);
+    try {
+      const fitted = await fitOnePage(articleRef.current ?? current);
+      replaceContent({ ...(articleRef.current ?? current), pages: fitted.article.pages });
+    } catch (error) {
+      workspace.toast(catalogueError(error), { tone: "error" });
+    } finally { setFlowing(false); }
+  }
+
   /** Pages whose content runs past the bottom margin, measured now. */
   function overflowingPages() {
     const canvas = canvasRef.current;
@@ -947,6 +976,7 @@ function DesignerStudio({ articleId }: { articleId: string }) {
   const previousPage = article.pages[batchSourceIndex - 1];
   const nextPage = article.pages[batchSourceIndex + 1];
   const batchAllPage = batchSource ?? article.pages.find((page) => page.id === currentPage);
+  const look = sheetLook(article);
   const topBar = <header className="ct-studio-bar">
     <button type="button" className="ct-bar-back" onClick={back} aria-label="Back to Catalogue"><ArrowLeft size={17} /><span>Catalogue</span></button>
     <button type="button" className={`ws-icon-button ct-rail-toggle ${railOpen ? "is-on" : ""}`} aria-label={railOpen ? "Hide pages" : "Show pages"} aria-pressed={railOpen} onClick={() => setRailOpen((value) => !value)}><PanelLeft size={16} /></button>
@@ -959,6 +989,12 @@ function DesignerStudio({ articleId }: { articleId: string }) {
     </span>
     <button type="button" className={`ws-button is-small ct-bar-button ${batchMode ? "is-primary" : ""}`} aria-pressed={batchMode} aria-label="Select blocks" title="Select multiple blocks to move together" onClick={toggleBatchMode}><List size={14} /><span>Select blocks</span></button>
     <span className="ct-bar-spacer" />
+    {look ? <label className="ct-preset-select ct-look-select" title="Look of this one-page sheet">
+      <span className="ct-sr">Look</span>
+      <select aria-label="Look" value={look} disabled={flowing} onChange={(event) => void changeLook(event.target.value as SheetLook)}>
+        {SHEET_LOOKS.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+      </select><ChevronDown size={13} aria-hidden="true" />
+    </label> : <>
     <label className="ct-preset-select" title="Typography">
       <span className="ct-sr">Typography</span>
       <select aria-label="Typography preset" value={article.typography_preset} onChange={(event) => {
@@ -976,6 +1012,7 @@ function DesignerStudio({ articleId }: { articleId: string }) {
         style={{ background: preset.paper, color: preset.ink, borderColor: preset.accent }} onClick={() => patchArticle({ colour_preset: preset.id })}>
         <span style={{ background: preset.ink }} /></button>)}
     </div>
+    </>}
     <button type="button" className={`ws-icon-button ${detailsOpen ? "is-on" : ""}`} aria-label="Article details" title="Details" aria-pressed={detailsOpen} onClick={() => setDetailsOpen((value) => !value)}><Info size={16} /></button>
     <button type="button" className="ws-button is-small ct-bar-button" onClick={preview}><Eye size={14} /><span>Preview</span></button>
     <button type="button" className="ws-button is-small ct-bar-button" onClick={() => { flushEditing(); setExporting(true); }}><FileDown size={14} /><span>Export PDF</span></button>
@@ -1122,8 +1159,8 @@ function DesignerStudio({ articleId }: { articleId: string }) {
                 </div>
                 {extra ? <div className="ct-overflow-note" role="alert">
                   <span>The content of page {index + 1} runs {(extra / (96 / 2.54)).toFixed(1)} cm past the bottom margin.</span>
-                  <button type="button" className="ws-button is-small is-primary" disabled={flowing} onClick={() => void flow(index)}>
-                    {flowing ? "Moving…" : "Move overflow to next page"}</button>
+                  <button type="button" className="ws-button is-small is-primary" disabled={flowing} onClick={() => void fitSheet(index)}>
+                    {flowing ? "Moving…" : look && article.pages.length === 1 ? "Fit on one page" : "Move overflow to next page"}</button>
                 </div> : null}
                 <div className="ct-page-tools" style={{ width: PAGE_WIDTH_PX * scale }}>
                   <button type="button" className="ct-add-block" onClick={() => setAddMenu({ pageId: page.id, index: page.blocks.length })}><Plus size={14} /> Add block</button>
@@ -1395,9 +1432,10 @@ function BlockToolbar({ block, pageIndex, pageCount, index, blocksOnPage, positi
       specific = <>
         <button type="button" className="ct-tool-text" disabled={items.length >= 8} onClick={() => add({ role: "other", label: "", value: "" })}><Plus size={14} /> Detail</button>
         {items.some((item) => !item.value.trim()) ? <button type="button" className="ct-tool-text" title="Remove the details that have no value" onClick={() => onPatch({ items: items.filter((item) => item.value.trim()) })}>Remove empty</button> : null}
-        <button type="button" className={`ct-tool-text ${block.mark ? "is-on" : ""}`} aria-pressed={block.mark} title="The Heuresis mark at the end of the line" onClick={() => onPatch({ mark: !block.mark })}>Mark</button>
+        {/* The looks of a one-page sheet have no place for the mark. */}
+        {block.look ? null : <button type="button" className={`ct-tool-text ${block.mark ? "is-on" : ""}`} aria-pressed={block.mark} title="The Heuresis mark at the end of the line" onClick={() => onPatch({ mark: !block.mark })}>Mark</button>}
         <button type="button" className={`ct-tool-text ${block.tone === "mono" ? "is-on" : ""}`} aria-pressed={block.tone === "mono"} title="Print the whole document in black and white" onClick={() => onPatch({ tone: block.tone === "mono" ? undefined : "mono" })}>Black and white</button>
-        <button type="button" className={`ct-tool-text ${block.density === "compact" ? "is-on" : ""}`} aria-pressed={block.density === "compact"} title="Slightly smaller type and tighter spacing, to keep the sheet on one page" onClick={() => onPatch({ density: block.density === "compact" ? undefined : "compact" })}>Compact</button>
+        <button type="button" className={`ct-tool-text ${block.density ? "is-on" : ""}`} aria-pressed={Boolean(block.density)} title="Slightly smaller type and tighter spacing, to keep the sheet on one page" onClick={() => onPatch({ density: block.density ? undefined : "compact" })}>Compact</button>
       </>;
       break;
     }

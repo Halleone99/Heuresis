@@ -34,12 +34,18 @@ export type TemplateSection = {
   lines?: number;
   /** Other headings (any language) that mean the same section. */
   aliases?: string[];
+  /** Asked for in the prompt and placed in order when the content has it; absent from an empty document. */
+  optional?: boolean;
+  /** The lesson gives the section its own heading, written after a colon: "Das Wichtigste: Warum Serien?". */
+  titled?: boolean;
+  /** Personal section kept as open space to type in, instead of ruled lines. */
+  open?: boolean;
 };
 
 export type DidacticaTemplate = {
   id: string;
   language: "German" | "Chinese";
-  purpose: "preparation" | "synthesis";
+  purpose: "one-page" | "preparation" | "synthesis";
   /** Name in the template picker. */
   name: string;
   /** The small label printed above the title. */
@@ -52,6 +58,10 @@ export type DidacticaTemplate = {
   sections: TemplateSection[];
   /** Language-specific instructions for an AI assistant. */
   rules: string[];
+  /** A one-page sheet: made in one of the three looks (SHEET_LOOKS in catalogue/model.ts). */
+  looks?: boolean;
+  /** What the prompt asks for in the header, where the usual wording does not fit. */
+  hints?: { subtitle?: string; level?: string };
 };
 
 const LESSON_DETAILS: DidacticaTemplate["details"] = [
@@ -187,7 +197,45 @@ export const DIDACTICA_TEMPLATES: DidacticaTemplate[] = [
       DISCOVERIES,
     ],
   },
+  {
+    id: "german-one-page", language: "German", purpose: "one-page",
+    name: "One page", kicker: "",
+    description: "The lesson on one page, in the Clear, Professional or Literature look.",
+    defaultSource: "Lingoda", typography: "archive", colour: "white", looks: true,
+    details: [{ role: "source", label: "Source" }, { role: "level", label: "Level" }, { role: "reference", label: "Lesson" }],
+    hints: { subtitle: "<the subtitle of the lesson, or one short German line that says what it is about>", level: "<the level and skill, e.g. B1 Lesen>" },
+    rules: [
+      "Everything must fit on ONE A4 page: short sentences, nothing said twice.",
+      "Write in German at the level of the lesson. English only where the format asks for it.",
+      "Write nouns with their article and plural ending, e.g. “die Staffel, -n”, “der Ausbruch, -brüche”; only the article when there is no plural, e.g. “die Ungeduld”.",
+    ],
+    sections: [
+      { key: "summary", heading: "Kurz gesagt", kind: "text",
+        guidance: "In German: what the lesson is about, in 2 or 3 sentences (at most 45 words), as one paragraph.",
+        aliases: ["Zusammenfassung", "Überblick", "Summary", "Synthesis", "Overview", "In short"] },
+      { key: "points", heading: "Das Wichtigste", kind: "list", titled: true,
+        guidance: "In German: the 3 or 4 key points of the lesson as a list. Each one is a bold word or short phrase, then one short sentence, e.g. “- **Immer verfügbar** Streaming macht es möglich.”",
+        aliases: ["Die wichtigsten Punkte", "Wichtige Punkte", "Key points", "Main points"] },
+      { key: "vocabulary", heading: "Wortschatz", kind: "table", columns: ["Deutsch", "English"],
+        example: ["die Staffel, -n", "season (of a series)"],
+        guidance: "The 10 to 14 most useful words and expressions of the lesson, in the order they appear. Translations of one to three words.",
+        aliases: ["Vocabulary", "Essential vocabulary", "Key vocabulary", "Vokabeln", "Wörter"] },
+      { key: "grammar", heading: "Grammatik", kind: "text", optional: true,
+        guidance: "Only if the lesson teaches grammar: the rule in one or two lines and one example. Otherwise leave this section out.",
+        aliases: ["Grammar", "Relevant grammar", "Grammatical constructions"] },
+      { key: "phrase", heading: "Redewendung", kind: "text",
+        guidance: "One idiom or fixed expression from the lesson, on two lines: the expression alone in bold, e.g. “**jemanden in den Bann ziehen**”, then its English meaning, a full stop and an example sentence in italics, e.g. “to captivate someone. *Die erste Folge hat mich sofort in ihren Bann gezogen.*”",
+        aliases: ["Idiom", "Ausdruck der Lektion", "Ausdruck", "Feste Wendung", "Expression of the lesson"] },
+      { key: "later", heading: "Später ergänzt", kind: "personal", open: true,
+        guidance: "Left empty: space for what I add later.",
+        aliases: ["Added later", "Später hinzugefügt", "Notizen", "Notes", "Ergänzungen"] },
+    ],
+  },
 ];
+/** The template of a one-page sheet: also used to recognise the parts of one (see sheet.ts). */
+export const ONE_PAGE_TEMPLATE = DIDACTICA_TEMPLATES.find((template) => template.id === "german-one-page")!;
+/** Selected when Didactica is opened for the first time. */
+export const DEFAULT_TEMPLATE = ONE_PAGE_TEMPLATE;
 
 export function templateById(id: string) {
   return DIDACTICA_TEMPLATES.find((template) => template.id === id) ?? null;

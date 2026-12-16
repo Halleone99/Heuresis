@@ -1,0 +1,266 @@
+/* Didactica — one-page lesson sheets in three looks (".ap-sheet" with ".ap-look-…").
+   The blocks are ordinary Catalogue blocks; lib/didactica/sheet.ts gives each one its part
+   ("dsh-lead", "dsh-points", "dsh-words"…) and its row, and the rules below set the page.
+   As in article.css, everything inside a page must be paintable by the PDF exporter: solid
+   colours, borders, rounded corners, small capitals and text. No gradients, shadows or
+   pseudo-element text (except hints that are shown only while editing). */
+
+/* ================================================================= foundation */
+.ap-page.ap-sheet {
+  --ap-display: var(--dsh-font); --ap-text: var(--dsh-font); --ap-meta: var(--dsh-font);
+  --ap-indent: 0; --ap-gap: 4mm; --ap-tint-soft: transparent;
+  font-synthesis: weight style small-caps;
+}
+.ap-sheet .ap-content { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; }
+.ap-sheet .ap-content > .ap-block { min-width: 0; }
+/* The space above a block is one variable, so each look can set it simply. A space chosen
+   in the block's own menu still wins. */
+.ap-page.ap-sheet .ap-content > .ap-block.ap-block.ap-block.ap-block:not([data-space]) { margin-top: var(--dsh-top, 0px); }
+.ap-sheet .ap-content > .ap-block { --dsh-top: var(--dsh-inner, 8px); }
+.ap-sheet .ap-content > .dsh-start { --dsh-top: var(--dsh-between, 24px); }
+
+.ap-sheet .ap-heading.is-opening { padding-top: 0; --dsh-top: 0px; }
+.ap-sheet .ap-opening-rule { display: none; }
+/* Previews sit inside dialogs, whose own headings are flex rows. */
+.ap-sheet .ap-section-title, .ap-sheet .ap-title { display: block; }
+.ap-sheet .ap-heading.is-opening .ap-kicker { margin-bottom: 8px; }
+.ap-sheet .ap-byline { margin-top: 8px; font-size: 14.5px; letter-spacing: 0; text-transform: none; color: var(--ap-muted); }
+.ap-sheet .ap-heading.is-opening .ap-standfirst { margin-top: 14px; }
+.ap-sheet .ap-details { --dsh-top: 0px; }
+.ap-sheet .ap-details-row { padding: 0; border: 0; gap: 0; align-items: baseline; }
+.ap-sheet .ap-details-items { align-items: baseline; row-gap: 0; }
+.ap-sheet .ap-detail { display: inline-flex; gap: 0; }
+.ap-sheet .ap-detail-value { font-family: var(--ap-text); font-size: inherit; font-weight: 400; line-height: inherit; color: inherit; }
+.ap-sheet.is-editing .ap-detail-value[data-empty="true"] { min-width: 14mm; }
+.ap-sheet .ap-folio { letter-spacing: 0; font-size: 14px; }
+
+.ap-sheet .ap-text-body { text-align: left; }
+.ap-sheet .ap-text-body p { text-indent: 0; }
+.ap-sheet .ap-text-body p + p { margin-top: .35em; }
+.ap-sheet .ap-text-body h2 { margin: .7em 0 .2em; font-family: var(--ap-text); font-weight: var(--ap-strong); font-size: 1.06em; line-height: 1.25; }
+.ap-sheet .ap-text-body h3 { margin: .6em 0 .15em; font-style: italic; font-size: 1em; }
+.ap-sheet .ap-text-body > :is(h2, h3, h4):first-child { margin-top: 0; }
+.ap-sheet .ap-text-body :is(ul, ol) { margin: .2em 0; padding-left: 1.2em; }
+.ap-sheet .ap-text-body table { margin: 0; font-size: .97em; }
+.ap-sheet .ap-text-body :is(th, td) { padding: 4px 12px 4px 0; }
+.ap-sheet .ap-text-body th { font-size: .8em; letter-spacing: 0; text-transform: none; }
+.ap-sheet .ap-text-body table + :is(p, ul, ol) { margin-top: .5em; }
+/* "Added · not in the source" and other notes: quiet, with a line at the left. */
+.ap-sheet .ap-text[data-callout] { padding: 2px 0 2px 12px; border: 0; border-left: 1.5px solid var(--ap-rule); }
+.ap-sheet .ap-text[data-callout] .ap-callout-label { margin: 0; font-size: 13px; letter-spacing: 0; text-transform: none; font-weight: 400; font-style: italic; }
+.ap-sheet .ap-callout-head { margin-bottom: 2px; }
+.ap-sheet .ap-callout-symbol { display: none; }
+
+/* A heading this look does not print: noted in the margin while editing, so it can still be
+   read and changed. It takes no room on the page. */
+.ap-sheet .dsh-hidden { --dsh-top: 0px; height: 0; }
+.ap-sheet .dsh-hidden .ap-section-title.ap-section-title {
+  position: absolute; right: calc(100% + 5px); top: 0; width: 66px; padding: 0; border: 0; min-height: 0;
+  font: 400 9px/1.25 Inter, system-ui, sans-serif; letter-spacing: 0; text-align: right; font-variant: normal; color: var(--ap-muted); opacity: .75;
+}
+.ap-sheet .dsh-hidden::after { display: none; }
+.is-measuring .ap-sheet .dsh-hidden { display: none; }
+.ap-sheet .ap-nobreak { white-space: nowrap; }
+
+/* -------------------------------------------------------------- key points */
+.ap-sheet .dsh-points .ap-text-body > ul, .ap-sheet .dsh-points .ap-text-body > ol { display: grid; margin: 0; padding: 0; list-style: none; }
+.ap-sheet .dsh-points .ap-text-body > :is(ul, ol) > li { margin: 0; padding: 0; white-space: normal; color: var(--dsh-point-text, var(--ap-muted)); }
+.ap-sheet .dsh-points .ap-text-body > :is(ul, ol) > li > strong:first-child { display: block; color: var(--dsh-point-label, var(--ap-ink)); }
+
+/* -------------------------------------------------------------- vocabulary: pairs of words */
+.ap-sheet .dsh-words table[data-table-style="study"] { display: block; width: auto; font-size: inherit; line-height: inherit; }
+.ap-sheet .dsh-words table[data-table-style="study"] thead { display: none; }
+.ap-sheet .dsh-words table[data-table-style="study"] :is(tbody, tr, td) { display: block; }
+.ap-sheet .dsh-words table[data-table-style="study"] td { position: relative; padding: 0; border: 0; font-size: inherit; font-weight: 400; }
+.ap-sheet .dsh-words table[data-table-style="study"] td:first-child { color: var(--ap-ink); }
+.ap-sheet .dsh-words table[data-table-style="study"] td + td { color: var(--ap-muted); }
+/* A pair not written yet is not printed; while editing it says what goes where. */
+.ap-sheet.is-reading .dsh-words table[data-table-style="study"] tr:not(:has(td > :not(br), td:not(:has(> br:only-child)))) { display: none; }
+.ap-sheet.is-editing .dsh-words table[data-table-style="study"] td:has(> br:only-child)::before {
+  content: "English"; position: absolute; top: 0; left: 0; white-space: nowrap; color: var(--ap-muted); opacity: .5; pointer-events: none;
+}
+.ap-sheet.is-editing .dsh-words table[data-table-style="study"] td:first-child:has(> br:only-child)::before { content: "Deutsch"; }
+.is-measuring .ap-sheet .dsh-words table[data-table-style="study"] td::before { content: none; }
+
+/* -------------------------------------------------------------- idiom */
+.ap-sheet .dsh-phrase .ap-text-body strong { display: block; font-weight: 400; }
+.ap-sheet .dsh-phrase .ap-text-body p { color: var(--ap-muted); }
+.ap-sheet .dsh-phrase .ap-text-body p + p { margin-top: 5px; }
+.ap-sheet .dsh-phrase .ap-text-body :is(strong, em) { color: var(--ap-ink); }
+
+/* -------------------------------------------------------------- space for later */
+.ap-sheet .dsh-later:last-child { min-height: 92px; }
+
+/* ================================================================= Clear */
+.ap-page.ap-look-clear {
+  --dsh-font: "Newsreader", "EB Garamond", "Heuresis Catalogue SC", Georgia, serif;
+  --ap-paper: #FFFFFF; --ap-ink: #152024; --ap-muted: #4D5B60; --ap-accent: #1C5566;
+  --ap-rule: #B9C8CD; --ap-hair: #D8E1E4; --ap-mark: rgba(150, 196, 208, .38);
+  --ap-size: 17px; --ap-leading: 1.38; --ap-strong: 500;
+  --dsh-between: 18px;
+}
+.ap-look-clear .ap-content { grid-template-columns: calc(50% + 22px) calc(50% - 22px); }
+.ap-look-clear .ap-heading.is-opening { padding-right: 112px; }
+.ap-look-clear .ap-title { margin-left: -2px; font-size: 52px; line-height: 1; letter-spacing: -.03em; }
+.ap-look-clear .ap-subtitle { margin-top: 7px; font-size: 19px; line-height: 1.3; }
+.ap-look-clear .ap-details { align-self: end; justify-self: end; max-width: 140px; }
+.ap-look-clear .ap-details-items { flex-direction: column; align-items: flex-end; text-align: right; font-size: 14.5px; line-height: 1.45; color: var(--ap-muted); }
+.ap-look-clear .dsh-start { padding-top: 16px; border-top: 1px solid var(--ap-rule); }
+.ap-look-clear .dsh-head .ap-section-title { font-style: italic; font-size: 21px; line-height: 1.2; color: var(--ap-accent); }
+/* Summary and key points side by side; the line above them runs on across the gap. */
+.ap-look-clear .dsh-left { padding-right: 44px; }
+.ap-look-clear .dsh-points .ap-text-body > :is(ul, ol) { gap: 4px; }
+.ap-look-clear .dsh-points .ap-text-body > :is(ul, ol) > li { line-height: 1.25; }
+.ap-look-clear .dsh-words { --dsh-inner: 11px; }
+.ap-look-clear .dsh-words table[data-table-style="study"] tbody { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px 44px; line-height: 1.25; }
+.ap-look-clear .dsh-words table[data-table-style="study"] td:first-child { font-size: 17.5px; font-weight: 500; }
+.ap-look-clear .dsh-phrase { --dsh-inner: 5px; }
+.ap-look-clear .dsh-phrase .ap-text-body { line-height: 1.32; }
+.ap-look-clear .dsh-phrase .ap-text-body strong { font-size: 27px; line-height: 1.12; letter-spacing: -.02em; }
+.ap-look-clear .dsh-later { --dsh-inner: 11px; }
+
+.ap-look-clear.ap-sheet-compact { --ap-size: 16px; --ap-leading: 1.35; --dsh-between: 15px; }
+.ap-look-clear.ap-sheet-compact .ap-title { font-size: 48px; }
+.ap-look-clear.ap-sheet-compact .ap-subtitle { font-size: 18px; margin-top: 5px; }
+.ap-look-clear.ap-sheet-compact .dsh-start { padding-top: 13px; }
+.ap-look-clear.ap-sheet-compact .dsh-head .ap-section-title { font-size: 20px; }
+.ap-look-clear.ap-sheet-compact .dsh-words { --dsh-inner: 8px; }
+.ap-look-clear.ap-sheet-compact .dsh-words table[data-table-style="study"] tbody { grid-template-columns: repeat(3, auto); gap: 6px 26px; justify-content: space-between; }
+.ap-look-clear.ap-sheet-compact .dsh-words table[data-table-style="study"] td:first-child { font-size: 16.5px; }
+.ap-look-clear.ap-sheet-compact .dsh-phrase .ap-text-body strong { font-size: 25px; }
+
+.ap-look-clear.ap-sheet-tight { --ap-size: 15px; --ap-leading: 1.3; --dsh-between: 11px; }
+.ap-look-clear.ap-sheet-tight .ap-title { font-size: 42px; }
+.ap-look-clear.ap-sheet-tight .dsh-start { padding-top: 10px; }
+.ap-look-clear.ap-sheet-tight .dsh-head .ap-section-title { font-size: 18.5px; }
+.ap-look-clear.ap-sheet-tight .dsh-points .ap-text-body > :is(ul, ol) { gap: 2px; }
+.ap-look-clear.ap-sheet-tight .dsh-part { --dsh-inner: 5px; }
+.ap-look-clear.ap-sheet-tight .dsh-words table[data-table-style="study"] tbody { row-gap: 4px; line-height: 1.2; }
+.ap-look-clear.ap-sheet-tight .dsh-words table[data-table-style="study"] td:first-child { font-size: 15.5px; }
+.ap-look-clear.ap-sheet-tight .dsh-phrase .ap-text-body strong { font-size: 22px; }
+
+/* Words added later stand in even columns, whatever their length. */
+.ap-look-clear.ap-sheet-compact .dsh-later.dsh-words table[data-table-style="study"] tbody,
+.ap-look-professional .dsh-later.dsh-words table[data-table-style="study"] tbody { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+/* ================================================================= Professional */
+.ap-page.ap-look-professional {
+  --dsh-font: "Source Serif 4", "Noto Serif", "Heuresis Catalogue SC", Georgia, serif;
+  --ap-paper: #FFFFFF; --ap-ink: #17202E; --ap-muted: #4B5A70; --ap-accent: #17335C;
+  --ap-rule: #AEBBD0; --ap-hair: #D6DDE8; --ap-mark: rgba(160, 185, 225, .38);
+  --ap-size: 16.5px; --ap-leading: 1.4; --ap-strong: 600;
+  --dsh-between: 30px; --dsh-point-label: var(--ap-accent);
+}
+.ap-look-professional .ap-details { padding-bottom: 2px; border-bottom: 1px solid var(--ap-accent); }
+.ap-look-professional .ap-details-row { padding-bottom: 9px; border-bottom: 3px solid var(--ap-accent); }
+.ap-look-professional .ap-details-items { column-gap: 0; font-size: 14.5px; line-height: 1.3; color: var(--ap-accent); }
+.ap-look-professional .ap-detail:first-child { margin-right: auto; }
+.ap-look-professional .ap-detail-comma { margin-right: 4px; }
+.ap-look-professional .ap-heading.is-opening { --dsh-top: 32px; }
+.ap-look-professional .ap-title { margin-left: -2px; font-size: 48px; line-height: 1.05; letter-spacing: -.028em; color: var(--ap-accent); }
+.ap-look-professional .ap-subtitle { margin-top: 7px; font-size: 18px; line-height: 1.4; font-style: normal; }
+.ap-look-professional .dsh-lead .ap-text-body { font-size: 20.5px; line-height: 1.46; letter-spacing: -.005em; }
+.ap-look-professional .dsh-points:not([data-callout]) { padding: 18px 0 19px; border-top: 1px solid var(--ap-rule); border-bottom: 1px solid var(--ap-rule); }
+.ap-look-professional .dsh-points .ap-text-body > :is(ul, ol) { grid-template-columns: repeat(min(var(--dsh-points, 4), 4), minmax(0, 1fr)); gap: 12px 14px; }
+.ap-look-professional .dsh-points .ap-text-body > :is(ul, ol) > li { font-size: 15.25px; line-height: 1.34; }
+.ap-look-professional .dsh-head .ap-section-title { font-weight: 600; font-size: 18px; line-height: 1.25; color: var(--ap-accent); }
+.ap-look-professional .dsh-words { --dsh-inner: 15px; }
+.ap-look-professional .dsh-words table[data-table-style="study"] tbody { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; gap: 14px 30px; line-height: 1.3; }
+.ap-look-professional .dsh-words table[data-table-style="study"] td:first-child { font-weight: 600; }
+.ap-look-professional :is(.dsh-phrase, .dsh-text, .dsh-head-text, .dsh-head-later).dsh-start:not([data-callout]) { padding-top: 19px; border-top: 1px solid var(--ap-rule); }
+.ap-look-professional .dsh-phrase .ap-text-body strong { font-size: 28px; line-height: 1.15; letter-spacing: -.02em; color: var(--ap-accent); }
+.ap-look-professional .dsh-later { --dsh-inner: 10px; }
+
+.ap-look-professional.ap-sheet-compact { --ap-size: 15px; --ap-leading: 1.36; --dsh-between: 19px; }
+.ap-look-professional.ap-sheet-compact .ap-heading.is-opening { --dsh-top: 22px; }
+.ap-look-professional.ap-sheet-compact .ap-title { font-size: 42px; }
+.ap-look-professional.ap-sheet-compact .ap-subtitle { font-size: 16.5px; margin-top: 4px; }
+.ap-look-professional.ap-sheet-compact .dsh-lead .ap-text-body { font-size: 18px; line-height: 1.42; }
+.ap-look-professional.ap-sheet-compact .dsh-points:not([data-callout]) { padding: 12px 0 13px; }
+.ap-look-professional.ap-sheet-compact .dsh-points .ap-text-body > :is(ul, ol) > li { font-size: 14.5px; line-height: 1.3; }
+.ap-look-professional.ap-sheet-compact .dsh-words { --dsh-inner: 9px; }
+.ap-look-professional.ap-sheet-compact .dsh-words table[data-table-style="study"] tbody { gap: 8px 26px; line-height: 1.26; }
+.ap-look-professional.ap-sheet-compact :is(.dsh-phrase, .dsh-text, .dsh-head-text, .dsh-head-later).dsh-start:not([data-callout]) { padding-top: 13px; }
+.ap-look-professional.ap-sheet-compact .dsh-phrase .ap-text-body strong { font-size: 24px; }
+
+.ap-look-professional.ap-sheet-tight { --ap-size: 14.5px; --ap-leading: 1.32; --dsh-between: 14px; }
+.ap-look-professional.ap-sheet-tight .ap-heading.is-opening { --dsh-top: 16px; }
+.ap-look-professional.ap-sheet-tight .ap-title { font-size: 38px; }
+.ap-look-professional.ap-sheet-tight .dsh-lead .ap-text-body { font-size: 17px; line-height: 1.38; }
+.ap-look-professional.ap-sheet-tight .dsh-points:not([data-callout]) { padding: 9px 0 10px; }
+.ap-look-professional.ap-sheet-tight .dsh-words table[data-table-style="study"] tbody { row-gap: 5px; line-height: 1.22; }
+.ap-look-professional.ap-sheet-tight :is(.dsh-phrase, .dsh-text, .dsh-head-text, .dsh-head-later).dsh-start:not([data-callout]) { padding-top: 10px; }
+
+/* ================================================================= Literature */
+.ap-page.ap-look-literature {
+  --dsh-font: "EB Garamond", "Noto Serif", "Heuresis Catalogue SC", Georgia, serif;
+  --ap-paper: #FCF9F1; --ap-ink: #2C211C; --ap-muted: #65554A; --ap-accent: #7A2F3B;
+  --ap-rule: #D9C9AE; --ap-hair: #E6DAC4; --ap-mark: rgba(196, 160, 110, .32);
+  --ap-size: 18px; --ap-leading: 1.3; --ap-strong: 600;
+  --dsh-between: 27px; --dsh-panel: #F5EDDD; --dsh-panel-side: 26px; --dsh-point-text: var(--ap-ink); --dsh-point-label: var(--ap-accent);
+}
+.ap-look-literature .ap-details-items { justify-content: space-between; column-gap: 24px; font-size: 16px; line-height: 1.2; letter-spacing: .05em; font-variant-caps: small-caps; color: #7A6A5F; }
+.ap-look-literature .ap-detail[data-role="reference"] { letter-spacing: 0; }
+.ap-look-literature .ap-heading.is-opening { --dsh-top: 33px; text-align: center; }
+.ap-look-literature .ap-title { font-size: 58px; line-height: 1; letter-spacing: -.012em; }
+.ap-look-literature .ap-subtitle { margin-top: 9px; font-size: 21px; line-height: 1.25; }
+.ap-look-literature .dsh-lead .ap-text-body { font-size: 22px; line-height: 31px; }
+.ap-look-literature .ap-lead-caps { font-variant-caps: small-caps; letter-spacing: .035em; }
+.ap-look-literature .ap-text.dsh-lead.has-dropcap .ap-text-body > p:first-child::first-letter {
+  float: left; margin: 0 0 0 -2px; padding: 3px 9px 0 0; font-family: var(--ap-display); font-weight: 400; font-style: normal; font-variant-caps: normal;
+  font-size: 120px; line-height: 89px; letter-spacing: 0; color: var(--ap-accent);
+}
+.ap-look-literature .dsh-points .ap-text-body > :is(ul, ol) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 11px 34px; }
+.ap-look-literature .dsh-points .ap-text-body > :is(ul, ol) > li { line-height: 1.24; }
+.ap-look-literature .dsh-points .ap-text-body > :is(ul, ol) > li > strong:first-child { font-weight: 400; font-variant-caps: small-caps; letter-spacing: .03em; }
+.ap-look-literature .dsh-head .ap-section-title { font-size: 21px; line-height: 1.2; letter-spacing: .06em; text-align: center; font-variant-caps: small-caps; color: var(--ap-accent); }
+.ap-look-literature .dsh-phrase { text-align: center; }
+.ap-look-literature .dsh-phrase .ap-text-body { text-align: center; }
+.ap-look-literature .dsh-phrase .ap-text-body strong { font-style: italic; font-size: 34px; line-height: 1.1; letter-spacing: -.005em; color: var(--ap-accent); }
+/* Soft panels: a heading and the blocks under it, drawn as one shape. The parts overlap by a
+   pixel of the same colour, so no hairline shows between them on screen or in a PDF. */
+.ap-look-literature .dsh-panel { margin-left: calc(-1 * var(--dsh-panel-side)); margin-right: calc(-1 * var(--dsh-panel-side)); padding: 0 var(--dsh-panel-side); background: var(--dsh-panel); }
+.ap-look-literature .dsh-panel-top { padding-top: 20px; border-radius: 18px 18px 0 0; }
+.ap-look-literature .dsh-panel:is(.dsh-panel-mid, .dsh-panel-end) { --dsh-top: -1px; padding-top: 13px; }
+.ap-look-literature .dsh-panel-end { padding-bottom: 15px; border-radius: 0 0 18px 18px; }
+.ap-look-literature .dsh-panel-top.dsh-panel-end { padding-bottom: 20px; border-radius: 18px; }
+.ap-look-literature .dsh-later.dsh-panel-end { padding-top: 9px; }
+/* The frame of a selected block stays inside its part of the panel. */
+.ap-look-literature.is-editing .dsh-panel::after { inset: 1px 4px 4px; border-radius: 8px; }
+.ap-look-literature.is-editing .dsh-panel-top::after { inset: 4px 4px 1px; }
+.ap-look-literature .dsh-words table[data-table-style="study"] tbody { columns: 2; column-gap: 20px; }
+.ap-look-literature .dsh-words table[data-table-style="study"] tr { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding-bottom: 10px; break-inside: avoid; }
+.ap-look-literature .dsh-words table[data-table-style="study"] td:first-child { flex: 0 0 auto; max-width: 76%; }
+.ap-look-literature .dsh-words table[data-table-style="study"] td + td { flex: 0 1 auto; font-style: italic; text-align: right; }
+.ap-look-literature.is-editing .dsh-words table[data-table-style="study"] td:has(> br:only-child) { min-width: 60px; }
+.ap-look-literature.is-editing .dsh-words table[data-table-style="study"] td + td:has(> br:only-child)::before { left: auto; right: 0; }
+
+.ap-look-literature.ap-sheet-compact { --ap-size: 16.5px; --ap-leading: 1.28; --dsh-between: 18px; }
+.ap-look-literature.ap-sheet-compact .ap-heading.is-opening { --dsh-top: 22px; }
+.ap-look-literature.ap-sheet-compact .ap-title { font-size: 50px; }
+.ap-look-literature.ap-sheet-compact .ap-subtitle { margin-top: 6px; font-size: 19px; }
+.ap-look-literature.ap-sheet-compact .dsh-lead .ap-text-body { font-size: 20px; line-height: 28px; }
+.ap-look-literature.ap-sheet-compact .ap-text.dsh-lead.has-dropcap .ap-text-body > p:first-child::first-letter { font-size: 108px; line-height: 80px; }
+.ap-look-literature.ap-sheet-compact .dsh-points .ap-text-body > :is(ul, ol) { row-gap: 7px; }
+.ap-look-literature.ap-sheet-compact .dsh-phrase .ap-text-body strong { font-size: 30px; }
+.ap-look-literature.ap-sheet-compact .dsh-panel-top { padding-top: 14px; }
+.ap-look-literature.ap-sheet-compact .dsh-panel:is(.dsh-panel-mid, .dsh-panel-end) { padding-top: 8px; }
+.ap-look-literature.ap-sheet-compact .dsh-words table[data-table-style="study"] tr { padding-bottom: 5px; }
+
+.ap-look-literature.ap-sheet-tight { --ap-size: 15.75px; --ap-leading: 1.24; --dsh-between: 14px; }
+.ap-look-literature.ap-sheet-tight .ap-heading.is-opening { --dsh-top: 16px; }
+.ap-look-literature.ap-sheet-tight .ap-title { font-size: 46px; }
+.ap-look-literature.ap-sheet-tight .dsh-lead .ap-text-body { font-size: 19px; line-height: 26px; }
+.ap-look-literature.ap-sheet-tight .ap-text.dsh-lead.has-dropcap .ap-text-body > p:first-child::first-letter { font-size: 100px; line-height: 74px; }
+.ap-look-literature.ap-sheet-tight .dsh-words table[data-table-style="study"] tr { padding-bottom: 3px; }
+.ap-look-literature.ap-sheet-tight .dsh-phrase .ap-text-body strong { font-size: 27px; }
+
+/* ================================================================= black and white (printer-friendly) */
+.ap-page.ap-sheet.ap-sheet-mono {
+  --ap-paper: #FFFFFF; --ap-ink: #1F1D1B; --ap-muted: #514C48; --ap-accent: #1F1D1B; --ap-rule: #A9A49E; --ap-hair: #CFCBC6; --ap-mark: transparent;
+  --ap-red: #3A3632; --ap-blue: #3A3632; --ap-green: #3A3632; --ap-amber: #3A3632; --ap-purple: #3A3632;
+  --dsh-panel: transparent;
+}
+.ap-look-literature.ap-sheet-mono .ap-details-items { color: var(--ap-muted); }
+.ap-look-literature.ap-sheet-mono .dsh-panel { margin-left: 0; margin-right: 0; padding-left: 0; padding-right: 0; }
+.ap-look-literature.ap-sheet-mono .dsh-panel-top { padding-top: 16px; border-top: 1px solid var(--ap-rule); border-radius: 0; }
