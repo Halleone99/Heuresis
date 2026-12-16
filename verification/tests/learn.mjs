@@ -166,7 +166,7 @@ async function openNewPopover(page) {
 }
 async function startAllNew(page) {
   await openNewPopover(page);
-  const all = page.locator(".sh-launch-size .sh-pill");
+  const all = page.locator(".sh-launch-size .sh-size-all");
   if (await all.count()) await hit(all);
   await hit(page.locator(".sh-launch .sh-session-confirm"));
 }
@@ -627,7 +627,6 @@ const scenarios = {
       await page.locator(".sh-stage.tone-review").click();
       await page.click(".sh-start");
       await page.getByRole("button", { name: "Red flags", exact: true }).click();
-      await page.locator(".sh-launch .sh-session-confirm").click();
       await page.getByRole("region", { name: "Red flags review" }).waitFor();
     };
     const reloadFlags = async () => { await page.reload(); await openFlags(); };
@@ -819,7 +818,7 @@ const scenarios = {
     const reviewPagePromise = context.waitForEvent("page");
     await page.click(".sh-start");
     await page.locator(".sh-session-pop").waitFor();
-    const allNew = page.locator(".sh-launch-size .sh-pill");
+    const allNew = page.locator(".sh-launch-size .sh-size-all");
     if (await allNew.count()) await allNew.click();
     await page.locator(".sh-launch .sh-session-confirm").click();
     const reviewPage = await reviewPagePromise;

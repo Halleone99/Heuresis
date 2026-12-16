@@ -110,14 +110,26 @@ const scenarios = {
     await study.getByRole("radio", { name: /^New/ }).click();
     await study.locator(".sh-start").click();
     const picker = study.getByRole("dialog", { name: "New session" });
-    const amount = picker.getByRole("spinbutton", { name: "Cards" });
+    const amount = picker.getByRole("spinbutton", { name: "Other number of cards" });
     const all = picker.getByRole("button", { name: "All 3" });
     check(await all.count() === 1, "New includes the unsorted cards from both Chinese topics");
     await amount.fill("2");
     check(await picker.getByRole("button", { name: "Start 2 cards" }).isEnabled(),
       "typing a quantity updates the start button");
     await all.click();
-    check(await amount.inputValue() === "3", "All reaches all three New cards");
+    check(await amount.inputValue() === "" && await all.getAttribute("aria-pressed") === "true"
+      && await picker.getByRole("button", { name: "Start 3 cards" }).isEnabled(), "All reaches all three New cards");
+    await amount.fill("99");
+    check(await picker.getByRole("button", { name: "Start 3 cards" }).isEnabled(), "a number above what is available starts all of them");
+    await picker.getByRole("button", { name: /^Decks: All 2 decks/ }).click();
+    const deckList = picker.getByRole("group", { name: "Decks" });
+    const deckButtons = deckList.getByRole("button");
+    await deckButtons.nth(1).click();
+    check(await deckButtons.nth(1).getAttribute("aria-pressed") === "true" && await deckButtons.nth(2).getAttribute("aria-pressed") === "false",
+      "with all decks on, a click keeps only that deck");
+    await deckButtons.nth(2).click();
+    check(await deckButtons.nth(0).getAttribute("aria-pressed") === "true", "adding the last deck is all decks again");
+    await all.click();
     const random = picker.getByRole("button", { name: "Random" });
     await random.press("Enter");
     check(await random.getAttribute("aria-pressed") === "true", "Random can be selected by keyboard before starting");
