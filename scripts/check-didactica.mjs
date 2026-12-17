@@ -1,5 +1,5 @@
 // Didactica (lesson documents from templates, inside the Catalogue): the import format,
-// the four built-in templates, building documents, saved templates and export preferences.
+// the five built-in templates, the one-page sheet and its three looks, building documents, saved templates and export preferences.
 // Browser behaviour (creation, editing, PDF) is covered by verification/tests/didactica.mjs.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -16,8 +16,8 @@ const headings = (article) => blocksOf(article).filter((block) => block.type ===
 const USER = "11111111-1111-4111-8111-111111111111";
 
 // ---------------------------------------------------------------- templates
-assert.equal(templates.DIDACTICA_TEMPLATES.length, 4, "four initial templates");
-assert.deepEqual(templates.DIDACTICA_TEMPLATES.map((t) => t.id), ["german-preparation", "german-synthesis", "chinese-preparation", "chinese-synthesis"]);
+assert.deepEqual(templates.DIDACTICA_TEMPLATES.map((t) => t.id), ["german-preparation", "german-synthesis", "chinese-preparation", "chinese-synthesis", "german-one-page"]);
+assert.equal(templates.DEFAULT_TEMPLATE.id, "german-one-page", "a new document starts as a one-page sheet");
 for (const template of templates.DIDACTICA_TEMPLATES) {
   assert.ok(template.sections.length >= 5, `${template.id} has its sections`);
   assert.equal(new Set(template.sections.map((s) => s.key)).size, template.sections.length, `${template.id}: section keys are unique`);
@@ -186,3 +186,80 @@ assert.match(stage, /withoutRepeatedHeader/, "a repeated table header is dropped
 assert.match(readFileSync("src/lib/catalogue/pdf/export.ts", "utf8"), /subset: !latinExtended/, "Latin Extended fonts are embedded whole, so pinyin tone marks print");
 
 console.log("Didactica checks passed.");
+
+// ---------------------------------------------------------------- one-page sheets: Clear, Professional, Literature
+{
+  const sheet = loadTs("src/lib/didactica/sheet.ts");
+  const { SAMPLE_LESSON } = loadTs("src/lib/didactica/sample.ts");
+  const content = format.parseDidactica(fixture("german-one-page"));
+  const onePage = builtin("german-one-page");
+  const make = (look, from = content) => build.buildDidacticaArticle({ userId: USER, choice: onePage, details: build.EMPTY_DETAILS, content: from, look });
+  const textsOf = (article) => blocksOf(article).map((b) => b.content ?? b.text ?? "");
+
+  // The same content in every look; the look is kept with the document.
+  const [clear, professional, literature] = ["clear", "professional", "literature"].map((look) => make(look).article);
+  assert.deepEqual([clear, professional, literature].map((a) => model.sheetLook(a)), ["clear", "professional", "literature"]);
+  assert.deepEqual(textsOf(clear), textsOf(literature), "a look changes nothing in the text");
+  assert.deepEqual(textsOf(clear), textsOf(professional));
+  assert.deepEqual(headings(clear), ["Kurz gesagt", "Stadt oder Land?", "Wortschatz", "Grammatik", "Redewendung", "Später ergänzt"], "the lesson's own heading for its key points; grammar only because the lesson has it");
+  assert.deepEqual(headings(make("clear", format.parseDidactica(SAMPLE_LESSON)).article), ["Kurz gesagt", "Warum Serien?", "Wortschatz", "Redewendung", "Später ergänzt"]);
+  assert.deepEqual(model.normalisePages(JSON.parse(JSON.stringify(model.serialisePages(literature.pages)))), literature.pages, "the sheet survives saving and reloading, with its look");
+  assert.equal(model.serialisePages(literature.pages)[0].format, 2);
+  assert.equal(model.sheetLook(filled.article), null, "other Didactica documents have no look");
+  assert.equal(model.normaliseBlock({ id: "d", type: "details", items: [], look: "baroque" }).look, undefined, "an unknown look is not kept");
+
+  // Whatever punctuation the assistant chose, the looks get one form. No word changes.
+  const points = blocksOf(clear)[5].content;
+  assert.equal(points, "- **Arbeit** In der Stadt gibt es mehr Stellen.\n- **Verkehr** Man braucht kein Auto.\n- **Miete** Wohnungen sind teuer und klein.\n- **Natur** Auf dem Land ist es ruhig und grün.");
+  assert.equal(blocksOf(clear).find((b) => b.content?.includes("Decke")).content.split("\n")[0], "**jemandem fällt die Decke auf den Kopf**", "the idiom stands on its own line");
+  const sheetText = `${clear.title} ${clear.subtitle} ${textsOf(clear).join(" ")} ${blocksOf(clear).flatMap((b) => b.items ?? []).map((i) => i.value).join(" ")}`;
+  for (const word of words(fixture("german-one-page").replace(/^[\s\S]*?\n---\n[\s\S]*?\n---\n/, "").replace(/^##.*$/gm, "").replace(/```/g, ""))) assert.ok(sheetText.includes(word), `“${word}” from the lesson is on the sheet`);
+  // Key points without the agreed heading are recognised by their form, and stay in their place.
+  const free = make("clear", format.parseDidactica("## Wortschatz\n| Deutsch | English |\n| --- | --- |\n| ruhig | quiet |\n\n## Warum umziehen?\n- **Arbeit** Es gibt Stellen.\n- **Familie** Sie wohnt dort.\n\n## Kurz gesagt\nEin Satz."));
+  assert.deepEqual(headings(free.article), ["Kurz gesagt", "Warum umziehen?", "Wortschatz", "Später ergänzt"]);
+  assert.deepEqual(free.notices.filter((n) => n.includes("not in the template")), []);
+
+  // The plan of the page: every block has a place; nothing is hidden without being recognised.
+  for (const [look, article] of [["clear", clear], ["professional", professional], ["literature", literature]]) {
+    const blocks = blocksOf(article);
+    const plan = sheet.planSheet(blocks, look, { last: true });
+    assert.equal(plan.places.size, blocks.length, `${look}: every block has a place`);
+    assert.ok(plan.open, `${look}: the space for later takes the rest of the page`);
+    const hidden = blocks.filter((b) => plan.places.get(b.id).hidden).map((b) => b.text);
+    assert.deepEqual(hidden, look === "clear" ? [] : ["Kurz gesagt", "Stadt oder Land?", "Redewendung"]);
+    assert.equal(plan.places.get(blocks.at(-1).id).row, plan.rows, `${look}: the space for later is last`);
+    const rowsUsed = blocks.map((b) => { const p = plan.places.get(b.id); return `${p.row}:${p.column}`; });
+    assert.equal(new Set(rowsUsed).size, rowsUsed.length, `${look}: no two blocks share a place`);
+  }
+  // A section added by hand is always shown, with its heading.
+  const extra = [...blocksOf(literature)]; extra.splice(-2, 0, { ...model.newBlock("heading"), text: "Kultur" }, { ...model.newBlock("text"), content: "In Berlin …" });
+  assert.equal(sheet.planSheet(extra, "literature", { last: true }).places.get(extra.at(-4).id).hidden, false);
+  assert.equal(sheet.leadCapitals("Serien sind heute beliebter als Filme."), "Serien sind heute beliebter".length);
+  assert.equal(sheet.leadCapitals("Heute, am Montag, regnet es."), "Heute".length, "small capitals stop at a comma");
+  assert.ok(sheet.isBlankText(blocksOf(make("clear").article).at(-1).content) && !sheet.isBlankText("| a | b |\n| --- | --- |\n| c | d |"));
+
+  // Changing the look; a look lost by an older build is found again from the label.
+  assert.equal(model.sheetLook(model.withSheetLook(clear, "literature")), "literature");
+  const stripped = { ...literature, pages: literature.pages.map((page) => ({ ...page, blocks: page.blocks.map((b) => { const { look: _look, ...rest } = b; return rest; }) })) };
+  assert.equal(model.sheetLook(stripped), "literature", "an older build cannot turn a sheet into another document");
+  const without = { ...literature, pages: literature.pages.map((page) => ({ ...page, blocks: page.blocks.filter((b) => b.type !== "details") })) };
+  assert.equal(model.sheetLook(model.withSheetLook(without, "clear")), "clear", "also after the details line was deleted");
+
+  // Empty sheet, saved template, prompt.
+  const blank = build.buildDidacticaArticle({ userId: USER, choice: onePage, details: build.EMPTY_DETAILS, content: null, look: "professional" }).article;
+  assert.deepEqual(headings(blank), ["Kurz gesagt", "Das Wichtigste", "Wortschatz", "Redewendung", "Später ergänzt"]);
+  const own = build.templateFromArticle({ ...literature, id: "s" }, USER, "collection-1");
+  assert.equal(own.title, "German · One page · Literature — my template");
+  assert.deepEqual(headings(own), ["Kurz gesagt", "Das Wichtigste", "Wortschatz", "Grammatik", "Redewendung", "Später ergänzt"], "the lesson's own heading is not part of the template");
+  assert.ok(!textsOf(own).join(" ").includes("Miete"));
+  const again = build.buildDidacticaArticle({ userId: USER, choice: { kind: "saved", article: own }, details: build.EMPTY_DETAILS, content });
+  assert.equal(model.sheetLook(again.article), "literature", "a saved template keeps its look");
+  assert.deepEqual(headings(again.article), headings(literature));
+  const ask = build.assistantPrompt(templates.templateById("german-one-page"));
+  assert.match(ask, /^template: german-one-page$/m);
+  assert.match(ask, /^## Das Wichtigste: </m);
+  assert.match(ask, /Everything must fit on ONE A4 page/);
+  assert.doesNotMatch(ask, /^## Später ergänzt/m);
+  assert.doesNotMatch(ask, /^date:/m, "a one-page sheet has no date");
+  console.log("One-page sheets: all checks passed.");
+}

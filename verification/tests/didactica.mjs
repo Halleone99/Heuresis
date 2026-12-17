@@ -76,6 +76,8 @@ async function exportPdf(page, name, { setPrefs, prefsShot } = {}) {
   return path;
 }
 const pdfText = (path) => (PDF_TOOLS ? execFileSync("pdftotext", ["-layout", path, "-"], { encoding: "utf8" }) : "");
+/** The text in the order it was written into the PDF: a cell stays together when its words wrap. */
+const pdfWritten = (path) => (PDF_TOOLS ? execFileSync("pdftotext", ["-raw", path, "-"], { encoding: "utf8" }) : "");
 const pdfPages = (path) => (PDF_TOOLS ? Number(/Pages:\s+(\d+)/.exec(execFileSync("pdfinfo", [path], { encoding: "utf8" }))?.[1] ?? 0) : 0);
 const pdfFonts = (path) => (PDF_TOOLS ? execFileSync("pdffonts", [path], { encoding: "utf8" }) : "");
 const squash = (text) => text.replace(/\s+/g, "");
@@ -453,7 +455,7 @@ const scenarios = [
       const content = page.getByLabel("Paste prepared content");
       const create = page.getByRole("button", { name: "Create document" });
       const collection = page.locator(".dd-placement select").first();
-      check(await language("German").isChecked() && await language("Preparation").isChecked(), "German Preparation is the first-use default");
+      check(await language("German").isChecked() && await language("One page").isChecked(), "a German one-page sheet is the first-use default");
       check(await content.isVisible() && await create.isDisabled(), "the paste field is ready and creation needs content");
       check(!(await page.getByLabel("Original lesson title").isVisible()), "manual options are collapsed");
       await content.fill("ordinary unstructured text");
@@ -461,7 +463,7 @@ const scenarios = [
       await page.getByRole("button", { name: "Copy prompt", exact: true }).click();
       await page.getByRole("button", { name: "Copied", exact: true }).waitFor();
       const prompt = await page.evaluate(() => navigator.clipboard.readText());
-      check(/inside ONE ```markdown code block/.test(prompt) && /## Essential vocabulary/.test(prompt), "Copy prompt writes the selected template's prompt");
+      check(/inside ONE ```markdown code block/.test(prompt) && /## Das Wichtigste: /.test(prompt) && /## Wortschatz/.test(prompt), "Copy prompt writes the selected template's prompt");
       await page.evaluate((text) => navigator.clipboard.writeText(text), answer);
       await page.getByRole("heading", { name: "Didactica" }).click();
       await page.keyboard.press("Control+V");
@@ -495,6 +497,158 @@ const scenarios = [
       check(await content.inputValue() === "" && !(await collection.isVisible()), "the next paste starts empty with advanced options closed");
       await page.getByText("Advanced options", { exact: true }).click();
       check(await collection.inputValue() === "", "the destination is remembered");
+      check(!errors.length, "no page errors");
+    } finally { await browser.close(); }
+  }],
+
+  ["one page: three looks, words added later, change of look", async () => {
+    restore();
+    const { browser, page, errors } = await launch({ width: 1440, height: 900 });
+    const stored = async () => { const [doc] = await articles(); return { doc, texts: blocksOf(doc).map((b) => b.content ?? b.text ?? "").join("\n"), look: blocksOf(doc).find((b) => b.type === "details")?.look }; };
+    const lookIs = (look) => page.waitForFunction((name) => document.querySelector(`.ct-live-page.ap-look-${name}`), look, { timeout: 20000 });
+    try {
+      await signIn(page);
+      await openCatalogue(page);
+      await openDidactica(page);
+      check(await page.getByRole("radio", { name: "One page", exact: true }).isChecked(), "Didactica opens on the one-page sheet");
+      check(await page.locator(".dd-look-page .ap-sheet").count() === 3, "the three looks are shown as real pages");
+      await page.fill(".dd-input", fixture("german-one-page"));
+      await page.waitForFunction(() => document.querySelectorAll(".dd-look-page")[2]?.textContent?.includes("Großstadt"));
+      check(true, "the pasted lesson is previewed in every look");
+      await shot(page, "18-one-page-looks");
+      await page.getByRole("radio", { name: "Literature", exact: true }).check();
+      await page.click(".dd-create-button");
+      await page.waitForSelector(".ct-studio .ct-page-slot", { timeout: 30000 });
+      await waitSaved(page);
+      await page.waitForTimeout(600);
+      let now = await stored();
+      check(now.look === "literature" && now.doc.pages.length === 1, "a long lesson (20 words, grammar, idiom) is one page in the chosen look");
+      check(sections(now.doc).join(" | ") === "Kurz gesagt | Stadt oder Land? | Wortschatz | Grammatik | Redewendung | Später ergänzt", "the lesson's own heading, grammar in its place, space for later");
+      await shot(page, "19-one-page-designer");
+
+      // Words added later: Tab goes on, Enter starts a new pair, Enter on an empty pair leaves the table.
+      await page.locator(".ct-live-page .dsh-later td").first().click();
+      await page.keyboard.type("der Balkon, -e");
+      await page.keyboard.press("Tab");
+      await page.keyboard.type("balcony");
+      await page.keyboard.press("Tab");
+      await page.keyboard.type("gemütlich");
+      await page.keyboard.press("Tab");
+      await page.keyboard.type("cosy");
+      await page.keyboard.press("Enter");
+      await page.keyboard.press("Backspace");
+      await page.keyboard.press("Enter");
+      await page.keyboard.press("Enter");
+      await page.keyboard.type("Wohnungen: immo.example");
+      await page.locator(".ct-live-page .dsh-words:not(.dsh-later) td").nth(1).click();
+      await page.keyboard.press("End");
+      await page.keyboard.press("Enter");
+      await page.keyboard.type("der Umzug, -züge");
+      await page.keyboard.press("Tab");
+      await page.keyboard.type("move");
+      await page.waitForTimeout(400);
+      await page.keyboard.press("Escape");
+      await waitSaved(page);
+      now = await stored();
+      const later = blocksOf(now.doc).at(-1).content;
+      check(later === "{table:study}\n| Deutsch | English |\n| --- | --- |\n| der Balkon, -e | balcony |\n| gemütlich | cosy |\nWohnungen: immo.example", "words and a note added later are saved");
+      check(/\| umziehen \| to move house \|\n\| der Umzug, -züge \| move \|\n/.test(now.texts), "a word added in the middle of the vocabulary");
+      const text = now.texts;
+
+      // Every look: the same text, one page, and a faithful PDF.
+      const fonts = { clear: /Newsreader/, professional: /SourceSerif4/, literature: /EBGaramond/ };
+      for (const look of ["clear", "professional", "literature"]) {
+        if (look !== "literature" || now.look !== "literature") await page.getByLabel("Look", { exact: true }).selectOption(look);
+        await lookIs(look);
+        await page.waitForTimeout(900);
+        await waitSaved(page);
+        now = await stored();
+        check(now.look === look && now.texts === text, `${look}: saved, with exactly the same text`);
+        check(now.doc.pages.length === 1, `${look}: one page`);
+        const path = await exportPdf(page, `one-page-${look}`);
+        if (PDF_TOOLS) {
+          check(pdfPages(path) === 1, `${look}: one page in the PDF`);
+          const printed = squash(pdfWritten(path)).toLowerCase();
+          const missing = ["Wohnen in der Großstadt", "Arbeit, Kultur und gute", "Man braucht kein Auto.", "die Geschwindigkeitsbegrenzung, -en", "speed limit", "öffentliche", "Verkehrsmittel",
+            "deshalb ziehe ich um.", "jemandem fällt die Decke auf den Kopf", "cooped up at home", "der Balkon, -e", "cosy", "immo.example", "DE_B1_3042S"].filter((sample) => !printed.includes(squash(sample).toLowerCase()));
+          check(!missing.length, `${look}: every part is in the PDF as text${missing.length ? ` (missing: ${missing.join("; ")})` : ""}`);
+          if (missing.length) console.log(pdfWritten(path));
+          // The plural ending stays a whole word, wherever the line breaks.
+          check(/(^|\s)-en(\s|$)/m.test(pdfWritten(path)), `${look}: plural endings are not divided`);
+          check(!/Deutsch\s+English|not printed/.test(pdfText(path)), `${look}: no table header and no editing hints in the PDF`);
+          check(fonts[look].test(pdfFonts(path)) && !/ no +(yes|no) +(yes|no) /.test(pdfFonts(path).split("\n").slice(2).join("\n")), `${look}: its own font, embedded`);
+        }
+      }
+      await page.locator(".ct-canvas").evaluate((canvas) => canvas.scrollTo(0, 0));
+      // Undo takes the look back as well.
+      await page.getByLabel("Look", { exact: true }).selectOption("clear");
+      await lookIs("clear");
+      await page.waitForTimeout(500);
+      await page.locator("[aria-label='Undo']").click();
+      await lookIs("literature");
+      check(true, "undo brings the previous look back");
+
+      // Too long after all: tighter spacing first, then a second page. Nothing is cut off.
+      const summary = page.locator(".ct-live-page .dsh-lead .ap-text-body");
+      await summary.click();
+      await page.keyboard.press("Control+End");
+      await page.evaluate((more) => document.execCommand("insertText", false, more), ` ${"Auch die Nachbarn sind wichtig, denn man sieht sich jeden Tag. ".repeat(22)}`);
+      await page.waitForTimeout(600);
+      await page.keyboard.press("Escape");
+      await page.locator("button:has-text('Fit on one page')").first().click();
+      await page.waitForTimeout(1500);
+      await waitSaved(page);
+      now = await stored();
+      check(now.doc.pages.length === 2 && (now.texts.match(/Nachbarn/g) ?? []).length === 22 && now.texts.includes("der Balkon, -e"), "a lesson far too long continues on a second page, complete");
+      check(!errors.length, "no page errors");
+    } finally { await browser.close(); }
+  }],
+
+  ["one page: empty sheet, own template, offline copy of an older build", async () => {
+    restore();
+    const { browser, page, errors } = await launch({ width: 1440, height: 900 });
+    try {
+      await signIn(page);
+      await openCatalogue(page);
+      await openDidactica(page);
+      await page.getByRole("radio", { name: "Professional", exact: true }).check();
+      await page.getByText("Advanced options", { exact: true }).click();
+      check(await page.getByLabel("Date", { exact: true }).count() === 0, "no date is asked for: the sheet has none");
+      await page.getByLabel("Original lesson title").fill("Leere Seite");
+      await page.getByRole("button", { name: "Create empty template" }).click();
+      await page.waitForSelector(".ct-studio .ct-page-slot", { timeout: 30000 });
+      await waitSaved(page);
+      await shot(page, "20-one-page-empty");
+      const path = await exportPdf(page, "one-page-empty");
+      if (PDF_TOOLS) check(/Leere Seite/.test(pdfText(path)) && !/sentences…|Key points: |Deutsch|not printed/.test(pdfText(path)), "an empty sheet prints none of the hints");
+      await page.click("[aria-label='Article details']");
+      await page.click("button:has-text('Save as Didactica template')");
+      await page.waitForSelector("button:has-text('Saved as a template')");
+      await page.click(".ct-bar-back");
+      await page.waitForSelector(".ct-library", { timeout: 20000 });
+      await openDidactica(page);
+      check(await page.getByRole("radio", { name: "Professional", exact: true }).isChecked(), "the last look is remembered");
+      await page.getByText("Advanced options", { exact: true }).click();
+      const own = (await articles()).find((a) => a.collection === "Didactica templates");
+      await page.getByLabel("Your templates").selectOption(own.id);
+      await page.fill(".dd-input", fixture("german-one-page").replace("template: german-one-page\n", ""));
+      await page.waitForSelector(".dd-recognised");
+      await page.click(".dd-create-button");
+      await page.waitForSelector(".ct-live-page.ap-look-professional", { timeout: 30000 });
+      await waitSaved(page);
+      const made = (await articles()).find((a) => a.title === "Wohnen in der Großstadt");
+      check(sections(made).at(-1) === "Später ergänzt" && made.pages.length === 1, "a sheet from an own template keeps the space for later");
+
+      // A build from before the looks drops the look when it saves. The sheet is still shown as one.
+      const kept = await row(made.id);
+      const pages = kept.pages.map((item) => ({ ...item, blocks: item.blocks.map((block) => { const { look: _look, ...rest } = block; return rest; }) }));
+      await sql(`update catalogue_articles set source_label = 'Didactica · German · One page · Professional · from prepared content' where id = '${made.id}'`);
+      const after = await row(made.id);
+      const save = await restSave(made.id, after.updated_at, { pages });
+      check(save.status === 200, "an older build can save its edits");
+      await page.reload();
+      await page.waitForSelector(".ct-studio .ct-page-slot", { timeout: 30000 });
+      check(await page.locator(".ct-live-page.ap-look-professional").count() === 1, "the look is found again");
       check(!errors.length, "no page errors");
     } finally { await browser.close(); }
   }],

@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import { A4, type CoverBlock, type TypographyPreset } from "./model";
+import { A4, type CoverBlock, type SheetLook, type TypographyPreset } from "./model";
 
 /**
  * Page geometry of the three typography presets, in millimetres. These values
@@ -54,5 +54,37 @@ export const PRESET_FACES: Record<TypographyPreset, Array<{ family: string; weig
     { family: "Noto Serif", weight: 400, style: "normal" }, { family: "Noto Serif", weight: 400, style: "italic" },
     { family: "Noto Serif", weight: 700, style: "normal" },
     { family: "Inter", weight: 400, style: "normal" }, { family: "Inter", weight: 500, style: "normal" }, { family: "Inter", weight: 600, style: "normal" },
+  ],
+};
+
+// ---------------------------------------------------------------------------
+// One-page lesson sheets (Didactica): margins and fonts of the three looks
+// ---------------------------------------------------------------------------
+const px = (value: number) => (value * 25.4) / 96;
+export const LOOK_GEOMETRY: Record<SheetLook, PageGeometry> = {
+  clear: { top: px(56), bottom: px(46), inner: px(80), outer: px(80) },
+  professional: { top: px(48), bottom: px(44), inner: px(72), outer: px(72) },
+  literature: { top: px(62), bottom: px(52), inner: px(80), outer: px(80) },
+};
+
+export function lookStyle(look: SheetLook): CSSProperties {
+  const g = LOOK_GEOMETRY[look];
+  return {
+    "--ap-mt": `${g.top}mm`, "--ap-mb": `${g.bottom}mm`, "--ap-mi": `${g.inner}mm`, "--ap-mo": `${g.outer}mm`,
+  } as CSSProperties;
+}
+
+export const LOOK_FACES: Record<SheetLook, Array<{ family: string; weight: number; style: "normal" | "italic" }>> = {
+  clear: [
+    { family: "Newsreader", weight: 400, style: "normal" }, { family: "Newsreader", weight: 400, style: "italic" },
+    { family: "Newsreader", weight: 500, style: "normal" },
+  ],
+  professional: [
+    { family: "Source Serif 4", weight: 400, style: "normal" }, { family: "Source Serif 4", weight: 400, style: "italic" },
+    { family: "Source Serif 4", weight: 600, style: "normal" },
+  ],
+  literature: [
+    { family: "EB Garamond", weight: 400, style: "normal" }, { family: "EB Garamond", weight: 400, style: "italic" },
+    { family: "EB Garamond", weight: 600, style: "normal" },
   ],
 };

@@ -35,6 +35,13 @@ const FACES = [
   // system CJK fonts. Regular weight only; bold/italic are synthesised alike
   // on screen and in the PDF.
   ["noto-serif-sc", "400.css", "Heuresis Catalogue SC", true],
+  // One-page lesson sheets (Didactica): the Clear and Professional looks.
+  ["newsreader", "400.css", "Newsreader", true],
+  ["newsreader", "400-italic.css", "Newsreader", true],
+  ["newsreader", "500.css", "Newsreader", true],
+  ["source-serif-4", "400.css", "Source Serif 4", true],
+  ["source-serif-4", "400-italic.css", "Source Serif 4", true],
+  ["source-serif-4", "600.css", "Source Serif 4", true],
 ];
 
 const imports = [];

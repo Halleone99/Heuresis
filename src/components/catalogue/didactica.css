@@ -150,6 +150,8 @@
   display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px; padding: 3px;
   border: 1px solid var(--ws-line); border-radius: 10px; background: var(--ws-sunken);
 }
+.dd-segments:has(> label:nth-child(3)) { grid-template-columns: repeat(3, auto); }
+.dd-selectors:has(.dd-segments > label:nth-child(3)) { grid-template-columns: 2fr 3fr; }
 .dd-segments label { position: relative; }
 .dd-segments input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .dd-segments span {
@@ -160,6 +162,18 @@
 .dd-segments input:checked + span { background: var(--ws-raised); color: var(--ws-ink); border-color: var(--ws-line); box-shadow: 0 1px 2px rgb(0 0 0 / 8%); }
 .dd-segments input:focus-visible + span { outline: 2px solid var(--ws-accent); outline-offset: -2px; }
 .dd-segments input:disabled, .dd-segments input:disabled + span { cursor: default; }
+.dd-look-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.dd-look-grid label { position: relative; display: grid; gap: 6px; justify-items: center; cursor: pointer; }
+.dd-look-grid input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; z-index: 1; }
+.dd-look-page {
+  display: block; width: 100%; overflow: hidden; border-radius: 6px; background: #fff;
+  box-shadow: 0 0 0 1px var(--ws-line), 0 1px 3px rgb(0 0 0 / 8%);
+}
+.dd-look-name { color: var(--ws-muted); font: 500 13px/1.2 var(--ws-sans); }
+.dd-look-grid label:hover .dd-look-name { color: var(--ws-ink); }
+.dd-look-grid input:checked + .dd-look-page { box-shadow: 0 0 0 2px var(--ws-accent), 0 2px 8px rgb(0 0 0 / 12%); }
+.dd-look-grid input:checked ~ .dd-look-name { color: var(--ws-ink); font-weight: 600; }
+.dd-look-grid input:focus-visible + .dd-look-page { outline: 2px solid var(--ws-accent); outline-offset: 3px; }
 .dd-content { display: grid; gap: 8px; min-width: 0; }
 .dd-copy { justify-self: start; min-height: 38px; margin-bottom: 3px; }
 .dd-content-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -208,7 +222,7 @@
 .dd-export-preview { margin: 0; padding: 0; border: 1px solid var(--ws-line); border-radius: 4px; overflow: hidden; background: #fff; }
 
 @media (max-width: 480px) {
-  .dd-selectors { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .dd-selectors, .dd-selectors:has(.dd-segments > label:nth-child(3)) { grid-template-columns: minmax(0, 1fr); gap: 10px; }
   .dd-input, .dd-prompt, .dd-advanced-body .ct-field input, .dd-advanced-body .ct-field select { font-size: 16px; }
   .dd-create-button { width: 100%; }
 }

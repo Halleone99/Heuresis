@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Download, FileCheck2, TriangleAlert } from "lucide-react";
-import { articleTitle, emptyPictureFrames, type CatalogueArticle, type CatalogueVolume } from "../../lib/catalogue/model";
+import { articleTitle, emptyPictureFrames, sheetLook, type CatalogueArticle, type CatalogueVolume } from "../../lib/catalogue/model";
 import { safeFileName, savePdfFile } from "../../lib/catalogue/save";
 import { catalogueError } from "../../lib/catalogue/store";
 import { useCatalogue } from "./CatalogueData";
@@ -124,7 +124,10 @@ export function ExportDialog({ articles, title, author, volume, onClose, onFixOv
           ["logo", "Heuresis mark"], ["date", "Date"], ["source", "Source and lesson"],
           ["pageNumbers", preview.pages.length > 1 ? "Page numbers" : "Page numbers (only with more than one page)"],
           ["printFriendly", "Printer-friendly: white paper, black and white"],
-        ] as Array<[keyof DidacticaExportPrefs, string]>).map(([name, label]) => <label key={name} className="ct-check">
+        ] as Array<[keyof DidacticaExportPrefs, string]>)
+          // A one-page sheet has no mark, and a date only if one was added.
+          .filter(([name]) => !sheetLook(preview) || (name !== "logo" && (name !== "date" || articles[0].pages.some((page) => page.blocks.some((block) => block.type === "details" && block.items.some((item) => item.role === "date"))))))
+          .map(([name, label]) => <label key={name} className="ct-check">
           <input type="checkbox" checked={prefs[name]} onChange={(event) => setPref(name, event.target.checked)} /> {label}
         </label>)}
         <p className="ct-quiet">A4 · {preview.pages.length} {preview.pages.length === 1 ? "page" : "pages"}. These choices are remembered on this device; the document itself does not change.</p>

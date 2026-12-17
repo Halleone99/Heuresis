@@ -158,6 +158,27 @@ function fillRect(ctx: Ctx, left: number, top: number, width: number, height: nu
   });
 }
 
+/** A filled box with rounded corners (top left, top right, bottom right, bottom left; CSS px). */
+function fillRounded(ctx: Ctx, rect: DOMRect, radii: [number, number, number, number], colour: NonNullable<Colour>) {
+  const { width: w, height: h } = rect;
+  if (w <= 0 || h <= 0) return;
+  // As in CSS, radii that do not fit together are reduced in proportion.
+  const fit = Math.min(1, w / Math.max(1e-6, radii[0] + radii[1], radii[3] + radii[2]), h / Math.max(1e-6, radii[0] + radii[3], radii[1] + radii[2]));
+  const [a, b, c, d] = radii.map((radius) => Math.max(0, radius) * fit);
+  const k = 1 - 0.5522847498;
+  const path = [
+    `M ${a} 0`, `L ${w - b} 0`, b ? `C ${w - b * k} 0 ${w} ${b * k} ${w} ${b}` : "",
+    `L ${w} ${h - c}`, c ? `C ${w} ${h - c * k} ${w - c * k} ${h} ${w - c} ${h}` : "",
+    `L ${d} ${h}`, d ? `C ${d * k} ${h} 0 ${h - d * k} 0 ${h - d}` : "",
+    `L 0 ${a}`, a ? `C 0 ${a * k} ${a * k} 0 ${a} 0` : "", "Z",
+  ].filter(Boolean).join(" ");
+  ctx.page.drawSvgPath(path, { x: X(ctx, rect.left), y: Y(ctx, rect.top), scale: ctx.scale, color: colour.color, opacity: colour.alpha, borderWidth: 0 });
+}
+function cornerRadii(style: CSSStyleDeclaration): [number, number, number, number] {
+  return [style.borderTopLeftRadius, style.borderTopRightRadius, style.borderBottomRightRadius, style.borderBottomLeftRadius]
+    .map((value) => (value.includes("%") ? 0 : parseFloat(value) || 0)) as [number, number, number, number];
+}
+
 function paintBorders(ctx: Ctx, rect: DOMRect, style: CSSStyleDeclaration) {
   const sides = [
     ["Top", rect.left, rect.top, rect.width, "h"], ["Bottom", rect.left, rect.bottom, rect.width, "h"],
@@ -213,7 +234,9 @@ function transformText(value: string, transform: string) {
 
 type TextStyle = {
   families: string[]; weight: number; italic: boolean; sizePx: number; colour: NonNullable<Colour>;
-  letterSpacingPx: number; transform: string; decoration: { line: boolean; under: boolean; colour: NonNullable<Colour> | null };
+  letterSpacingPx: number; transform: string;
+  /** Lower-case letters are set as smaller capitals (font-variant-caps: small-caps). */
+  smallCaps: boolean; decoration: { line: boolean; under: boolean; colour: NonNullable<Colour> | null };
 };
 
 function textStyle(style: CSSStyleDeclaration, decoration: TextStyle["decoration"]): TextStyle | null {
@@ -223,7 +246,7 @@ function textStyle(style: CSSStyleDeclaration, decoration: TextStyle["decoration
   return {
     families: parseFamilies(style.fontFamily), weight, italic: style.fontStyle === "italic" || style.fontStyle.startsWith("oblique"),
     sizePx: parseFloat(style.fontSize) || 16, colour, letterSpacingPx: parseFloat(style.letterSpacing) || 0,
-    transform: style.textTransform, decoration,
+    transform: style.textTransform, smallCaps: style.fontVariantCaps === "small-caps", decoration,
   };
 }
 
@@ -243,8 +266,8 @@ function baselineOffset(face: LoadedFace, sizePx: number, rectHeight: number) {
   return best.ascent + (rectHeight - best.total) / 2;
 }
 
-async function drawRun(ctx: Ctx, text: string, rect: DOMRect, choice: FaceChoice, style: TextStyle, primary: FaceChoice | null, trailingSpace = false) {
-  const sizePt = style.sizePx * ctx.scale;
+async function drawRun(ctx: Ctx, text: string, rect: DOMRect, choice: FaceChoice, style: TextStyle, primary: FaceChoice | null, trailingSpace = false, sizeScale = 1) {
+  const sizePt = style.sizePx * ctx.scale * sizeScale;
   const metricsFace = primary ?? choice;
   const baseline = rect.top + baselineOffset(metricsFace.face, style.sizePx, rect.height);
   const x = X(ctx, rect.left);
@@ -282,6 +305,22 @@ async function primaryFace(ctx: Ctx, style: TextStyle) {
   return ctx.fonts.choose(style.families, style.weight, style.italic, 0x20).then((choice) => choice ?? ctx.fonts.choose(style.families, style.weight, style.italic, 0x61));
 }
 
+/** Size of a small capital against the capitals, where a font has none of its own (as browsers draw them). */
+const SMALL_CAPITAL = 0.7;
+/** A word as runs of letters that become small capitals and runs that stay as they are. */
+function smallCapRuns(word: string) {
+  const runs: Array<{ start: number; end: number; small: boolean }> = [];
+  let index = 0;
+  for (const char of Array.from(word)) {
+    const small = char.toLocaleUpperCase() !== char;
+    const last = runs[runs.length - 1];
+    if (last && last.small === small) last.end = index + char.length;
+    else runs.push({ start: index, end: index + char.length, small });
+    index += char.length;
+  }
+  return runs;
+}
+
 async function paintText(ctx: Ctx, node: Text, style: TextStyle, firstLetter: TextStyle | null) {
   const text = node.data;
   if (!text.trim()) return;
@@ -300,6 +339,27 @@ async function paintText(ctx: Ctx, node: Text, style: TextStyle, firstLetter: Te
     const uniform = choices.every((choice) => choice && choice.face === choices[0]?.face && choice.synthBold === choices[0]?.synthBold);
     const dropCap = firstLetter && unitIndex === 0;
     const followedBySpace = /\s/.test(text[unit.end] ?? "") && unitIndex + 1 < units.length;
+    if (style.smallCaps && rects.length <= 2 && uniform && choices[0]) {
+      const runs = smallCapRuns(raw);
+      // The drop capital is painted on its own below; the letters after it follow here.
+      if (dropCap && firstLetter) {
+        const initial = chars[0];
+        range.setStart(node, unit.start); range.setEnd(node, unit.start + initial.length);
+        const rect = Array.from(range.getClientRects()).find((item) => item.width > 0.05 && item.height > 0.05);
+        const choice = await ctx.fonts.choose(firstLetter.families, firstLetter.weight, firstLetter.italic, initial.codePointAt(0)!);
+        if (rect && choice) await drawRun(ctx, initial, rect, choice, { ...firstLetter, letterSpacingPx: 0 }, choice);
+        runs[0].start += initial.length;
+      }
+      for (const [position, run] of runs.entries()) {
+        if (run.end <= run.start) continue;
+        range.setStart(node, unit.start + run.start); range.setEnd(node, unit.start + run.end);
+        const rect = Array.from(range.getClientRects()).find((item) => item.width > 0.05 && item.height > 0.05);
+        if (!rect) continue;
+        const part = raw.slice(run.start, run.end);
+        await drawRun(ctx, run.small ? part.toLocaleUpperCase() : part, rect, choices[0], style, primary, followedBySpace && position === runs.length - 1, run.small ? SMALL_CAPITAL : 1);
+      }
+      continue;
+    }
     if (rects.length === 1 && uniform && !dropCap && choices[0]) {
       const drawn = transformText(raw, style.transform);
       const width = choices[0].face.pdf.widthOfTextAtSize(drawn, style.sizePx);
@@ -409,7 +469,7 @@ async function paintListMarker(ctx: Ctx, li: HTMLElement, style: CSSStyleDeclara
   ctx.page.drawText(marker, { x: X(ctx, contentLeft - gap) - width, y: Y(ctx, baseline), size: sizePt, font: choice.face.pdf, color: colour.color, opacity: colour.alpha });
 }
 
-async function paintElement(ctx: Ctx, element: Element, decoration: TextStyle["decoration"]) {
+async function paintElement(ctx: Ctx, element: Element, decoration: TextStyle["decoration"], dropCapital: TextStyle | null = null) {
   if (!(element instanceof HTMLElement)) return;
   if (element.classList.contains("ap-no-print")) return;
   const style = getComputedStyle(element);
@@ -444,7 +504,11 @@ async function paintElement(ctx: Ctx, element: Element, decoration: TextStyle["d
   }
   if (background) {
     const rects = inline ? Array.from(element.getClientRects()) : [element.getBoundingClientRect()];
-    for (const rect of rects) fillRect(ctx, rect.left, rect.top, rect.width, rect.height, background);
+    const radii = cornerRadii(style);
+    for (const rect of rects) {
+      if (!inline && radii.some((radius) => radius > 0)) fillRounded(ctx, rect, radii, background);
+      else fillRect(ctx, rect.left, rect.top, rect.width, rect.height, background);
+    }
   }
   if (!inline) paintBorders(ctx, element.getBoundingClientRect(), style);
   if (element.tagName === "LI") await paintListMarker(ctx, element, style);
@@ -470,7 +534,8 @@ async function paintElement(ctx: Ctx, element: Element, decoration: TextStyle["d
   }
   try {
     const text = textStyle(style, nextDecoration);
-    let firstLetter: TextStyle | null = null;
+    // The initial of a paragraph may sit inside a span (the opening words in small capitals).
+    let firstLetter: TextStyle | null = dropCapital;
     if (element.tagName === "P" && element.parentElement?.closest(".has-dropcap") && element === element.parentElement.firstElementChild) {
       const letter = getComputedStyle(element, "::first-letter");
       firstLetter = textStyle(letter, nextDecoration);
@@ -481,7 +546,7 @@ async function paintElement(ctx: Ctx, element: Element, decoration: TextStyle["d
         if (text) await paintText(ctx, child as Text, text, firstText ? firstLetter : null);
         if ((child as Text).data.trim()) firstText = false;
       } else if (child.nodeType === Node.ELEMENT_NODE) {
-        await paintElement(ctx, child as Element, nextDecoration);
+        await paintElement(ctx, child as Element, nextDecoration, firstText ? firstLetter : null);
         if ((child.textContent ?? "").trim()) firstText = false;
       }
     }

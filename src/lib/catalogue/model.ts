@@ -164,12 +164,31 @@ export type CaptionBlock = BlockBase & { type: "caption"; text: string; source: 
 export type DetailRole = "level" | "date" | "source" | "reference" | "other";
 export const DETAIL_ROLES: readonly DetailRole[] = ["level", "date", "source", "reference", "other"];
 export type DetailItem = { role: DetailRole; label: string; value: string };
+/**
+ * The designed looks of a one-page lesson sheet (Didactica). A look decides the fonts,
+ * colours, margins and arrangement of the whole document; the content stays the same,
+ * so a sheet can change from one look to another at any time.
+ */
+export type SheetLook = "clear" | "professional" | "literature";
+export const SHEET_LOOKS: ReadonlyArray<{ id: SheetLook; label: string; description: string }> = [
+  { id: "clear", label: "Clear", description: "White, with a blue-green heading for every part" },
+  { id: "professional", label: "Professional", description: "White and navy, the summary first, words in three columns" },
+  { id: "literature", label: "Literature", description: "Cream and burgundy, like a page from a novel" },
+];
+const LOOK_IDS: readonly SheetLook[] = ["clear", "professional", "literature"];
+export const isSheetLook = (value: unknown): value is SheetLook => LOOK_IDS.includes(value as SheetLook);
+/** Start of the source label of a document made from the one-page template (followed by its look). */
+export const ONE_PAGE_LABEL = "Didactica · German · One page";
+/** "tight" is the last step for a one-page sheet with a long lesson (looks only). */
+export type SheetDensity = "compact" | "tight";
 export type DetailsBlock = BlockBase & {
   type: "details"; items: DetailItem[]; mark: boolean;
   /** "mono": the document prints in black and white (no tints, the mark without its colour). */
   tone?: "mono";
   /** "compact": slightly smaller type and tighter spacing, to keep a sheet on one page. */
-  density?: "compact";
+  density?: SheetDensity;
+  /** The look of a one-page lesson sheet (see SHEET_LOOKS). */
+  look?: SheetLook;
 };
 export const DETAIL_LIMITS = { items: 8, label: 40, value: 200 } as const;
 export const LINES_RANGE = { min: 2, max: 30, default: 6 } as const;
@@ -386,7 +405,7 @@ export function normaliseBlock(raw: unknown): Block | null {
         const item = entry as Record<string, unknown>;
         return [{ role: oneOf(item.role, DETAIL_ROLES, "other"), label: str(item.label).slice(0, DETAIL_LIMITS.label), value: str(item.value).slice(0, DETAIL_LIMITS.value) }];
       });
-      return { ...base, type: "details", items, mark: row.mark !== false, ...(row.tone === "mono" ? { tone: "mono" as const } : {}), ...(row.density === "compact" ? { density: "compact" as const } : {}) };
+      return { ...base, type: "details", items, mark: row.mark !== false, ...(row.tone === "mono" ? { tone: "mono" as const } : {}), ...(row.density === "compact" || row.density === "tight" ? { density: row.density } : {}), ...(isSheetLook(row.look) ? { look: row.look } : {}) };
     }
     default:
       // A type from a newer version is kept as it is, never dropped.
@@ -409,6 +428,31 @@ export const PAGES_FORMAT = 2;
  */
 export function isStudyArticle(article: Pick<CatalogueArticle, "pages" | "source_label">) {
   return article.source_label.startsWith("Didactica") || article.pages.some((page) => page.blocks.some((block) => block.type === "details"));
+}
+/**
+ * The look of a one-page sheet, or null for every other article. It is kept in the
+ * Details block. If that was lost (a version of Heuresis from before the looks saved the
+ * document, or the line was deleted), the look it was made with is read from the label.
+ */
+export function sheetLook(article: Pick<CatalogueArticle, "pages" | "source_label">): SheetLook | null {
+  for (const page of article.pages) for (const block of page.blocks) if (block.type === "details" && block.look) return block.look;
+  if (!article.source_label.startsWith(ONE_PAGE_LABEL)) return null;
+  return SHEET_LOOKS.find((look) => article.source_label.includes(`· ${look.label}`))?.id ?? "clear";
+}
+/** The same article in another look (the Details block is added back if it was deleted). */
+export function withSheetLook<T extends Pick<CatalogueArticle, "pages">>(article: T, look: SheetLook): T {
+  let placed = false;
+  const pages = article.pages.map((page) => ({ ...page, blocks: page.blocks.map((block) => {
+    if (block.type !== "details" || placed) return block;
+    placed = true;
+    return { ...block, look };
+  }) }));
+  if (!placed && pages[0]) {
+    const details: DetailsBlock = { ...(newBlock("details") as DetailsBlock), items: [], mark: false, look };
+    const at = pages[0].blocks.findIndex((block) => block.type === "heading" && block.level === "opening") + 1;
+    pages[0] = { ...pages[0], blocks: [...pages[0].blocks.slice(0, at), details, ...pages[0].blocks.slice(at)] };
+  }
+  return { ...article, pages };
 }
 export function pagesFormat(pages: ArticlePage[]) {
   return pages.some((page) => page.blocks.some((block) => block.type === "details" || block.type === "unknown"

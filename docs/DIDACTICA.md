@@ -22,7 +22,7 @@ Catalogue already provided almost everything a lesson document needs:
 | PDF with Chinese | pdf-lib painter with embedded fonts incl. Noto Serif SC | Pinyin tone marks ā ī ě ū printed blank; fixed |
 | Preview | Reader on the designer's copy | First-page preview with export choices |
 | Save, sync, offline | Compare-and-swap saves, offline queue, device draft | — |
-| Templates | — | Four built-in templates, saved templates |
+| Templates | — | Five built-in templates (one is a one-page sheet in three looks), saved templates |
 | Structured import | DOCX import, From Notebook | Didactica Markdown (for Claude, ChatGPT…) |
 | Export preferences | Page numbers, running header per article | Mark, date, source, page numbers, printer-friendly, remembered |
 | Metadata line, writing space | — | *Details* block, *Writing lines* divider |
@@ -38,7 +38,10 @@ after `wikimedia` and the field components in `ArticlePage.tsx`; `requestAddBelo
 
 1. **Catalogue → New article → Didactica template** (inside the *Didactica* collection,
    New article opens Didactica directly).
-2. Choose **Language** and **Document type**. Didactica remembers the last template on this device.
+2. Choose **Language** and **Document type**: *One page* (German, the default), *Preparation* or
+   *Synthesis*. For *One page*, choose the **Look**: *Clear*, *Professional* or *Literature*. Each is
+   shown as the real page, with the pasted lesson as soon as there is one. Didactica remembers the
+   last choices on this device.
 3. **Copy prompt** and give it to Claude or ChatGPT with the lesson PDF or text.
 4. **Paste prepared content** with the Paste button or Ctrl/⌘+V. Didactica reads the
    lesson details, selects a recognised template named in the answer, and shows a preview.
@@ -54,6 +57,7 @@ precedence over the pasted header, followed by defaults (today’s date and Ling
 
 | Template | Sections |
 |---|---|
+| German · One page | Kurz gesagt · Das Wichtigste (with the lesson's own heading) · Wortschatz (Deutsch / English) · Grammatik (only if the lesson has it) · Redewendung · Später ergänzt (open space) |
 | German · Lesson preparation | Topic and objectives · Essential vocabulary (Deutsch / English / Note) · Useful expressions · Grammar · Questions to prepare · Notes (ruled) |
 | German · Lesson synthesis | Synthesis · Vocabulary (10–15) · Reusable expressions (3–5) · Grammar · Examples · Personal discoveries (ruled) |
 | Chinese · Lesson preparation | Vocabulary (汉字 / Pinyin / English) · Sentence structures · Practical examples (中文 / Pinyin / English) · Questions and exercises · Notes (ruled) |
@@ -72,6 +76,34 @@ copies its sections, tables (with blank rows), writing space, labels and look, w
 lesson's words, into the collection **Didactica templates**. Edit a template there like any
 article; it is offered under *Your templates* and its prompt follows its own headings.
 Templates are Catalogue articles, so they sync across devices.
+
+### The one-page sheet and its three looks (17 December 2026)
+
+A German lesson on one page, to be read on the computer, designed with Thomas. The **look** is a
+property of the Details block (`look`), so it can be changed at any time in the designer's top bar;
+the content never changes with it.
+
+| Look | Page |
+|---|---|
+| **Clear** | White, Newsreader, a blue-green italic heading for every part; summary and key points side by side |
+| **Professional** | White and navy, Source Serif 4, a double line at the top; the summary first, the key points in a row, words in three columns |
+| **Literature** | Cream and burgundy, EB Garamond, a large initial and small capitals; the words and the space for later on soft panels |
+
+- **Blocks stay ordinary.** `src/lib/didactica/sheet.ts` recognises each part (by its heading, or by
+  its form when the lesson has its own heading, such as “Warum Serien?”) and gives it a place in
+  the page's grid; `src/components/catalogue/sheets.css` sets the three looks. Sections added by
+  hand are shown like the others.
+- **Headings a look does not print** (*Kurz gesagt*, the key points, *Redewendung* in Professional and
+  Literature) stay in the document. In the designer they are noted in the margin.
+- **One page.** If a lesson is too long, the spacing becomes *Compact*, then *tight* (body text never
+  below 10.9 pt); only then does it continue on a second page. Twenty words, grammar and an idiom
+  fit in every look. When a sheet grows too long later, the designer offers **Fit on one page**.
+- **Später ergänzt** takes the rest of the page. It starts with an empty pair of words: **Tab** goes to
+  the translation, **Enter** starts a new pair (from an empty pair it leaves the table, for a free
+  note). The same keys work in every Didactica vocabulary table, so a word can also be added in
+  the middle of the *Wortschatz*. A pair left empty is not printed.
+- **Key points and idiom** are tidied on import whichever way the assistant punctuated them
+  (`tidySheetPart`): only marks change, never words.
 
 ## 4. Didactica Markdown (the import format)
 
@@ -160,6 +192,10 @@ and it refuses to clip (overflow is moved in one click first).
 - **Study tail** (`stage.tsx`, study documents only): a notes-only last page goes back onto
   the page before when at least three lines fit.
 - **Vector marks** in the PDF painter (`.ap-vector`).
+- **Rounded corners, small capitals and an initial inside a span** in the PDF painter, for the looks.
+  Pages that use none of them are painted exactly as before (compared pixel by pixel).
+- **Two font families** for the looks, Newsreader and Source Serif 4 (`@fontsource`, SIL Open Font
+  Licence), loaded only when a page uses them.
 
 ## 8. Older and newer versions (data integrity)
 
@@ -186,6 +222,11 @@ That cannot be fixed inside the old builds, so it is handled in three layers:
 
 Verified against a real build of `main` (`HEURESIS_OLD_URL`, see the test) and through the
 API exactly as an old build saves.
+
+**The look** (17 December) needs no migration. A build from before it can open and edit a one-page
+sheet; it shows it as an ordinary lesson document and drops the look when it saves. The text is safe,
+and an up-to-date build finds the look again from the document's label (`sheetLook` in `model.ts`),
+the one it was made with.
 
 ### Release order
 
@@ -219,7 +260,8 @@ Do step 1 before testing the preview with real data (the preview uses the same d
 
 ## 10. Checks
 
-- `scripts/check-didactica.mjs` (CI): templates, the format, building (every source word
+- `scripts/check-didactica.mjs` (CI): the one-page sheet (same text in every look, the plan of the
+  page, tidying, lost looks, own templates), templates, the format, building (every source word
   reaches the document), empty and partial content, saved templates, the prompt, export
   preferences, model normalisation, and guards for the two shared fixes.
 - `verification/tests/didactica.mjs` (browser, local harness): German preparation (paste,
@@ -229,9 +271,11 @@ Do step 1 before testing the preview with real data (the preview uses the same d
   (remembered), older builds (refused stripping save, ordinary articles unaffected, future
   block kept, stale draft not applied; plus a real old build with `HEURESIS_OLD_URL`),
   gallery of the four templates in colour and printer-friendly, the fast path (Ctrl+V
-  anywhere, template from the answer, Ctrl+Enter, timed), phone 412 × 915.
+  anywhere, template from the answer, Ctrl+Enter, timed), phone 412 × 915; one-page sheets (the
+  three looks with a pasted lesson, words added later, changing the look and undoing it, PDFs, a
+  lesson that is too long, an empty sheet, an own template, a save by an older build).
 - CI: both Didactica steps run even when an earlier, pre-existing failure stops the rest.
-- Fixtures: `verification/fixtures/didactica/*.md` — four sample lessons written for the
+- Fixtures: `verification/fixtures/didactica/*.md` — five sample lessons written for the
   tests (not real Lingoda material).
 
 ## 11. Limitations and open questions
@@ -244,7 +288,7 @@ Do step 1 before testing the preview with real data (the preview uses the same d
    `parseDidactica()` unchanged.
 3. **Export preferences are per device**, like the Catalogue's other view preferences.
    Moving them to the account would need a settings table.
-4. **One page is preferred, not forced.** Of the four sample lessons, the Chinese
+4. **One page is preferred, not forced** for preparations and syntheses. Of the four sample lessons, the Chinese
    preparation fits one page (Compact); the others need two, with the notes filling page 2.
 5. **Older builds** can read Didactica documents but not edit them until updated (section 8).
 6. **Found while testing, not caused here**: toasts are drawn behind the Catalogue designer
@@ -252,7 +296,9 @@ Do step 1 before testing the preview with real data (the preview uses the same d
    uses in-designer bars instead. (The CI failures seen on the first draft were fixed by
    #202; on the rebased branch every static check, the Catalogue browser suite and the
    Catalogue migration test pass.)
-7. **Future applications** (meeting preparation, E1 company research, LH Export reports)
+7. **The one-page sheet is German only.** Chinese needs a third column (pinyin) in the vocabulary of
+   each look.
+8. **Future applications** (meeting preparation, E1 company research, LH Export reports)
    can reuse the same pieces: a template file per domain, the Details block (roles other
    than lesson details), the format and the export preferences. Different visual
    identities would be a second study-sheet stylesheet keyed by a class; nothing here is
