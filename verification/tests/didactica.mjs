@@ -76,6 +76,8 @@ async function exportPdf(page, name, { setPrefs, prefsShot } = {}) {
   return path;
 }
 const pdfText = (path) => (PDF_TOOLS ? execFileSync("pdftotext", ["-layout", path, "-"], { encoding: "utf8" }) : "");
+/** The text in the order it was written into the PDF: a cell stays together when its words wrap. */
+const pdfWritten = (path) => (PDF_TOOLS ? execFileSync("pdftotext", ["-raw", path, "-"], { encoding: "utf8" }) : "");
 const pdfPages = (path) => (PDF_TOOLS ? Number(/Pages:\s+(\d+)/.exec(execFileSync("pdfinfo", [path], { encoding: "utf8" }))?.[1] ?? 0) : 0);
 const pdfFonts = (path) => (PDF_TOOLS ? execFileSync("pdffonts", [path], { encoding: "utf8" }) : "");
 const squash = (text) => text.replace(/\s+/g, "");
@@ -566,10 +568,13 @@ const scenarios = [
         const path = await exportPdf(page, `one-page-${look}`);
         if (PDF_TOOLS) {
           check(pdfPages(path) === 1, `${look}: one page in the PDF`);
-          const printed = squash(pdfText(path)).toLowerCase();
-          const missing = ["Wohnen in der Großstadt", "Arbeit, Kultur und gute", "Man braucht kein", "die Geschwindigkeitsbegrenzung, -en", "speed limit", "öffentliche", "Verkehrsmittel",
+          const printed = squash(pdfWritten(path)).toLowerCase();
+          const missing = ["Wohnen in der Großstadt", "Arbeit, Kultur und gute", "Man braucht kein Auto.", "die Geschwindigkeitsbegrenzung, -en", "speed limit", "öffentliche", "Verkehrsmittel",
             "deshalb ziehe ich um.", "jemandem fällt die Decke auf den Kopf", "cooped up at home", "der Balkon, -e", "cosy", "immo.example", "DE_B1_3042S"].filter((sample) => !printed.includes(squash(sample).toLowerCase()));
           check(!missing.length, `${look}: every part is in the PDF as text${missing.length ? ` (missing: ${missing.join("; ")})` : ""}`);
+          if (missing.length) console.log(pdfWritten(path));
+          // The plural ending stays a whole word, wherever the line breaks.
+          check(/(^|\s)-en(\s|$)/m.test(pdfWritten(path)), `${look}: plural endings are not divided`);
           check(!/Deutsch\s+English|not printed/.test(pdfText(path)), `${look}: no table header and no editing hints in the PDF`);
           check(fonts[look].test(pdfFonts(path)) && !/ no +(yes|no) +(yes|no) /.test(pdfFonts(path).split("\n").slice(2).join("\n")), `${look}: its own font, embedded`);
         }

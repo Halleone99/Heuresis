@@ -135,7 +135,7 @@
 .ap-look-clear.ap-sheet-tight .dsh-head .ap-section-title { font-size: 18.5px; }
 .ap-look-clear.ap-sheet-tight .dsh-points .ap-text-body > :is(ul, ol) { gap: 2px; }
 .ap-look-clear.ap-sheet-tight .dsh-part { --dsh-inner: 5px; }
-.ap-look-clear.ap-sheet-tight .dsh-words table[data-table-style="study"] tbody { row-gap: 4px; line-height: 1.2; }
+.ap-look-clear.ap-sheet-tight .dsh-words table[data-table-style="study"] tbody { gap: 4px 16px; line-height: 1.2; }
 .ap-look-clear.ap-sheet-tight .dsh-words table[data-table-style="study"] td:first-child { font-size: 15.5px; }
 .ap-look-clear.ap-sheet-tight .dsh-phrase .ap-text-body strong { font-size: 22px; }
 
@@ -188,7 +188,7 @@
 .ap-look-professional.ap-sheet-tight .ap-title { font-size: 38px; }
 .ap-look-professional.ap-sheet-tight .dsh-lead .ap-text-body { font-size: 17px; line-height: 1.38; }
 .ap-look-professional.ap-sheet-tight .dsh-points:not([data-callout]) { padding: 9px 0 10px; }
-.ap-look-professional.ap-sheet-tight .dsh-words table[data-table-style="study"] tbody { row-gap: 5px; line-height: 1.22; }
+.ap-look-professional.ap-sheet-tight .dsh-words table[data-table-style="study"] tbody { gap: 5px 16px; line-height: 1.22; }
 .ap-look-professional.ap-sheet-tight :is(.dsh-phrase, .dsh-text, .dsh-head-text, .dsh-head-later).dsh-start:not([data-callout]) { padding-top: 10px; }
 
 /* ================================================================= Literature */
