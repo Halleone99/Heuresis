@@ -1,3 +1,4 @@
+import { useUnsavedGuard } from "../hooks/useUnsavedGuard";
 import type { Wallpaper } from "./PageWallpaper";
 import { ArrowLeft, ArrowUpDown, BookOpen, Brain, ChevronDown, Compass, FileUp, GitFork, Link2, Pencil, Plus, Search, Settings2, Star } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
@@ -125,6 +126,9 @@ function CardEditor({ pack, card, tags, onClose, onSaved, onDeleted, onChanged, 
   const [tagIds, setTagIds] = useState<string[]>(card.tags.map((tag) => tag.id));
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
+  const choices = JSON.stringify([values, note, favourite, reviewImportant, appliedKind, interest, [...tagIds].sort()]);
+  const [savedChoices] = useState(choices);
+  const guard = useUnsavedGuard(onClose, { dirty: choices !== savedChoices, disabled: saving });
   const dialogRef = useRef<HTMLElement>(null);
   // Focus the dialog so Escape and Ctrl+Enter work at once; return focus to the table row afterwards.
   useEffect(() => {
@@ -153,14 +157,14 @@ function CardEditor({ pack, card, tags, onClose, onSaved, onDeleted, onChanged, 
   }
 
   return (
-    <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.currentTarget === event.target) onClose(); }}>
+    <div className="modal-backdrop" role="presentation" ref={guard.ref} onMouseDown={guard.onBackdropMouseDown}>
       <section ref={dialogRef} tabIndex={-1} className="card-editor-modal" role="dialog" aria-modal="true" aria-label="Edit card"
         onKeyDown={(event) => {
           if (event.nativeEvent.isComposing || event.keyCode === 229) return;
-          if (event.key === "Escape" && !saving) { event.preventDefault(); event.stopPropagation(); onClose(); }
+          if (event.key === "Escape" && !saving) { event.preventDefault(); event.stopPropagation(); guard.requestClose(); }
           if ((event.ctrlKey || event.metaKey) && event.key === "Enter") { event.preventDefault(); void save(); }
         }}>
-        <div className="editor-head"><div><p className="eyebrow">CARD</p><h2>Edit card</h2></div><div className="editor-head-actions"><button className="secondary-button" onClick={onConnections}><GitFork size={14} /> Connections</button><button className="text-button" onClick={onClose}>Close</button></div></div>
+        <div className="editor-head"><div><p className="eyebrow">CARD</p><h2>Edit card</h2></div><div className="editor-head-actions"><button className="secondary-button" onClick={onConnections}><GitFork size={14} /> Connections</button><button className="text-button" onClick={guard.requestClose}>Close</button></div></div>
         <div className="editor-fields">
           {packShape(pack) === "rule" ? <KnowledgeKindSegments value={appliedKind} onChange={setAppliedKind} disabled={saving} /> : null}
           {(pack.cardType?.field_schema ?? []).map((field) => (
@@ -182,6 +186,7 @@ function CardEditor({ pack, card, tags, onClose, onSaved, onDeleted, onChanged, 
         {message ? <div className="editor-message">{message}</div> : null}
         <div className="editor-actions"><button className="danger-button" disabled={saving} onClick={() => void remove()}>Move to Trash</button><span className="editor-shortcut-hint">{MOD_KEY}+Enter save · Esc close</span><button className="primary-button" disabled={saving} onClick={() => void save()}>{saving ? "Saving…" : "Save changes"}</button></div>
       </section>
+      {guard.element}
     </div>
   );
 }

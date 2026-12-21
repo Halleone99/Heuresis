@@ -10,7 +10,7 @@ on:
 jobs:
   regressions:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     env:
       PGBIN: /usr/lib/postgresql/16/bin
       PGHOST: /tmp
@@ -71,6 +71,17 @@ jobs:
           node tests/android-tablet.mjs
           node tests/catalogue.mjs
           bash tests/catalogue-migration.sh
+      - name: Reliability in a library of about 1,000 cards
+        if: ${{ !cancelled() }}
+        working-directory: verification
+        run: node tests/reliability.mjs
+      - name: Backup and restore round trip
+        if: ${{ !cancelled() }}
+        working-directory: verification
+        run: |
+          (cd ../restore && npm install --ignore-scripts)
+          cargo build --manifest-path native-backup/Cargo.toml
+          HEURESIS_BACKUP_NATIVE="$PWD/native-backup/target/debug/native-backup" node tests/backup-restore.mjs
       - name: Didactica lesson documents (reported even when an earlier step failed)
         if: ${{ !cancelled() }}
         working-directory: verification

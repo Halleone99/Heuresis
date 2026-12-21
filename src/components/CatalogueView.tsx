@@ -1,5 +1,5 @@
 import { ArrowLeft, BookmarkPlus, BookOpen, Brain, Search, Trash2, X } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { fieldByRole, fieldText, listAllCards, listTags, type Collection, type HeuresisTag, type PackWithType } from "../lib/heuresis";
 import { createCatalogue, deleteCatalogue, listCatalogues, updateCatalogue, type CatalogueCriteria, type CatalogueStatus, type SavedCatalogue } from "../lib/advanced";
 import { attentionScore, directionTemplates, formatSeen, isKeepMissing, isNotSeenRecently, isWeakProduction, productionPerformance, recognitionPerformance, type DirectionTemplates } from "../lib/learningSignals";
@@ -37,7 +37,9 @@ export default function CatalogueView({ collections, packs, onBack, onOpenPack }
   const [error, setError] = useState("");
   const [saveOpen, setSaveOpen] = useState(false);
   const [saveTitle, setSaveTitle] = useState("");
-  const [sessionMode, setSessionMode] = useState<"browse" | "review" | null>(null);
+  // A session keeps the cards it was opened with: a background refresh never restarts it.
+  const [openSession, setOpenSession] = useState<{ mode: "browse" | "review"; items: Item[]; title: string; templates?: Record<string, string> } | null>(null);
+  const loadedSelection = useRef("");
   const [readModeOpen, setReadModeOpen] = useState(false);
 
   const collectionPacks = useMemo(() => criteria.collectionId === "all" ? packs : packs.filter((pack) => pack.collection_id === criteria.collectionId), [criteria.collectionId, packs]);
@@ -62,22 +64,30 @@ export default function CatalogueView({ collections, packs, onBack, onOpenPack }
 
   useEffect(() => {
     let cancelled = false;
+    // The topics are read again whenever the window regains focus and after every
+    // synchronisation. Only another selection starts from an empty list; otherwise the
+    // cards on screen stay, with the scroll position, until the new ones are complete.
+    const selection = JSON.stringify([loadRetry, selectedPacks.map((pack) => pack.id)]);
+    const refreshing = loadedSelection.current === selection;
     void (async () => {
-      setLoading(true); setError(""); setItems([]);
+      if (!refreshing) { loadedSelection.current = ""; setLoading(true); setError(""); setItems([]); }
       const next: Item[] = [];
       try {
         for (let index = 0; index < selectedPacks.length; index += 1) {
           const pack = selectedPacks[index];
           const cards = await listAllCards(pack.id, (loaded, total) => {
-            if (!cancelled) setProgress(`${index} / ${selectedPacks.length} topics · ${loaded.toLocaleString()} / ${total.toLocaleString()} cards`);
+            if (!cancelled && !refreshing) setProgress(`${index} / ${selectedPacks.length} topics · ${loaded.toLocaleString()} / ${total.toLocaleString()} cards`);
           });
           if (cancelled) return;
           next.push(...cards.map((card) => ({ card, pack })));
-          setItems([...next]);
+          if (!refreshing) setItems([...next]);
         }
+        loadedSelection.current = selection;
+        if (refreshing) { setItems((current) => JSON.stringify(current) === JSON.stringify(next) ? current : next); return; }
         setProgress(selectedPacks.length ? `${selectedPacks.length} / ${selectedPacks.length} topics` : "");
       } catch (loadError) {
-        if (!cancelled) setError(loadError instanceof Error ? loadError.message : "Could not load your cards.");
+        // A failed background refresh leaves the cards already shown.
+        if (!cancelled && !refreshing) setError(loadError instanceof Error ? loadError.message : "Could not load your cards.");
       } finally { if (!cancelled) setLoading(false); }
     })();
     return () => { cancelled = true; };
@@ -133,6 +143,12 @@ export default function CatalogueView({ collections, packs, onBack, onOpenPack }
   const readModeTitle = smartPreset === "production" ? "Weak production" : activeSaved?.title ?? (criteria.packId !== "all" ? packs.find((pack) => pack.id === criteria.packId)?.title : null) ?? "Current view";
 
   const productionTemplates = useMemo(() => Object.fromEntries(Object.entries(directionsByPack).flatMap(([packId, directions]) => directions.production ? [[packId, directions.production.id]] : [])), [directionsByPack]);
+
+  function beginSession(mode: "browse" | "review") {
+    setOpenSession({ mode, items: shown,
+      title: smartPreset === "production" ? "Weak production" : activeSaved?.title ?? "Current view",
+      templates: smartPreset === "production" ? productionTemplates : undefined });
+  }
 
   async function saveCatalogue() {
     const title = saveTitle.trim();
@@ -197,8 +213,8 @@ export default function CatalogueView({ collections, packs, onBack, onOpenPack }
       <div className="intelligent-action-row">
         <select value={sortKey} onChange={(event) => setSortKey(event.target.value as SortKey)}><option value="attention">Needs attention first</option><option value="recent">Recently added</option><option value="production">Weakest production first</option><option value="alphabetical">Alphabetical</option></select>
         <button className="secondary-button" title="Continuous reading view of the selected vocabulary" disabled={!shown.length || loading} onClick={() => setReadModeOpen(true)}><BookOpen size={14} /> Read as text</button>
-        <button className="secondary-button" title="Look through individual cards without recording grades" disabled={!shown.length || loading} onClick={() => setSessionMode("browse")}><BookOpen size={14} /> Browse cards</button>
-        <button className="primary-button" title="Practise the selected cards and record your answers" disabled={!shown.length || loading} onClick={() => setSessionMode("review")}><Brain size={14} /> Review {shown.length.toLocaleString()} cards</button>
+        <button className="secondary-button" title="Look through individual cards without recording grades" disabled={!shown.length || loading} onClick={() => beginSession("browse")}><BookOpen size={14} /> Browse cards</button>
+        <button className="primary-button" title="Practise the selected cards and record your answers" disabled={!shown.length || loading} onClick={() => beginSession("review")}><Brain size={14} /> Review {shown.length.toLocaleString()} cards</button>
         <button className="secondary-button" disabled={smartPreset !== "none"} title={smartPreset !== "none" ? "Save the underlying filters after clearing the smart question." : undefined} onClick={() => setSaveOpen(true)}><BookmarkPlus size={14} /> Save this view</button>
         {activeSavedId ? <button className="text-button" onClick={() => void updateSaved()}>Update {activeSaved?.title ?? "saved"}</button> : null}
         {activeSavedId ? <button className="text-button" onClick={() => void deleteCatalogue(activeSavedId).then(async () => { setSaved(await listCatalogues()); setActiveSavedId(null); })}><Trash2 size={14} /> Delete saved</button> : null}
@@ -230,7 +246,7 @@ export default function CatalogueView({ collections, packs, onBack, onOpenPack }
 
       {saveOpen ? <div className="modal-backdrop inner-modal" onMouseDown={(event) => { if (event.currentTarget === event.target) setSaveOpen(false); }}><section className="small-modal"><p className="eyebrow">SAVE VIEW</p><h2>Keep this view.</h2><label className="field-row"><span>Name</span><input autoFocus value={saveTitle} onChange={(event) => setSaveTitle(event.target.value)} placeholder="Chinese spoken sentences" /></label><div className="modal-actions"><button className="secondary-button" onClick={() => setSaveOpen(false)}>Cancel</button><button className="primary-button" disabled={!saveTitle.trim()} onClick={() => void saveCatalogue()}>Save</button></div></section></div> : null}
       {readModeOpen ? <CatalogueReadMode title={readModeTitle} items={shown} packs={packs} onClose={() => setReadModeOpen(false)} onOpenPack={(pack) => { setReadModeOpen(false); onOpenPack(pack); }} /> : null}
-      {sessionMode ? <CatalogueSession title={smartPreset === "production" ? "Weak production" : activeSaved?.title ?? "Current view"} items={shown} mode={sessionMode} templateByPackId={smartPreset === "production" ? productionTemplates : undefined} onClose={() => setSessionMode(null)} /> : null}
+      {openSession ? <CatalogueSession title={openSession.title} items={openSession.items} mode={openSession.mode} templateByPackId={openSession.templates} onClose={() => setOpenSession(null)} /> : null}
     </section>
   );
 }

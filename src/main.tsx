@@ -97,11 +97,12 @@ import "./theme/sidebar-styles.css";
 import "./theme/finish.css";
 import "./theme/chrome.css";
 import { BootScreen } from "./components/ui/LoadingState";
+import { lazySection, SectionBoundary } from "./components/ui/SectionBoundary";
 
 // Secondary windows load their own code only when opened, so the main window
 // does not parse the Review and card-capture screens at start-up.
-const CaptureWindow = React.lazy(() => import("./components/CaptureWindow"));
-const CosmosWindow = React.lazy(() => import("./components/CosmosWindow"));
+const CaptureWindow = lazySection(() => import("./components/CaptureWindow"));
+const CosmosWindow = lazySection(() => import("./components/CosmosWindow"));
 
 const params = new URLSearchParams(window.location.search);
 markAndroidRuntime();
@@ -118,5 +119,5 @@ const content = params.get("quick") === "1"
     : <App />;
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
-  <React.StrictMode>{content}</React.StrictMode>,
+  <React.StrictMode><SectionBoundary name="Heuresis">{content}</SectionBoundary></React.StrictMode>,
 );

@@ -1,20 +1,22 @@
+import { useUnsavedGuard } from "../../hooks/useUnsavedGuard";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { MoreHorizontal, X } from "lucide-react";
 import { Portal, usePopover } from "../workspace/ui";
 
-/** The application's dialog (ws-dialog), unchanged; Escape and the backdrop close it. */
+/** The application's dialog (ws-dialog), unchanged; Escape and the backdrop close it, and ask first when typed text is unsaved. */
 export function PolyDialog({ title, onClose, children, actions }: { title: string; onClose: () => void; children: ReactNode; actions?: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
+  const guard = useUnsavedGuard(onClose);
   useEffect(() => {
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     ref.current?.querySelector<HTMLElement>("[autofocus], input, select, textarea")?.focus({ preventScroll: true });
     return () => { if (previous && document.contains(previous)) previous.focus({ preventScroll: true }); };
   }, []);
-  return <Portal><div className="ws-dialog-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+  return <Portal><div className="ws-dialog-backdrop" role="presentation" ref={guard.ref} onMouseDown={guard.onBackdropMouseDown}>{guard.element}
     <div ref={ref} className="ws-dialog" role="dialog" aria-modal="true" aria-label={title}
-      onKeyDown={(event) => { if (event.key === "Escape" && !event.defaultPrevented) { event.preventDefault(); event.stopPropagation(); onClose(); } }}>
+      onKeyDown={(event) => { if (event.key === "Escape" && !event.defaultPrevented) { event.preventDefault(); event.stopPropagation(); guard.requestClose(); } }}>
       <div className="ws-dialog-head"><h2>{title}</h2>
-        <button type="button" className="ws-icon-button" aria-label="Close" onClick={onClose}><X size={16} /></button></div>
+        <button type="button" className="ws-icon-button" aria-label="Close" onClick={guard.requestClose}><X size={16} /></button></div>
       {children}
       {actions ? <div className="ws-dialog-actions">{actions}</div> : null}
     </div>

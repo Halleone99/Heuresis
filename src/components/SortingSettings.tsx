@@ -9,7 +9,7 @@ type Draft = { name: string; shortcut: string };
 
 function emitChanged() { window.dispatchEvent(new CustomEvent(BADGE_EVENT)); }
 
-export default function SortingSettings() {
+export default function SortingSettings({ onUnsaved }: { onUnsaved?: (unsaved: boolean) => void }) {
   const [tags, setTags] = useState<HeuresisTag[]>([]);
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [newName, setNewName] = useState("");
@@ -29,6 +29,13 @@ export default function SortingSettings() {
   useEffect(() => { void load().catch(() => setNotice("Could not load sorting badges.")); }, []);
   const badges = useMemo(() => tags.filter((tag) => tag.is_badge).sort((a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name)), [tags]);
   const ordinary = useMemo(() => tags.filter((tag) => !tag.is_badge), [tags]);
+
+  const unsaved = Boolean(newName.trim() || newShortcut.trim()) || badges.some((tag) => {
+    const draft = drafts[tag.id];
+    return Boolean(draft) && (draft.name !== tag.name || draft.shortcut !== (tag.shortcut ?? ""));
+  });
+  useEffect(() => { onUnsaved?.(unsaved); }, [onUnsaved, unsaved]);
+  useEffect(() => () => onUnsaved?.(false), [onUnsaved]);
 
   async function addBadge() {
     if (!newName.trim()) return;

@@ -1,3 +1,4 @@
+import { useUnsavedGuard } from "../hooks/useUnsavedGuard";
 import { Pencil, Plus, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { fieldText, getCard, updateCard, type CardWithStats, type FieldDef, type PackWithType } from "../lib/heuresis";
@@ -170,6 +171,9 @@ export default function ReviewCardEditor({ pack, card, onClose, onSaved, onRelat
   const [blocks, setBlocks] = useState<EditableBlock[]>(() => editableBlocks(card, pack));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const edits = JSON.stringify([values, note, acceptedAnswers, appliedKind, blocks]);
+  const [savedEdits] = useState(edits);
+  const guard = useUnsavedGuard(onClose, { dirty: edits !== savedEdits, disabled: saving });
   const dialogRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -246,16 +250,16 @@ export default function ReviewCardEditor({ pack, card, onClose, onSaved, onRelat
   );
 
   return <div className="cosmos-edit-backdrop" role="presentation"
-    onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) onClose(); }}>
+    ref={guard.ref} onMouseDown={guard.onBackdropMouseDown}>{guard.element}
     <section ref={dialogRef} className="cosmos-edit-dialog" role="dialog" aria-modal="true" aria-label="Modify card"
       onKeyDown={(event) => {
         if (event.nativeEvent.isComposing || event.keyCode === 229) return;
-        if (event.key === "Escape" && !saving) { event.preventDefault(); event.stopPropagation(); onClose(); }
+        if (event.key === "Escape" && !saving) { event.preventDefault(); event.stopPropagation(); guard.requestClose(); }
         if ((event.ctrlKey || event.metaKey) && event.key === "Enter") { event.preventDefault(); event.stopPropagation(); void save(); }
       }}>
       <header className="cosmos-edit-head">
         <div><span>CARD</span><h2>Modify card</h2></div>
-        <button type="button" onClick={onClose} disabled={saving} aria-label="Close card editor"><X size={18} /></button>
+        <button type="button" onClick={guard.requestClose} disabled={saving} aria-label="Close card editor"><X size={18} /></button>
       </header>
       <div className="cosmos-edit-fields">
         {packShape(pack) === "rule" ? <KnowledgeKindSegments value={appliedKind} onChange={setAppliedKind} disabled={saving} /> : null}

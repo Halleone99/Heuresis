@@ -19,6 +19,7 @@ Each complete backup folder contains:
 - `snapshot.json`: versioned JSON of *all account rows*, including Notebook,
   archived records, mistake modes/recall, Study cards, templates, tags,
   relationships, statistics, sessions and events, Reading books/quotations,
+  titles and folders of the Docs,
   and the Heuresis page background configuration.
   `offline_recovery.entries` also contains any unsent current-account mutation
   bodies found on this device, marked for manual review; `legacy_unassigned_count`
@@ -57,7 +58,8 @@ The original database is never changed by this feature.
 - Today's backup captures one point in time; edits made after it are normally
   stored in Supabase and included in the **next day's** local backup.
 - An unsent offline edit is present only in `offline_recovery.entries`, not
-  yet in the server tables. No automatic replay/restore is currently provided.
+  yet in the server tables. It is kept there for manual recovery and is not replayed
+  by a restore.
   Older **unassigned** offline edits must still be exported separately from
   Account → Offline recovery. Never clear app data before reviewing them.
 - Study review events in the device's separate local queue and unfinished drafts
@@ -70,10 +72,11 @@ The original database is never changed by this feature.
   or externally hosted images linked from notes.
 - Backups are **not encrypted**. Keep the account folder private; use disk
   encryption and a separate encrypted off-device copy for stronger protection.
-- The format is intentionally inspectable JSON plus files. Automated
-  full-library **restore has not been implemented or tested**; do not assume
-  clicking Restore is available. Preserve multiple backups before attempting
-  manual recovery.
+- The format is intentionally inspectable JSON plus files. `docs/RESTORE.md` explains
+  how to restore it. The restore only adds what is missing and is tested end to end
+  on isolated databases; there is no Restore button in the app.
+- Work kept only on one device (Quotes 2.0, unfinished drafts) is in the account export,
+  not in the daily PC backup.
 
 ## Release verification checklist (on the actual Windows PC)
 
@@ -91,7 +94,7 @@ The original database is never changed by this feature.
    On a fresh backup day, test a held offline edit: its full body should be
    preserved in `offline_recovery` even while server sync cannot accept it,
    and no banner should appear in Notebook.
-7. Perform a test restore into a **separate** database/environment before
+7. Perform a test restore into a **separate** Supabase project (`docs/RESTORE.md`) before
    treating the backups as fully recoverable.
 
 Status: feature committed to source. Build and on-device restoration checks
@@ -99,4 +102,4 @@ must be completed separately; do not infer success just from source presence.
 
 ## Portable account export
 
-Account → Data & backup → Export all Heuresis data (also available in Offline recovery) downloads a fresh versioned JSON file, independent of today's Windows backup. It includes account tables, shared card type/template definitions, catalogue data, review corrections, author profiles, uploaded images (base64), current-account offline journal, recognised local drafts, review queues where ownership is established, and selected device preferences. Counts and absent optional tables are explicit. Failed reads/media downloads abort rather than downloading a misleading partial file. Legacy unowned writes still have a separate export. Unverified local review events are counted, not copied. Credentials, other accounts, external links, unknown settings, and unsaved in-memory work are excluded. There is no automatic restore yet. Keep the unencrypted file private; verify the file and its counts after downloading. Large media libraries may require substantial browser memory.
+Account → Data & backup → Export all Heuresis data (also available in Offline recovery) downloads a fresh versioned JSON file, independent of today's Windows backup. It includes account tables, shared card type/template definitions, catalogue data, review corrections, author profiles, uploaded images (base64), current-account offline journal, recognised local drafts, review queues where ownership is established, and selected device preferences. Counts and absent optional tables are explicit. Failed reads/media downloads abort rather than downloading a misleading partial file. Legacy unowned writes still have a separate export. Unverified local review events are counted, not copied. Credentials, other accounts, external links, unknown settings, and unsaved in-memory work are excluded. `docs/RESTORE.md` explains how to restore it. Keep the unencrypted file private; verify the file and its counts after downloading. Large media libraries may require substantial browser memory.

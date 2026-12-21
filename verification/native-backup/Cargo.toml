@@ -1,0 +1,14 @@
+# Runs the real PC backup writer (src-tauri/src/local_backup.rs, unchanged) without a window,
+# so a folder it wrote can be restored by the round-trip test. `tauri` is reduced to what it uses.
+[package]
+name = "native-backup"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+tauri = { path = "tauri" }
+serde_json = "1"
+
+[workspace]
+members = ["tauri", "tauri-macros"]

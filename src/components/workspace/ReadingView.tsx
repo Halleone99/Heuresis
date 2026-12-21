@@ -1,3 +1,4 @@
+import { useUnsavedGuard } from "../../hooks/useUnsavedGuard";
 import { useMemo, useState } from "react";
 import { BookOpen, BookPlus, CalendarDays, ChevronRight, Plus, Quote, Search, Users, X } from "lucide-react";
 import { ReadingJournal } from "./ReadingJournal";
@@ -34,6 +35,8 @@ export function ReadingView({ userId, initialArea = "library" }: { userId: strin
   const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [form, setForm] = useState<BookDraft | null>(null);
+  const formGuard = useUnsavedGuard(() => setForm(null));
+  const bookGuard = useUnsavedGuard(() => setSelectedId(null));
   const [editId, setEditId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
@@ -161,9 +164,9 @@ export function ReadingView({ userId, initialArea = "library" }: { userId: strin
       <QuotationsView userId={userId} sourceBookId={quoteSourceBookId} onOpenReading={() => selectArea("library")} embedded/>
     </div>}
     {problem && !selected && !form ? <p className="lit-feedback is-error" role="alert">{problem}</p> : null}
-    {selected ? <div className="lit-dialog-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelectedId(null); }}>
-      <section className="lit-dialog lit-book-dialog" role="dialog" aria-modal="true" aria-label={selected.title} onKeyDown={(event) => { if (event.key === "Escape") setSelectedId(null); }}>
-        <header><span className="lit-eyebrow">BOOK DETAILS</span><button className="lit-icon" onClick={() => setSelectedId(null)} aria-label="Close book details"><X size={18}/></button></header>
+    {selected ? <div className="lit-dialog-backdrop" ref={bookGuard.ref} onMouseDown={bookGuard.onBackdropMouseDown}>{bookGuard.element}
+      <section className="lit-dialog lit-book-dialog" role="dialog" aria-modal="true" aria-label={selected.title} onKeyDown={(event) => { if (event.key === "Escape") bookGuard.requestClose(); }}>
+        <header><span className="lit-eyebrow">BOOK DETAILS</span><button className="lit-icon" onClick={bookGuard.requestClose} aria-label="Close book details"><X size={18}/></button></header>
         <div className="lit-detail-intro"><BookCover book={selected} index={api.books.indexOf(selected)}/>
           <div><h2>{selected.title}</h2><p>{selected.author || "Author not recorded"}</p>
           <span className="lit-mini-label">{bookDomain(selected) || "Personal collection"} · Priority {selected.importance}</span></div></div>
@@ -183,7 +186,7 @@ export function ReadingView({ userId, initialArea = "library" }: { userId: strin
           <button className="lit-button" disabled={busy} onClick={() => {
             const match = pageValue.match(/^\s*(\d+)\s*\/\s*(\d+)\s*$/);
             if (!match) { setProblem("Use page/total, for example 45/250."); return; }
-            void execute(() => api.setProgress(selected, Number(match[1]), Number(match[2])));
+            void execute(() => api.setProgress(selected, Number(match[1]), Number(match[2])), bookGuard.settle);
           }}>Save progress</button></div>
         <div className="lit-form-actions">
           <button className="lit-button" onClick={() => { setForm({ title: selected.title, author: selected.author, status: selected.status, importance: selected.importance, finishDate: completedOn(selected) }); setEditId(selected.id); setSelectedId(null); }}>Edit book</button>
@@ -191,9 +194,9 @@ export function ReadingView({ userId, initialArea = "library" }: { userId: strin
         </div>
         {problem ? <p className="lit-feedback is-error" role="alert">{problem}</p> : null}
       </section></div> : null}
-    {form ? <div className="lit-dialog-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setForm(null); }}>
+    {form ? <div className="lit-dialog-backdrop" ref={formGuard.ref} onMouseDown={formGuard.onBackdropMouseDown}>{formGuard.element}
       <form className="lit-dialog" role="dialog" aria-modal="true" aria-label={editId ? "Edit book" : "Add book"} onSubmit={(event) => { event.preventDefault(); saveBook(); }}>
-        <header><h2>{editId ? "Edit book" : "Add to your collection"}</h2><button type="button" className="lit-icon" onClick={() => setForm(null)} aria-label="Close"><X size={18}/></button></header>
+        <header><h2>{editId ? "Edit book" : "Add to your collection"}</h2><button type="button" className="lit-icon" onClick={formGuard.requestClose} aria-label="Close"><X size={18}/></button></header>
         <label className="lit-field">Title<input required autoFocus value={form.title} onChange={(event) => setForm({ ...form, title: event.target.value })}/></label>
         <label className="lit-field">Author<input value={form.author} onChange={(event) => setForm({ ...form, author: event.target.value })}/></label>
         <div className="lit-form-row">

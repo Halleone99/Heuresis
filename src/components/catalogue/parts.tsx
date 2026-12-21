@@ -1,25 +1,27 @@
+import { useUnsavedGuard } from "../../hooks/useUnsavedGuard";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { MoreHorizontal, X } from "lucide-react";
 import { PAGE_HEIGHT_PX, PAGE_WIDTH_PX, type ArticlePage, type CatalogueArticle } from "../../lib/catalogue/model";
 import { Portal, usePopover } from "../workspace/ui";
 import { ArticlePageView, DesignerContext } from "./ArticlePage";
 
-/** A modal dialog in the application's own style; Escape and the backdrop close it. */
+/** A modal dialog in the application's own style; Escape and the backdrop close it, and ask first when typed text is unsaved. */
 export function Dialog({ title, onClose, children, actions, wide = false, label }: {
   title: ReactNode; onClose: () => void; children: ReactNode; actions?: ReactNode; wide?: boolean | "xl"; label?: string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const guard = useUnsavedGuard(onClose);
   useEffect(() => {
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const first = ref.current?.querySelector<HTMLElement>("[autofocus], input, select, textarea, button:not(.ct-dialog-close)");
     first?.focus({ preventScroll: true });
     return () => { if (previous && document.contains(previous)) previous.focus({ preventScroll: true }); };
   }, []);
-  return <Portal><div className="ws-dialog-backdrop ct-dialog-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+  return <Portal><div className="ws-dialog-backdrop ct-dialog-backdrop" role="presentation" ref={guard.ref} onMouseDown={guard.onBackdropMouseDown}>{guard.element}
     <div ref={ref} className={`ws-dialog ct-dialog ${wide === "xl" ? "is-xl" : wide ? "is-wide" : ""}`} role="dialog" aria-modal="true" aria-label={label ?? (typeof title === "string" ? title : undefined)}
-      onKeyDown={(event) => { if (event.key === "Escape" && !event.defaultPrevented) { event.preventDefault(); event.stopPropagation(); onClose(); } }}>
+      onKeyDown={(event) => { if (event.key === "Escape" && !event.defaultPrevented) { event.preventDefault(); event.stopPropagation(); guard.requestClose(); } }}>
       <div className="ws-dialog-head"><h2>{title}</h2>
-        <button type="button" className="ws-icon-button ct-dialog-close" aria-label="Close" onClick={onClose}><X size={16} /></button></div>
+        <button type="button" className="ws-icon-button ct-dialog-close" aria-label="Close" onClick={guard.requestClose}><X size={16} /></button></div>
       {children}
       {actions ? <div className="ws-dialog-actions">{actions}</div> : null}
     </div>

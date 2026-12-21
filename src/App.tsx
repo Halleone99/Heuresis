@@ -1,5 +1,5 @@
 import { activeWallpaper, PageWallpaper } from "./components/PageWallpaper";
-import { Fragment, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import {
   ArchiveRestore, BookOpen, ChevronDown, FolderTree, Home, Keyboard, Link2, LogOut, Maximize2,
@@ -8,6 +8,7 @@ import {
 import ArchiveModal from "./components/ArchiveModal";
 import AuthGate from "./components/AuthGate";
 import LoadingState, { BootScreen } from "./components/ui/LoadingState";
+import { lazySection, SectionBoundary } from "./components/ui/SectionBoundary";
 import CaptureInboxView from "./components/CaptureInboxView";
 import CatalogueView from "./components/CatalogueView";
 import CollectionsModal from "./components/CollectionsModal";
@@ -46,7 +47,7 @@ import { useCaptureReviewIds } from "./lib/captureReviewQueue";
 import { exportKnowledgeJson } from "./lib/knowledgeBackup";
 import { ensureDailyLocalBackup, exportAccountJson, localBackupStatus, supportsLocalBackup } from "./lib/localBackup";
 import { backupAgeNotice } from "./lib/backupFreshness";
-import { getOfflineSyncState, subscribeOfflineSync } from "./lib/offlineFetch";
+import { getOfflineSyncState, HeldOfflineWritesError, subscribeOfflineSync } from "./lib/offlineFetch";
 import { readSectionScroll, writeSectionScroll, type SectionScrollState } from "./lib/sectionScroll";
 import { supabase } from "./lib/supabase";
 import { synchroniseHeuresis } from "./lib/sync";
@@ -56,10 +57,10 @@ import { useAppearance } from "./lib/theme";
 import { useBackStep } from "./lib/backNavigation";
 
 // Catalogue publications are an independent store and a large editor: load on first use.
-const ArchiveSection = lazy(() => import("./components/catalogue/ArchiveSection"));
-const CatalogueSection = lazy(() => import("./components/catalogue/CatalogueSection"));
+const ArchiveSection = lazySection(() => import("./components/catalogue/ArchiveSection"));
+const CatalogueSection = lazySection(() => import("./components/catalogue/CatalogueSection"));
 // Polysemy keeps its own tables and is loaded on first use, like the Catalogue.
-const PolysemySection = lazy(() => import("./components/polysemy/PolysemySection"));
+const PolysemySection = lazySection(() => import("./components/polysemy/PolysemySection"));
 /** Sections whose content does not depend on the Notebook having loaded. */
 const NOTEBOOK_INDEPENDENT: WorkspaceSection[] = ["overview", "study", "reading", "quotations", "reference", "archive", "polysemy"];
 
@@ -299,6 +300,8 @@ function HeuresisShell({ session, section, setSection }: { session: Session; sec
       await synchroniseHeuresis();
       await reload(true);
     } catch (syncError) {
+      // Everything except the changes waiting for review was synchronised.
+      if (syncError instanceof HeldOfflineWritesError) await reload(true).catch(() => undefined);
       if (!silent) setNotice(syncError instanceof Error ? syncError.message : "Could not synchronise Heuresis.");
     } finally {
       // A failed replay may contain a held edit. The PC backup can now keep
@@ -790,6 +793,7 @@ function HeuresisShell({ session, section, setSection }: { session: Session; sec
             <button type="button" className="ws-button" onClick={() => void workspace.reload()}>Try again</button>
           </div> : null}
           {!NOTEBOOK_INDEPENDENT.includes(section) && workspace.loading && !workspace.error ? <LoadingState variant="page" /> : null}
+          <SectionBoundary key={section} name={SECTIONS.find((item) => item.id === section)?.label ?? "This page"}>
           {section === "overview" ? <OverviewView packs={packs} studyLoading={loading} studyError={error} onOpenStudy={() => { openLibrary(); setSection("study"); }} /> : null}
           {section === "notebook" && !workspace.loading && !workspace.error ? <NotebookView /> : null}
           {section === "mistakes" && !workspace.loading && !workspace.error ? <MistakeLog /> : null}
@@ -807,6 +811,7 @@ function HeuresisShell({ session, section, setSection }: { session: Session; sec
           {section === "study" && !loading && !error && view === "related" ? <RelatedCatalogueView packs={packs} collections={collections} collection={relatedCollection} onBack={openLibrary} onOpenPack={openPack} onTopicCreated={afterRelatedTopicCreated} /> : null}
           {section === "study" && !loading && !error && view === "capture-inbox" ? <CaptureInboxView packs={packs} collection={captureInboxCollection} onBack={openLibrary} onOpenPack={openPack} onOpenCapture={(pack) => openCapture(pack)} /> : null}
           {section === "study" && !loading && !error && view === "pack" && activePack ? <PackView key={activePack.id} pack={activePack} newCardsWallpaper={newCardsWallpaper} collection={activeCollection} focusCardId={focusCardId} onFocusCardShown={() => setFocusCardId(null)} onBack={openLibrary} onCapture={() => openCapture(activePack)} onSettings={() => openTopicSettings(activePack)} onChanged={() => void reload(true).catch(() => undefined)} /> : null}
+          </SectionBoundary>
         </main>
       </div>
       <nav className="mobile-workspace-nav" aria-label="Heuresis sections">

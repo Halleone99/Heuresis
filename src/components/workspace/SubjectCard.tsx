@@ -1,3 +1,4 @@
+import { useUnsavedGuard } from "../../hooks/useUnsavedGuard";
 import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import { BookOpen, ImagePlus, Pencil, Trash2, X } from "lucide-react";
 import type { KnowledgeSubject } from "../../lib/knowledgeWorkspace";
@@ -89,6 +90,8 @@ export function SubjectCard({ subject, topics, notes, detail, editable = true, o
   const [pendingImage, setPendingImage] = useState<Blob | null | undefined>(undefined);
   const [preview, setPreview] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const guard = useUnsavedGuard(() => setEditing(false), { disabled: busy, dirty: pendingImage !== undefined || draftColour !== colour });
+  const { requestClose } = guard;
   const clickTimer = useRef<number | null>(null);
   const id = useId();
 
@@ -105,10 +108,10 @@ export function SubjectCard({ subject, topics, notes, detail, editable = true, o
   useEffect(() => () => { if (clickTimer.current !== null) window.clearTimeout(clickTimer.current); }, []);
   useEffect(() => {
     if (!editing) return;
-    const keydown = (event: KeyboardEvent) => { if (event.key === "Escape" && !event.defaultPrevented) setEditing(false); };
+    const keydown = (event: KeyboardEvent) => { if (event.key === "Escape" && !event.defaultPrevented) { event.preventDefault(); requestClose(); } };
     window.addEventListener("keydown", keydown);
     return () => window.removeEventListener("keydown", keydown);
-  }, [editing]);
+  }, [editing, requestClose]);
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
 
   function beginEdit() {
@@ -171,10 +174,10 @@ export function SubjectCard({ subject, topics, notes, detail, editable = true, o
       {workspace.writable && editable ? <button type="button" className="nb-subject-edit" onClick={beginEdit}
         aria-label={`Customise ${subject.name}`} title="Customise subject"><Pencil size={14} /></button> : null}
     </div>
-    {editing ? <div className="nb-cover-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setEditing(false); }}>
+    {editing ? <div className="nb-cover-backdrop" ref={guard.ref} onMouseDown={guard.onBackdropMouseDown}>{guard.element}
       <form className="nb-cover-dialog" role="dialog" aria-modal="true" aria-label={`Edit ${subject.name}`}
         onSubmit={(event) => { event.preventDefault(); void save(); }}>
-        <div className="nb-cover-head"><strong>Edit subject</strong><button type="button" className="ws-icon-button" aria-label="Close" onClick={() => setEditing(false)}><X size={16}/></button></div>
+        <div className="nb-cover-head"><strong>Edit subject</strong><button type="button" className="ws-icon-button" aria-label="Close" onClick={guard.requestClose}><X size={16}/></button></div>
         <label htmlFor={id}>Subject name</label>
         <input id={id} autoFocus maxLength={120} value={name} onChange={(event) => setName(event.target.value)} required />
         <span className="nb-cover-label">Card colour</span>

@@ -101,7 +101,7 @@ export function Portal({ children }: { children: ReactNode }) {
 // ---------------------------------------------------------------------------
 // Confirmation dialog (promise based, keyboard accessible)
 // ---------------------------------------------------------------------------
-type ConfirmOptions = { title: string; body?: ReactNode; confirmLabel?: string; danger?: boolean };
+type ConfirmOptions = { title: string; body?: ReactNode; confirmLabel?: string; cancelLabel?: string; danger?: boolean; focusCancel?: boolean };
 export function useConfirm() {
   const [state, setState] = useState<(ConfirmOptions & { resolve: (value: boolean) => void }) | null>(null);
   const priorFocus = useRef<HTMLElement | null>(null);
@@ -131,8 +131,8 @@ export function useConfirm() {
       <h2 id="ws-confirm-title">{state.title}</h2>
       {state.body ? <div className="ws-dialog-body">{state.body}</div> : null}
       <div className="ws-dialog-actions">
-        <button type="button" className="ws-button" onClick={() => close(false)}>Cancel</button>
-        <button type="button" autoFocus className={`ws-button ${state.danger ? "is-danger" : "is-primary"}`} onClick={() => close(true)}>{state.confirmLabel ?? "Confirm"}</button>
+        <button type="button" autoFocus={state.focusCancel} className="ws-button" onClick={() => close(false)}>{state.cancelLabel ?? "Cancel"}</button>
+        <button type="button" autoFocus={!state.focusCancel} className={`ws-button ${state.danger ? "is-danger" : "is-primary"}`} onClick={() => close(true)}>{state.confirmLabel ?? "Confirm"}</button>
       </div>
     </div>
   </div></Portal> : null;
@@ -142,16 +142,17 @@ export function useConfirm() {
 // ---------------------------------------------------------------------------
 // Toasts
 // ---------------------------------------------------------------------------
+/** At the document root, so that full-screen editors and dialogs never cover a message or its Undo. */
 export function Toaster() {
   const { toasts, dismissToast } = useWorkspace();
-  return <div className="ws-toasts" role="status" aria-live="polite">
+  return <Portal><div className="ws-toasts" role="status" aria-live="polite">
     {toasts.map((toast) => <div key={toast.id} className={`ws-toast ${toast.tone === "error" ? "is-error" : ""}`}>
       {toast.tone === "error" ? <AlertTriangle size={15} /> : <Check size={15} />}
       <span>{toast.message}</span>
       {toast.action ? <button type="button" onClick={() => { toast.action?.run(); dismissToast(toast.id); }}>{toast.action.label}</button> : null}
       <button type="button" className="ws-toast-close" aria-label="Dismiss" onClick={() => dismissToast(toast.id)}><X size={13} /></button>
     </div>)}
-  </div>;
+  </div></Portal>;
 }
 
 // ---------------------------------------------------------------------------
