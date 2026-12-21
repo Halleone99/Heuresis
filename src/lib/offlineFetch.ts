@@ -51,6 +51,8 @@ const READ_RPCS = new Set([
   "heuresis_learn_overview",
   "heuresis_learn_round_state",
   "heuresis_study_activity",
+  // The Docs list. Treated as a write, it was queued on every offline visit and Docs looked empty.
+  "heuresis_catalogue_saved_files",
 ]);
 const EVENT_RPC = "heuresis_record_events";
 const POLYSEMY_CREATE_RPC = "polysemy_create_entry";
@@ -714,20 +716,56 @@ function isAlreadyAppliedInsert(method: string, status: number, responseText: st
   } catch { return false; }
 }
 
+/** The records a queued function call changes, by its id arguments. */
+const RPC_RECORDS: Record<string, string> = {
+  p_round_id: "heuresis_learn_rounds",
+  p_card_id: "heuresis_cards",
+  p_record_id: "knowledge_records",
+  p_relation_id: "heuresis_card_relations",
+  p_pack_id: "heuresis_packs",
+  p_subject_id: "knowledge_subjects",
+  p_topic_id: "knowledge_topics",
+};
+
 // Only unrelated writes may pass a permanently rejected offline operation.
 // An ID-scoped PATCH following a failed INSERT of the same record must stay queued.
-function queuedRecordKey(item: QueueRecord): string | null {
+// The first key is the record itself; a Learn answer also depends on its card.
+export function queuedRecordKeys(item: { url: string; body: string | null }): string[] {
   const table = tableName(item.url);
-  const body = objectRecord(parseJson(item.body));
+  const parsed = parseJson(item.body);
+  const body = objectRecord(parsed);
   if (!table) {
-    if (rpcName(item.url) !== POLYSEMY_CREATE_RPC) return null;
-    const id = objectRecord(body?.p_entry)?.id;
-    return typeof id === "string" ? `polysemy_entries:${id}` : null;
+    if (rpcName(item.url) === POLYSEMY_CREATE_RPC) {
+      const id = objectRecord(body?.p_entry)?.id;
+      return typeof id === "string" ? [`polysemy_entries:${id}`] : [];
+    }
+    return Object.entries(RPC_RECORDS).flatMap(([argument, target]) =>
+      typeof body?.[argument] === "string" ? [`${target}:${body[argument] as string}`] : []);
   }
   const idFilter = new URL(item.url).searchParams.get("id");
-  const id = idFilter?.startsWith("eq.") ? idFilter.slice(3) : null;
-  const bodyId = typeof body?.id === "string" ? body.id : null;
-  return id || bodyId ? `${table}:${id ?? bodyId}` : null;
+  if (idFilter?.startsWith("eq.")) return [`${table}:${idFilter.slice(3)}`];
+  const rows = Array.isArray(parsed) ? parsed.map(objectRecord) : [body];
+  return rows.flatMap((row) => typeof row?.id === "string" ? [`${table}:${row.id}`] : []);
+}
+function queuedRecordKey(item: QueueRecord): string | null {
+  return queuedRecordKeys(item)[0] ?? null;
+}
+
+/**
+ * Whether the server has examined this change and will refuse it every time.
+ * An expired session, a timeout, rate limiting or a server fault is temporary:
+ * the queue pauses there, in order, and tries again at the next synchronisation.
+ */
+export function isPermanentRefusal(status: number) {
+  return status >= 400 && status < 500 && ![401, 408, 425, 429].includes(status);
+}
+
+/** Some offline changes wait for review; everything independent of them was uploaded. */
+export class HeldOfflineWritesError extends Error {
+  constructor(readonly held: number) {
+    super(`${held} offline ${held === 1 ? "change needs" : "changes need"} attention. Other independent changes were synced; nothing was discarded.`);
+    this.name = "HeldOfflineWritesError";
+  }
 }
 
 /**
@@ -812,7 +850,8 @@ async function flushQueue(accessToken: string | null | undefined) {
   for (const [position, item] of queued.entries()) {
     if (cacheOwner() !== owner) throw new Error("Offline sync paused because the signed-in account changed.");
     const key = queuedRecordKey(item);
-    if (key && blockedRecords.has(key)) {
+    if (queuedRecordKeys(item).some((record) => blockedRecords.has(record))) {
+      if (key) blockedRecords.add(key);
       // Depends on an earlier edit of the same record that was refused: it waits
       // for review with it, rather than counting as an upload still to come.
       held += 1;
@@ -826,16 +865,17 @@ async function flushQueue(accessToken: string | null | undefined) {
       if (!response.ok) {
         const text = await response.text().catch(() => "");
         if (!isAlreadyAppliedInsert(item.method, response.status, text)) {
-          // A rejected row must not block captures and cards unrelated to it.
+          // A refused change must not block captures and cards unrelated to it, whether it
+          // was a row or a function call (card details, tags, Learn answers…).
           // Keep the original write locally for a future retry or recovery.
-          if (response.status >= 400 && response.status < 500 && response.status !== 401 && key) {
-            blockedRecords.add(key);
+          if (isPermanentRefusal(response.status)) {
+            if (key) blockedRecords.add(key);
             held += 1;
             await putRecord(QUEUE_STORE, { ...item, attempts: item.attempts + 1,
               rejected: { status: response.status, message: rejectionMessage(response.status, text), at: new Date().toISOString() } });
             continue;
           }
-          throw new Error(text || `Sync failed with HTTP ${response.status}.`);
+          throw new Error(`${rejectionMessage(response.status, text)} Your changes are kept on this device and will be tried again.`);
         }
       } else if (item.method === "PATCH" && key && revisionFilter(item.url)) {
         const row = serverRow(await response.text().catch(() => ""));
@@ -862,19 +902,26 @@ async function flushQueue(accessToken: string | null | undefined) {
     }
   }
   const pending = await refreshOfflinePendingCount();
-  if (held) throw new Error(`${held} offline ${held === 1 ? "change needs" : "changes need"} attention. Other independent changes were synced; nothing was discarded.`);
+  if (held) throw new HeldOfflineWritesError(held);
   return { sent, pending };
 }
 
-function rejectionMessage(status: number, text: string) {
-  try {
-    const parsed = JSON.parse(text) as { code?: string; message?: string };
-    // A revision-guarded edit that matched no row: the record changed elsewhere.
-    if (status === 406 || parsed.code === "PGRST116") return "The record was changed or deleted on another device before this edit could be uploaded.";
-    return parsed.message || `The server refused this change (HTTP ${status}).`;
-  } catch {
-    return status === 406 ? "The record was changed or deleted on another device before this edit could be uploaded." : `The server refused this change (HTTP ${status}).`;
-  }
+const CHANGED_ELSEWHERE = "The record was changed or deleted on another device before this edit could be uploaded.";
+/** Why the server refused a change, in words; database text is never shown as it is. */
+export function rejectionMessage(status: number, text: string) {
+  const parsed = objectRecord(parseJson(text)) as { code?: string; message?: string } | null;
+  // A revision-guarded edit that matched no row: the record changed elsewhere.
+  if (status === 406 || parsed?.code === "PGRST116") return CHANGED_ELSEWHERE;
+  const message = parsed?.message ?? "";
+  if (/^(Card unavailable|Card not found|Catalogue entry unavailable|(Source|Target) entry not found)/i.test(message)) return "The card was deleted on another device before this change could be uploaded.";
+  if (/^Mistake not found/i.test(message)) return "The mistake was deleted on another device before this change could be uploaded.";
+  if (/tags are unavailable/i.test(message)) return "A tag used here was deleted on another device before this change could be uploaded.";
+  if (parsed?.code === "23503") return "It belongs to something that was deleted on another device.";
+  if (parsed?.code === "23505") return "The same entry already exists.";
+  if (parsed?.code === "42501" || status === 403) return "This account is not allowed to make this change.";
+  // Sentences written for the reader by Heuresis's own database functions.
+  if (parsed?.code === "P0001" && message) return message;
+  return status >= 500 ? `The server could not be reached properly (HTTP ${status}).` : `The server refused this change (HTTP ${status}).`;
 }
 
 /** Number of writes made offline that have not reached the server yet. */
@@ -986,8 +1033,25 @@ function legacyReplayCheck(row: QueueRecord, owner: string): string | null {
   return null;
 }
 
+const CHANGE_LABELS: Record<string, string> = {
+  heuresis_cards: "Study card", heuresis_packs: "Study topic", heuresis_collections: "Study collection",
+  heuresis_tags: "Tag", heuresis_study_templates: "Study direction", heuresis_sessions: "Study session",
+  knowledge_records: "Note, lesson or mistake", knowledge_topics: "Notebook topic", knowledge_subjects: "Notebook subject",
+  knowledge_practice_events: "Mistake practice", catalogue_articles: "Catalogue article",
+  polysemy_entries: "Polysemy entry", polysemy_memberships: "Polysemy entry",
+  capital_reading_items: "Book", capital_reading_quotes: "Quotation",
+  heuresis_patch_card_data: "Card details", heuresis_set_card_tags: "Card tags", heuresis_set_card_retention: "Card: Learning or Reference",
+  heuresis_connect_cards: "Connection", heuresis_add_related_word: "Connection", heuresis_remove_related_relation: "Connection",
+  heuresis_set_relation_type: "Connection", heuresis_promote_related_card: "Connection", heuresis_reorder_collections: "Order of collections",
+  heuresis_import_cards: "Imported cards", heuresis_import_cards_with_tags: "Imported cards", heuresis_update_imported_cards: "Imported cards",
+  heuresis_learn_begin_round_v2: "Learn round", heuresis_learn_record_attempt_v2: "Learn answer",
+  heuresis_learn_accept_answer: "Learn answer", heuresis_learn_mark_corrected: "Learn answer",
+  heuresis_record_knowledge_recall: "Mistake practice", heuresis_edit_saved_file: "Document title or folder",
+  polysemy_create_entry: "Polysemy entry",
+};
 function legacyTarget(row: QueueRecord): string {
-  return tableName(row.url) ?? (rpcName(row.url) ? `RPC: ${rpcName(row.url)}` : "Unknown action");
+  const name = tableName(row.url) ?? rpcName(row.url);
+  return name ? CHANGE_LABELS[name] ?? name : "Unknown action";
 }
 
 export async function listLegacyOfflineWrites(): Promise<LegacyOfflineWrite[]> {

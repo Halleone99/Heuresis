@@ -1,3 +1,4 @@
+import { useUnsavedGuard } from "../../hooks/useUnsavedGuard";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Layers, X } from "lucide-react";
 import { createCard, listCollections, listPacks, type Collection, type PackWithType } from "../../lib/heuresis";
@@ -70,6 +71,7 @@ export function FlashcardDialog({ entry, onClose }: { entry: KnowledgeEntry; onC
   }, [entry.id]);
 
   const pack = packs.find((item) => item.id === packId) ?? null;
+  const guard = useUnsavedGuard(onClose, { disabled: saving });
   const packCollection = pack ? collections.find((collection) => collection.id === pack.collection_id) ?? null : null;
   const packLanguage = packCollection ? languageFromCollection(packCollection) : null;
   const languageMismatch = Boolean(noteLanguage && packLanguage && noteLanguage !== packLanguage);
@@ -89,16 +91,16 @@ export function FlashcardDialog({ entry, onClose }: { entry: KnowledgeEntry; onC
     finally { setSaving(false); }
   }
 
-  return <Portal><div className="ws-dialog-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+  return <Portal><div className="ws-dialog-backdrop" role="presentation" ref={guard.ref} onMouseDown={guard.onBackdropMouseDown}>{guard.element}
     <form ref={formRef} tabIndex={-1} className="ws-dialog is-wide" role="dialog" aria-modal="true" aria-labelledby="fc-title"
       onSubmit={(event) => { event.preventDefault(); void save(); }}
       onKeyDown={(event) => {
-        if (event.key === "Escape") { event.preventDefault(); onClose(); }
+        if (event.key === "Escape") { event.preventDefault(); guard.requestClose(); }
         if ((event.ctrlKey || event.metaKey) && event.key === "Enter") { event.preventDefault(); void save(); }
       }}>
       <div className="ws-dialog-head">
         <h2 id="fc-title"><Layers size={17} /> Make a flashcard</h2>
-        <button type="button" className="ws-icon-button" aria-label="Close" onClick={onClose}><X size={16} /></button>
+        <button type="button" className="ws-icon-button" aria-label="Close" onClick={guard.requestClose}><X size={16} /></button>
       </div>
       <p className="ws-muted">Create a Study card from this note. The original note stays unchanged.</p>
       {loading ? <div className="ws-loading"><span className="ws-spinner" /> Loading Study topics…</div> : !packs.length

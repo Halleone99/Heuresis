@@ -2,7 +2,7 @@ import { listArchivedPacks, listCatalogues } from "./advanced";
 import { cacheHeuresisCardImages, heuresisCardImagePaths } from "./cardMedia";
 import { listCardTypes, listCollections, listPacks, listTags, listAllCards } from "./heuresis";
 import { getLearningCounts } from "./learning";
-import { flushOfflineRequests, markOfflineSyncComplete, refreshOfflinePendingCount, setOfflineSyncError, setOfflineSyncing } from "./offlineFetch";
+import { flushOfflineRequests, HeldOfflineWritesError, markOfflineSyncComplete, refreshOfflinePendingCount, setOfflineSyncError, setOfflineSyncing } from "./offlineFetch";
 import { listRelatedCatalogue, listRelatedCards, listRelatedCounts } from "./related";
 import { listStructureTemplates } from "./settingsData";
 import { flushStudyEvents, loadStudySetup, retryParkedStudyEvents } from "./study";
@@ -28,7 +28,13 @@ export async function synchroniseHeuresis(): Promise<SynchroniseResult> {
 
     // Replay ordinary offline writes first. Sessions are deliberately queued here
     // before review events, so their foreign keys exist before event replay.
-    await flushOfflineRequests(accessToken);
+    // A refused change waits for review; review results and the rest of the library still synchronise.
+    let held: HeldOfflineWritesError | null = null;
+    try { await flushOfflineRequests(accessToken); }
+    catch (error) {
+      if (!(error instanceof HeldOfflineWritesError)) throw error;
+      held = error;
+    }
     await retryParkedStudyEvents().catch(() => undefined);
     await flushStudyEvents().catch(() => undefined);
 
@@ -65,6 +71,7 @@ export async function synchroniseHeuresis(): Promise<SynchroniseResult> {
     // secondary screen and never visits Library during this session.
     void collections;
     markOfflineSyncComplete();
+    if (held) throw held;
     return { packs: packs.length + archived.length, cards: cardCount, pending: await refreshOfflinePendingCount() };
   } catch (error) {
     const message = error instanceof Error ? error.message : "Could not synchronise Heuresis.";

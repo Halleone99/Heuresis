@@ -9,3 +9,7 @@ node_modules/
 screenshots/
 tests/state.json
 storage/
+storage-*/
+.*.postgrest.conf
+native-backup/target/
+native-backup/Cargo.lock

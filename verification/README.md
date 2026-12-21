@@ -196,6 +196,29 @@ that already holds Notebook and Study data, and proves that every existing table
 policy is byte-for-byte unchanged, that a second run changes nothing, and that articles and
 images are visible and changeable only by their owner.
 
+`tests/reliability.mjs` (also in CI) holds one scenario for each fault of the audit of 21 December
+2026, in a library of about 1,000 cards. It starts its own database, API and app
+(`tests/backend.mjs`), so nothing else needs to run except PostgreSQL from `setup.sh`.
+
+| Scenario | Proves |
+|---|---|
+| 1 Made again | a repeated mistake is recorded once |
+| 2 a refused change | edits, a note and a review finished offline all arrive although one change is refused; the refused ones are listed in plain words, can be saved and discarded |
+| 2 an interrupted upload | a server fault leaves changes waiting instead of refusing them; the next synchronisation delivers them |
+| 3 a section that cannot be loaded | Catalogue, Docs and Polysemy: the app stays, says what happened, and Try again works; also offline |
+| 4 messages and Undo | visible and usable above the article designer |
+| 5 All cards | list, scroll position and an open session survive returning to the window and a synchronisation; changes from elsewhere still arrive |
+| 6 Docs offline | the documents stay listed and nothing false waits to upload |
+| 7 typed text | fourteen dialogs: a click beside them, Escape and the close button ask first; untouched dialogs close at once; saving never asks |
+
+`HEURESIS_APP=<another checkout> node tests/reliability.mjs` runs the same scenarios against that
+version: on the release of 21 December (`c102a45`) scenarios 2 to 7 fail. Scenario 1 passes there,
+because that fault was a migration missing on the live database, not an error in the code.
+
+`tests/backup-restore.mjs` (also in CI) is the round trip described in `docs/RESTORE.md`. It needs
+`npm install` in `restore/`. With `HEURESIS_BACKUP_NATIVE` set to the program built from
+`native-backup/` (`cargo build`), the PC backup is written by the real `local_backup.rs`.
+
 `tests/desktop-unchanged.mjs` is the matching proof for Windows: it captures the same
 Study screens (topic, Sort, Adjust, Browse, Review before and after reveal) in this build
 and in a reference build, for a 1440 px and a 1200 px Windows window and a Windows

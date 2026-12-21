@@ -20,6 +20,7 @@ const READ_RPCS = new Set([
   "heuresis_learn_overview",
   "heuresis_learn_round_state",
   "heuresis_study_activity",
+  "heuresis_catalogue_saved_files",
 ]);
 
 const url = import.meta.env.VITE_SUPABASE_URL?.trim() || PERSONAL_OS_SUPABASE_URL;

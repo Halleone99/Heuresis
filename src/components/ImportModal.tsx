@@ -1,5 +1,6 @@
 import { FileUp, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useUnsavedGuard } from "../hooks/useUnsavedGuard";
 import { ensureTag, importCardsWithTagsProgress } from "../lib/advanced";
 import { listTags, type HeuresisTag, type PackWithType } from "../lib/heuresis";
 import { saveImportStudyLayout } from "../lib/importLayout";
@@ -42,6 +43,7 @@ export default function ImportModal({ pack, onClose, onDone }: Props) {
   const [selectedTagIds, setSelectedTagIds] = useState<string[]>([]);
   const [progress, setProgress] = useState({ done: 0, total: 0 });
   const [saveLayout, setSaveLayout] = useState(true);
+  const guard = useUnsavedGuard(onClose, { disabled: busy });
   const parsed = useMemo(() => parse(text), [text]);
   const schema = pack.cardType?.field_schema ?? [];
 
@@ -117,13 +119,14 @@ export default function ImportModal({ pack, onClose, onDone }: Props) {
         });
       }
       setMessage(`${count} card${count === 1 ? "" : "s"} imported${saveLayout && layout.front.length && layout.back.length ? " · review layout saved" : ""}.`);
+      guard.settle();
       await onDone();
     } catch (error) { setMessage(error instanceof Error ? error.message : "Import failed."); }
     finally { setBusy(false); }
   }
 
-  return <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.currentTarget === event.target) onClose(); }}><section className="import-modal" role="dialog" aria-modal="true">
-    <header className="settings-head"><div><p className="eyebrow">IMPORT</p><h2>{pack.title}</h2></div><button className="icon-button" onClick={onClose}><X size={17} /></button></header>
+  return <div className="modal-backdrop" role="presentation" ref={guard.ref} onMouseDown={guard.onBackdropMouseDown}><section className="import-modal" role="dialog" aria-modal="true">
+    <header className="settings-head"><div><p className="eyebrow">IMPORT</p><h2>{pack.title}</h2></div><button className="icon-button" aria-label="Close" onClick={guard.requestClose}><X size={17} /></button></header>
     <p className="import-intro">Import CSV, TSV or semicolon-separated text. Field keys or visible labels are matched automatically. A column named Lesson, Tag or Tags is imported as card tags.</p>
     <input ref={fileRef} className="hidden-file" type="file" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain" onChange={(event) => void readFile(event.target.files?.[0])} />
     <div className="settings-actions"><button className="secondary-button" onClick={() => fileRef.current?.click()}><FileUp size={14} /> Choose file</button></div>
@@ -134,6 +137,6 @@ export default function ImportModal({ pack, onClose, onDone }: Props) {
     {missingRequired.length ? <div className="settings-note error">Missing required column{missingRequired.length === 1 ? "" : "s"}: {missingRequired.join(", ")}.</div> : null}
     {busy && progress.total ? <div className="settings-note">Importing {progress.done.toLocaleString()} / {progress.total.toLocaleString()}…</div> : null}
     {message ? <div className={message.includes("imported") ? "settings-note success" : "settings-note error"}>{message}</div> : null}
-    <div className="topic-modal-footer"><span>{usableRows.length ? `${usableRows.length} rows ready` : "No rows ready"}</span><button className="secondary-button" onClick={onClose}>Close</button><button className="primary-button" disabled={busy || !usableRows.length || Boolean(missingRequired.length)} onClick={() => void runImport()}>{busy ? "Importing…" : `Import ${usableRows.length || ""}`}</button></div>
-  </section></div>;
+    <div className="topic-modal-footer"><span>{usableRows.length ? `${usableRows.length} rows ready` : "No rows ready"}</span><button className="secondary-button" onClick={guard.requestClose}>Close</button><button className="primary-button" disabled={busy || !usableRows.length || Boolean(missingRequired.length)} onClick={() => void runImport()}>{busy ? "Importing…" : `Import ${usableRows.length || ""}`}</button></div>
+  </section>{guard.element}</div>;
 }

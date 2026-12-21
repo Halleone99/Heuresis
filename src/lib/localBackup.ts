@@ -38,7 +38,7 @@ export const BACKUP_TABLES = [
  * Until a migration is applied on the server its tables do not exist; the backup then
  * records them as absent instead of failing, so the rest of the library is still saved.
  */
-export const OPTIONAL_BACKUP_TABLES = ["catalogue_subjects", "catalogue_volumes", "catalogue_articles", "catalogue_folders", "heuresis_learn_rounds", "heuresis_learn_attempts", "heuresis_review_corrections", "heuresis_reading_author_profiles", "heuresis_highlight_rules", "heuresis_review_mistakes", "polysemy_collections", "polysemy_entries", "polysemy_memberships", "polysemy_columns"] as const;
+export const OPTIONAL_BACKUP_TABLES = ["catalogue_subjects", "catalogue_volumes", "catalogue_articles", "catalogue_folders", "heuresis_learn_rounds", "heuresis_learn_attempts", "heuresis_review_corrections", "heuresis_reading_author_profiles", "heuresis_highlight_rules", "heuresis_review_mistakes", "polysemy_collections", "polysemy_entries", "polysemy_memberships", "polysemy_columns", "heuresis_document_folders", "heuresis_document_details", "heuresis_catalogue_drive_receipts"] as const;
 
 function isMissingTable(error: { code?: string; message?: string }): boolean {
   return error.code === "PGRST205" || error.code === "42P01" || /could not find the table|does not exist|schema cache/i.test(error.message ?? "");
@@ -87,6 +87,9 @@ async function entireTable(table: string, userId: string, optional = false): Pro
       heuresis_pack_stats: ["pack_id"],
       page_backgrounds: ["page_key"],
       heuresis_learn_attempts: ["round_id", "position"],
+      heuresis_document_folders: ["name"],
+      heuresis_document_details: ["path"],
+      heuresis_catalogue_drive_receipts: ["path"],
     };
     const keys = sortKeys[table] ?? ["id"];
     let ordered = query.order(keys[0], { ascending: true });
@@ -239,7 +242,7 @@ export function ensureDailyLocalBackup(userId: string): Promise<BackupResult> {
         ...offlineAtStart,
         note: "Device-only unsent changes for manual recovery. Not merged into server tables or automatically replayed. Older unassigned edits remain in Offline recovery on the original device.",
       },
-      note: "Server library plus any current-account unsent edits. Private data. Read-only until a separately tested restore tool is provided.",
+      note: "Server library plus any current-account unsent edits. Private data. docs/RESTORE.md in the Heuresis repository explains how to restore it.",
     };
     await invoke("local_backup_begin", { userId, day, snapshot });
     for (const path of mediaPaths) await writeMedia(userId, day, path);
@@ -269,7 +272,7 @@ export function deviceRecoveryForExport(userId: string, tables: Record<string, T
     const value = localStorage.getItem(key);
     if (value === null) continue;
     if (key === `heuresis.workspace.memory.v2:${userId}` || key === `heuresis.capture.draft.v2:${userId}` ||
-      key === `heuresis.capture.draft.v2:${userId}:floating` || key.startsWith(`heuresis.doc.draft.v2:${userId}:`)) scoped[key] = value;
+      key === `heuresis.capture.draft.v2:${userId}:floating` || key === `heuresis.quotes2.v1.${userId}` || key.startsWith(`heuresis.doc.draft.v2:${userId}:`)) scoped[key] = value;
     else if (knownPreferences.has(key) || (key.startsWith("heuresis.review.prefs.v1:") && packIds.has(key.slice("heuresis.review.prefs.v1:".length)))) preferences[key] = value;
   }
   function queue(key: string): TableRow[] {
@@ -343,6 +346,6 @@ export async function exportAccountJson(userId: string): Promise<string> {
     offline_recovery: offlineAtStart, device_recovery: recovery,
     limitations: ["Other accounts and unassigned legacy writes are excluded; export legacy writes separately.",
       "External linked files, credentials, unknown local-only settings and in-memory drafts are not included.",
-      "This is a multi-read snapshot, not a transactional database dump; automated restore is not available."],
+      "This is a multi-read snapshot, not a transactional database dump. docs/RESTORE.md explains how to restore it."],
   }, null, 2);
 }

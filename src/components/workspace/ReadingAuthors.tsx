@@ -1,3 +1,4 @@
+import { useUnsavedGuard } from "../../hooks/useUnsavedGuard";
 import { useConfirm } from "./ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { BookOpen, BookPlus, ChevronLeft, ChevronRight, ImagePlus, Pencil, Plus, Search, Trash2, UserRoundPlus, Users, X } from "lucide-react";
@@ -158,6 +159,7 @@ export function ReadingAuthors({ userId, books, quotes, onOpenBook, onAddBook, o
     if (choice.kind === "upload") URL.revokeObjectURL(choice.preview);
     setEditing(null); setError(""); setCandidates([]);
   }
+  const guard = useUnsavedGuard(close, { disabled: busy, dirty: choice.kind !== "keep" });
   async function save() {
     if (!editing || busy) return;
     const cleaned = name.trim().replace(/\s+/g, " ");
@@ -321,9 +323,9 @@ export function ReadingAuthors({ userId, books, quotes, onOpenBook, onAddBook, o
         </div>
       </section>
     </div> : null}
-    {editing ? <div className="lit-dialog-backdrop" onMouseDown={event => { if (event.target === event.currentTarget && !busy) close(); }}>
+    {editing ? <div className="lit-dialog-backdrop" ref={guard.ref} onMouseDown={guard.onBackdropMouseDown}>{guard.element}
       <form className="lit-dialog ra-dialog" role="dialog" aria-modal="true" aria-label={editing === "new" ? "Add author" : "Edit author"} onSubmit={event => { event.preventDefault(); void save(); }}>
-        <header><h2>{editing === "new" ? "Add author" : "Edit author"}</h2><button type="button" className="lit-icon" aria-label="Close" onClick={close} disabled={busy}><X size={18}/></button></header>
+        <header><h2>{editing === "new" ? "Add author" : "Edit author"}</h2><button type="button" className="lit-icon" aria-label="Close" onClick={guard.requestClose} disabled={busy}><X size={18}/></button></header>
         <label className="lit-field">Author name<input required maxLength={200} autoFocus value={name} onChange={event => setName(event.target.value)}/></label>
         <label className="lit-field">Short description (optional)<input maxLength={1000} value={description} onChange={event => setDescription(event.target.value)} placeholder="Philosophy, absurdism, literature"/></label>
         <div className="ra-picker">

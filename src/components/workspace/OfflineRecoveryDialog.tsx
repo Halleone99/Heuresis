@@ -169,13 +169,13 @@ function HeldWrites() {
   }
   return <section className="held-recovery" aria-labelledby="held-recovery-title">{confirmElement}
     <h3 id="held-recovery-title">Changes the server refused ({rows.length})</h3>
-    <p>These are your own offline edits. They were not uploaded because the record changed or was deleted on another device in the meantime, so nothing was overwritten. Open the note to restore your version from this device, or export these edits before discarding them.</p>
+    <p>These are your own offline edits. They were not uploaded, usually because the record was changed or deleted on another device in the meantime, so nothing was overwritten. Everything independent of them was uploaded. Open a note to restore your version from this device, or export these edits before discarding them.</p>
     <div className="legacy-recovery-list">
       {rows.map((row) => <label className="legacy-recovery-entry" key={row.id}>
         <input type="checkbox" disabled={busy} checked={selected.includes(row.id)}
           onChange={(event) => setSelected((current) => event.target.checked ? [...current, row.id] : current.filter((id) => id !== row.id))}/>
         <div className="legacy-recovery-entry-body">
-          <div className="legacy-recovery-row"><strong>{row.target}</strong><span>{row.method} · {new Date(row.createdAt).toLocaleString()}</span></div>
+          <div className="legacy-recovery-row"><strong>{row.target}</strong><span>{new Date(row.createdAt).toLocaleString()}</span></div>
           <small>{row.message}</small>
           <details onClick={(event) => event.stopPropagation()}><summary>Inspect the edit</summary><pre>{row.preview || "No request body"}</pre></details>
         </div>

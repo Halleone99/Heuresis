@@ -13,7 +13,7 @@ const filesIn = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((entr
 // ---------------------------------------------------------------- structure and separation
 const app = read("src/App.tsx");
 assert.match(app, /label: "Catalogue"/, "the section keeps its name");
-assert.match(app, /lazy\(\(\) => import\("\.\/components\/catalogue\/CatalogueSection"\)\)/, "the Catalogue is its own lazily loaded section");
+assert.match(app, /lazy(?:Section)?\(\(\) => import\("\.\/components\/catalogue\/CatalogueSection"\)\)/, "the Catalogue is its own lazily loaded section");
 assert.match(app, /section === "reference"[\s\S]{0,200}<CatalogueSection/, "the Catalogue section renders the new studio");
 for (const removed of [
   "src/components/workspace/ReferenceLibrary.tsx", "src/components/workspace/ReferenceView.tsx",
@@ -34,7 +34,8 @@ assert.doesNotMatch(read("src/components/workspace/NotebookSidebarTree.tsx"), /c
 // with heuresis_. It is allowed by name only, after proving it belongs to Docs: created
 // by the Docs migration, with no link to Notebook or Study rows, and used by no
 // Notebook or Study code. Every other knowledge_, heuresis_ and capital_ table stays
-// off-limits to Catalogue code.
+// off-limits to Catalogue code. The backup reads every table of the account, Docs included.
+const BACKUP_FILE = join("src", "lib", "localBackup.ts");
 const DOCS_OWNED_TABLES = new Map([["heuresis_document_folders", "20261203223000_document_titles_and_folders.sql"]]);
 const migrationNames = readdirSync("supabase/migrations");
 const catalogueFiles = [...filesIn("src/components/catalogue"), ...filesIn("src/lib/catalogue")].filter((file) => /\.tsx?$/.test(file));
@@ -44,7 +45,7 @@ for (const [table, migrationName] of DOCS_OWNED_TABLES) {
   const definition = read(join("supabase/migrations", migrationName)).match(new RegExp(`create table public\\.${table} \\(([\\s\\S]*?)\\);`))?.[1] ?? "";
   assert.ok(definition, `${table} has a readable definition`);
   assert.doesNotMatch(definition, /references public\.(knowledge_|heuresis_|capital_)/, `${table} keeps no link to Notebook or Study rows`);
-  for (const file of sources.filter((path) => /\.tsx?$/.test(path) && !catalogueFiles.includes(path))) {
+  for (const file of sources.filter((path) => /\.tsx?$/.test(path) && !catalogueFiles.includes(path) && path !== BACKUP_FILE)) {
     assert.doesNotMatch(read(file), new RegExp(`["']${table}["']`), `${table} belongs to Docs, not to ${file}`);
   }
 }

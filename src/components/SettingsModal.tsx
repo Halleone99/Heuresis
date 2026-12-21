@@ -1,5 +1,6 @@
 import { activeWallpaper, PageWallpaper } from "./PageWallpaper";
 import { useDialogEscape } from "../hooks/useDialogEscape";
+import { useUnsavedGuard } from "../hooks/useUnsavedGuard";
 import { useTopicBrowserOptions } from "../lib/topicBrowserPrefs";
 import { ImagePlus, RotateCcw, Trash2, X, ChevronDown, Check, Volume2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type MouseEvent, type DragEvent } from "react";
@@ -537,14 +538,21 @@ export default function SettingsModal({ userId, backgrounds, packs, collections,
     return "appearance";
   });
   useEffect(() => { try { localStorage.setItem("heuresis.settings.tab.v1", tab); } catch { /* optional */ } }, [tab]);
-  const dialogRef = useDialogEscape(onClose, tab !== "cards" && tab !== "sorting");
+  // Most settings save themselves; Sorting and Cards & directions have their own Save buttons.
+  const [unsaved, setUnsaved] = useState(false);
+  const guard = useUnsavedGuard(onClose, { dirty: unsaved, trackText: false });
+  const dialogRef = useDialogEscape(guard.requestClose);
+  function openTab(next: typeof tab) {
+    if (next === tab) return;
+    void guard.confirmDiscard().then((discard) => { if (discard) { setUnsaved(false); setTab(next); } });
+  }
   return (
-    <div className="modal-backdrop settings-layer" role="presentation" onMouseDown={(event) => { if (event.currentTarget === event.target) onClose(); }}>
+    <div className="modal-backdrop settings-layer" role="presentation" ref={guard.ref} onMouseDown={guard.onBackdropMouseDown}>
       <section ref={dialogRef} className="settings-modal settings-modal-wide" role="dialog" aria-modal="true" aria-label="Heuresis settings">
-        <header className="settings-head"><h2>Settings</h2><button type="button" className="icon-button" autoFocus onClick={onClose} aria-label="Close settings"><X size={19} /></button></header>
+        <header className="settings-head"><h2>Settings</h2><button type="button" className="icon-button" autoFocus onClick={guard.requestClose} aria-label="Close settings"><X size={19} /></button></header>
         <nav className="settings-tabs" aria-label="Settings sections">
           {SETTINGS_SECTIONS.map((item) => <button key={item.id} type="button" aria-pressed={tab === item.id}
-            onClick={() => setTab(item.id)}>{item.label}</button>)}
+            onClick={() => openTab(item.id)}>{item.label}</button>)}
         </nav>
         <div key={tab} className="settings-body">
           {tab === "appearance" ? <AppearanceSettings /> : null}
@@ -555,13 +563,14 @@ export default function SettingsModal({ userId, backgrounds, packs, collections,
           {tab === "quotes" ? <QuotesSettings /> : null}
           {tab === "polysemy" ? <PolysemySettings /> : null}
           {tab === "audio" ? <AudioSettings /> : null}
-          {tab === "sorting" ? <SortingSettings /> : null}
-          {tab === "cards" ? <StructureSettings packs={packs} collections={collections} onChanged={onDataChanged} /> : null}
+          {tab === "sorting" ? <SortingSettings onUnsaved={setUnsaved} /> : null}
+          {tab === "cards" ? <StructureSettings packs={packs} collections={collections} onChanged={onDataChanged} onUnsaved={setUnsaved} confirmDiscard={guard.confirmDiscard} /> : null}
         </div>
         <footer className="heuresis-build-meta">
           {buildPlatform()} · source <code title={BUILD_COMMIT}>{BUILD_COMMIT === "unknown" ? "unknown revision" : BUILD_COMMIT.slice(0, 8)}</code>
         </footer>
       </section>
+      {guard.element}
     </div>
   );
 }

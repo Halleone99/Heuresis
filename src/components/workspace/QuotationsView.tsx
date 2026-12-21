@@ -1,3 +1,4 @@
+import { useUnsavedGuard } from "../../hooks/useUnsavedGuard";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, ArrowUpRight, Pencil, Plus, Quote, Search, Trash2, X } from "lucide-react";
 import { useReadingLibrary, type QuoteDraft, type ReadingBook, type SavedQuote } from "../../lib/readingBridge";
@@ -59,6 +60,7 @@ function ClassicQuotationsView({ userId, sourceBookId, onOpenReading, embedded =
   const [selectedKey, setSelectedKey] = useState<string | null>(sourceBookId ? "book:" + sourceBookId : null);
   const [lastCollection, setLastCollection] = useState<QuoteCollection | null>(null);
   const [form, setForm] = useState<QuoteDraft | null>(null);
+  const guard = useUnsavedGuard(() => setForm(null));
   const [editId, setEditId] = useState<string | null>(null);
   useEffect(() => { if (sourceBookId) setViewMode("book"); setSelectedKey(sourceBookId ? "book:" + sourceBookId : null); }, [sourceBookId]);
   const [error, setError] = useState("");
@@ -259,9 +261,9 @@ function ClassicQuotationsView({ userId, sourceBookId, onOpenReading, embedded =
           </section>}
       </>}
     {!embedded ? <p className="lit-footnote">Shared with your Personal OS reading collection. <button onClick={onOpenReading}>Open Reading</button></p> : null}
-    {form ? <div className="lit-dialog-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setForm(null); }}>
+    {form ? <div className="lit-dialog-backdrop" ref={guard.ref} onMouseDown={guard.onBackdropMouseDown}>{guard.element}
       <form className="lit-dialog" role="dialog" aria-modal="true" aria-label={editId ? "Edit quotation" : "Add quotation"} onSubmit={(event) => { event.preventDefault(); void save(); }}>
-        <header><h2>{editId ? "Edit quotation" : "Save a quotation"}</h2><button type="button" className="lit-icon" onClick={() => setForm(null)} aria-label="Close"><X size={18}/></button></header>
+        <header><h2>{editId ? "Edit quotation" : "Save a quotation"}</h2><button type="button" className="lit-icon" onClick={guard.requestClose} aria-label="Close"><X size={18}/></button></header>
         <label className="lit-field">Passage<textarea rows={5} required autoFocus value={form.text} onChange={(event) => setForm({ ...form, text: event.target.value })} placeholder="The words you want to preserve…"/></label>
         <label className="lit-field">Book (optional)
           <select value={form.readingId ?? ""} onChange={(event) => setForm({ ...form, readingId: event.target.value || null })}>

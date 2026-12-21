@@ -1,0 +1,14 @@
+{
+  "name": "heuresis-restore",
+  "private": true,
+  "type": "module",
+  "description": "Restores a Heuresis backup into a database (not part of the app build). See docs/RESTORE.md.",
+  "scripts": {
+    "check": "node restore.mjs check",
+    "rehearse": "node restore.mjs rehearse",
+    "apply": "node restore.mjs apply"
+  },
+  "dependencies": {
+    "pg": "8.16.3"
+  }
+}

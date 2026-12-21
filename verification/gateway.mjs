@@ -9,7 +9,7 @@ import crypto from "node:crypto";
 const PORT = Number(process.env.GATEWAY_PORT ?? 54321);
 const POSTGREST = process.env.POSTGREST_URL ?? "http://127.0.0.1:3001";
 const SECRET = process.env.JWT_SECRET ?? "local-heuresis-test-secret-at-least-32-chars";
-const USERS = { "thomas@example.test": { id: "11111111-1111-4111-8111-111111111111", password: "heuresis" } };
+const USERS = { "thomas@example.test": { id: process.env.TEST_USER_ID ?? "11111111-1111-4111-8111-111111111111", password: "heuresis" } };
 let failNextWrites = 0;
 
 const b64 = (value) => Buffer.from(value).toString("base64url");
@@ -65,8 +65,14 @@ async function readBody(req) {
 // ---------------------------------------------------------------------------
 import fs from "node:fs";
 import path from "node:path";
-const STORAGE_ROOT = path.resolve(new URL(".", import.meta.url).pathname, "storage");
-const BUCKETS = new Set(["heuresis-card-media", "heuresis-catalogue-media", "page-background-media"]);
+import { execFileSync } from "node:child_process";
+const STORAGE_ROOT = path.resolve(process.env.STORAGE_DIR ?? path.join(new URL(".", import.meta.url).pathname, "storage"));
+const BUCKETS = new Set(["heuresis-card-media", "heuresis-catalogue-media", "page-background-media", "heuresis-reading-media", "heuresis-catalogue-files"]);
+// With STORAGE_DB, uploads are also recorded in storage.objects, as Supabase does; Docs reads its list there.
+function recordObject(sql) {
+  if (process.env.STORAGE_DB) execFileSync("psql", ["-h", process.env.PGHOST ?? "/tmp", "-p", process.env.PGPORT ?? "54329", "-U", "postgres", "-d", process.env.STORAGE_DB, "-v", "ON_ERROR_STOP=1", "-q", "-c", sql]);
+}
+const literal = (value) => value === null ? "null" : `'${String(value).replaceAll("'", "''")}'`;
 function objectFile(bucket, objectPath) {
   const safe = objectPath.split("/").filter((part) => part && part !== "." && part !== "..");
   return path.join(STORAGE_ROOT, bucket, ...safe);
@@ -79,6 +85,7 @@ function multipartFile(buffer, contentType) {
   if (!boundary) return { bytes: buffer, type: contentType || "application/octet-stream" };
   const marker = Buffer.from(`--${boundary[1] ?? boundary[2]}`);
   let start = buffer.indexOf(marker);
+  let metadata = null, file = null;
   while (start >= 0) {
     const next = buffer.indexOf(marker, start + marker.length);
     if (next < 0) break;
@@ -87,16 +94,17 @@ function multipartFile(buffer, contentType) {
     const head = part.subarray(0, split).toString();
     if (/filename=/i.test(head) || /name=""/.test(head)) {
       const type = /content-type:\s*([^\r\n]+)/i.exec(head)?.[1]?.trim() ?? "application/octet-stream";
-      return { bytes: part.subarray(split + 4), type };
-    }
+      file = { bytes: part.subarray(split + 4), type };
+    } else if (/name="?metadata"?/i.test(head)) metadata = part.subarray(split + 4).toString();
     start = next;
   }
-  return { bytes: Buffer.alloc(0), type: "application/octet-stream" };
+  return { ...(file ?? { bytes: Buffer.alloc(0), type: "application/octet-stream" }), metadata };
 }
 async function storage(req, res, url) {
   const route = url.pathname.replace(/^\/storage\/v1\//, "");
   const claims = verify((req.headers.authorization ?? "").replace(/^Bearer /i, ""));
-  const owner = claims?.sub;
+  const service = claims?.role === "service_role";
+  const owner = service ? "service_role" : claims?.sub;
   // Signed download: no authorisation header, a valid token instead.
   let match = /^object\/sign\/([^/]+)\/(.+)$/.exec(route);
   if (req.method === "GET" && match) {
@@ -110,7 +118,7 @@ async function storage(req, res, url) {
     cors(res); res.writeHead(200, { "content-type": meta.type ?? "application/octet-stream", "cache-control": "no-store" }); res.end(fs.readFileSync(file)); return;
   }
   if (!owner) { json(res, 400, { error: "Unauthorized", message: "invalid JWT" }); return; }
-  const ownsPath = (objectPath) => objectPath.split("/")[0] === owner;
+  const ownsPath = (objectPath) => service || objectPath.split("/")[0] === owner;
   // Sign one object.
   match = /^object\/sign\/([^/]+)\/(.+)$/.exec(route);
   if (req.method === "POST" && match) {
@@ -147,7 +155,7 @@ async function storage(req, res, url) {
     for (const objectPath of body.prefixes ?? []) {
       if (!ownsPath(objectPath)) continue;
       const file = objectFile(match[1], objectPath);
-      if (fs.existsSync(file)) { fs.rmSync(file); fs.rmSync(`${file}.meta.json`, { force: true }); removed.push({ name: objectPath }); }
+      if (fs.existsSync(file)) { fs.rmSync(file); fs.rmSync(`${file}.meta.json`, { force: true }); recordObject(`delete from storage.objects where bucket_id = ${literal(match[1])} and name = ${literal(objectPath)}`); removed.push({ name: objectPath }); }
     }
     json(res, 200, removed); return;
   }
@@ -159,10 +167,12 @@ async function storage(req, res, url) {
     const file = objectFile(bucket, objectPath);
     if (req.method === "POST" || req.method === "PUT") {
       if (req.method === "POST" && fs.existsSync(file) && req.headers["x-upsert"] !== "true") { json(res, 400, { statusCode: "409", error: "Duplicate", message: "The resource already exists" }); return; }
-      const { bytes, type } = multipartFile(await readBody(req), req.headers["content-type"]);
+      const { bytes, type, metadata = null } = multipartFile(await readBody(req), req.headers["content-type"]);
       fs.mkdirSync(path.dirname(file), { recursive: true });
       fs.writeFileSync(file, bytes);
       fs.writeFileSync(`${file}.meta.json`, JSON.stringify({ type, size: bytes.length }));
+      const own = req.headers["x-metadata"] ? Buffer.from(String(req.headers["x-metadata"]), "base64").toString() : metadata;
+      recordObject(`delete from storage.objects where bucket_id = ${literal(bucket)} and name = ${literal(objectPath)}; insert into storage.objects(bucket_id, name, metadata, user_metadata) values (${literal(bucket)}, ${literal(objectPath)}, ${literal(JSON.stringify({ mimetype: type, size: bytes.length }))}, ${literal(own)})`);
       json(res, 200, { Id: crypto.randomUUID(), Key: `${bucket}/${objectPath}` }); return;
     }
     if (req.method === "GET") {
