@@ -1,4 +1,4 @@
-import { LIST_SEPARATOR, inlineEdges, inlineRuns, parseInline, protectLine, unprotectLine, type Inline } from "../noteFormat";
+import { LIST_SEPARATOR, isDateLine, inlineEdges, inlineRuns, parseInline, protectLine, unprotectLine, type Inline } from "../noteFormat";
 import {
   LIMITS, continuesPage, continuesText, findBlock, insertBlock, insertPage, removeBlock, withPageFlow, type ArticlePage, type Block, type TextBlock,
 } from "./model";
@@ -15,11 +15,11 @@ export type TextPlace = { blockId: string; offset: number };
 
 const LIST_ITEM = /^[ \t]*(?:[-*•]|\d+[.)])[ \t]/;
 /** What stands before a line's own words: quotation marks, the number or dot of a list item, a heading's signs. */
-function linePrefix(line: string): { kind: "text" | "list" | "quote" | "heading" | "table"; length: number } {
+export function linePrefix(line: string): { kind: "text" | "list" | "quote" | "heading" | "table"; length: number } {
   if (/^\s*\|/.test(line)) return { kind: "table", length: 0 };
   const quote = /^(?:>[ \t]?)+/.exec(line);
   if (quote) return { kind: "quote", length: quote[0].length + (LIST_ITEM.exec(line.slice(quote[0].length))?.[0].length ?? 0) };
-  const item = LIST_ITEM.exec(line);
+  const item = isDateLine(line) ? null : LIST_ITEM.exec(line);
   if (item) return { kind: "list", length: item[0].length };
   const heading = /^#{1,3}[ \t]+/.exec(line);
   return heading ? { kind: "heading", length: heading[0].length } : { kind: "text", length: 0 };
@@ -62,9 +62,9 @@ export function divideInline(source: string, at: number): [string, string] {
   return [left, right];
 }
 
-const TABLE_ROW = /^\s*\|/;
+export const TABLE_ROW = /^\s*\|/;
 const TABLE_DIVIDER = /^\s*\|?\s*:?-{3,}/;
-const TABLE_STYLE = /^\{table:(plain|striped|study)\}\s*$/;
+export const TABLE_STYLE = /^\{table:(plain|striped|study)\}\s*$/;
 /**
  * How many lines at the start of `next` only repeat the heading of the table that `previous`
  * ends with. `known`: the text was divided inside that table, so its heading was repeated.
@@ -218,7 +218,7 @@ export function withContinuation(split: { before: string; after: string; fresh?:
 }
 
 /** Two paragraphs become one, as Backspace does between two paragraphs. */
-function joinParagraphs(previous: string, next: string): string {
+export function joinParagraphs(previous: string, next: string): string {
   const cut = previous.lastIndexOf("\n") + 1;
   const last = previous.slice(cut);
   if (!last.trim()) return previous.slice(0, cut) + next;

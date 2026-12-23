@@ -14,7 +14,7 @@
  * Pages are stored inside the article row as ordered JSON (position = index).
  */
 
-import { CALLOUT_VARIANTS, type CalloutVariant } from "../noteFormat";
+import { CALLOUT_VARIANTS, LIST_SEPARATOR, inlinePlain, isDateLine, unprotectLine, type CalloutVariant } from "../noteFormat";
 
 export const A4 = { widthMm: 210, heightMm: 297 } as const;
 /** CSS pixels at 96 dpi; the browser lays the page out at exactly this size. */
@@ -691,12 +691,15 @@ export function articleImages(article: CatalogueArticle): ImageRef[] {
 export function articleCoverImage(article: CatalogueArticle): ImageRef | null {
   return articleImages(article)[0] ?? null;
 }
+/** The words of a stored text, without any of the signs that stand for its formatting. */
 export function plainText(markdown: string) {
-  return markdown.replace(/^<!-- -->$/gm, "").replace(/^\\(?=<!-- -->$)/gm, "")
-    .replace(/^\s{0,3}#{1,6}\s+/gm, "").replace(/^\s*>\s?(\[![a-z]+\]\s*)?/gim, "")
-    .replace(/^\s*([-*•]|\d+[.)])\s+/gm, "").replace(/\*\*|==|~~|\[\[|\]\]|\{\/?(?:color|bg)(?::[a-z]+)?\}/g, "")
-    .replace(/^([ \t]*(?:\d+|[-*•]))\\([.) \t])/gm, "$1$2").replace(/^([ \t]*)\\(?=[#>|:_-])/gm, "$1")
-    .replace(/(^|\s)\*(\S)/g, "$1$2").replace(/\s+/g, " ").trim();
+  return markdown.split("\n").map((line) => {
+    if (line === LIST_SEPARATOR || /^\{table:\w+\}\s*$/.test(line) || /^\s*\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)*\|?\s*$/.test(line)) return "";
+    const own = line.replace(/^\s*(?:>\s?)+(\[![a-z]+\]\s*$)?/i, "").replace(/^\s{0,3}#{1,6}\s+/, "");
+    const words = isDateLine(own) ? own : own.replace(/^\s*([-*•]|\d+[.)])\s+/, "");
+    const cells = /^\s*\|/.test(words) ? words.replace(/(?<!\\)\|/g, " ").replace(/\\\|/g, "|") : words;
+    return inlinePlain(unprotectLine(cells));
+  }).join(" ").replace(/\s+/g, " ").trim();
 }
 /** Derive the contents from the current page order, never from cached page numbers. */
 export function articleContents(pages: ArticlePage[], folioOffset = 0) {

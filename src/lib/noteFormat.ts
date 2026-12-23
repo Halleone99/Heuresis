@@ -63,6 +63,9 @@ const TABLE_STYLE_RE = /^\{table:(plain|striped|study)\}\s*$/;
  */
 const LITERAL_BLOCK_RE = /^([ \t]*)\\(?=[#>|:_-])/;
 const DIVIDER_ROW_RE = /^\s*\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|?\s*$/;
+/** "13. Dezember 2026" begins with a day, not with the thirteenth item of a list. */
+const DATE_RE = /^\s*\d{1,2}\.\s?(?:Jan(?:uar|uary|\.)?|J[äa]nner|Feb(?:ruar|ruary|\.)?|M[äa]rz|March|Mar\.|Apr(?:il|\.)?|Mai|May|Jun[ie]|Jul[iy]|Aug(?:ust|\.)?|Sept?(?:ember|\.)?|O[kc]t(?:ober|\.)?|Nov(?:ember|\.)?|De[zc](?:ember|\.)?)\s+\d{4}(?!\d)/i;
+export const isDateLine = (line: string) => DATE_RE.test(line);
 function looksLikeBlock(line: string) {
   return LAYOUT_HEADING_RE.test(line) || /^>/.test(line) || HR_RE.test(line) || TABLE_STYLE_RE.test(line)
     || DIVIDER_ROW_RE.test(line) || line.startsWith(HAND_NOTE_PREFIX);
@@ -71,7 +74,7 @@ function looksLikeBlock(line: string) {
 export function protectLine(line: string): string {
   if (line === LIST_SEPARATOR) return `\\${line}`;
   // A literal "2026. ..." stays a paragraph unless the editor made an actual list.
-  if (LAYOUT_LIST_RE.test(line)) return line.replace(/^([ \t]*(?:\d+|[-*•]))/, "$1\\");
+  if (LAYOUT_LIST_RE.test(line) && !DATE_RE.test(line)) return line.replace(/^([ \t]*(?:\d+|[-*•]))/, "$1\\");
   return looksLikeBlock(line) ? line.replace(/^([ \t]*)/, "$1\\") : line;
 }
 /** The line as it reads: the opposite of protectLine. */
@@ -154,7 +157,7 @@ export function parseBlocks(markdown: string, preserveLayout = false): Block[] {
       continue;
     }
     if (HR_RE.test(line)) { blocks.push({ type: "hr" }); continue; }
-    const list = line.match(listPattern);
+    const list = preserveLayout && DATE_RE.test(line) ? null : line.match(listPattern);
     if (list) {
       const ordered = /\d/.test(list[2]);
       const type = ordered ? "ol" : "ul";
@@ -162,7 +165,7 @@ export function parseBlocks(markdown: string, preserveLayout = false): Block[] {
       const items: ListItem[] = [{ text: list[3], depth: preserveLayout ? indentDepth(list[1]) : 0, ordered,
         start: ordered ? Number.parseInt(list[2], 10) : undefined }];
       while (index + 1 < lines.length) {
-        const next = lines[index + 1].match(listPattern);
+        const next = preserveLayout && DATE_RE.test(lines[index + 1]) ? null : lines[index + 1].match(listPattern);
         if (!next) break;
         const nextOrdered = /\d/.test(next[2]);
         // Nested items may use either marker; only top-level items decide the list type.
@@ -408,6 +411,10 @@ function wrap(marker: string, inner: string) {
   return `${lead}${marker}${inner.trim()}${marker}${trail}`;
 }
 
+/** Ordinary text as it is stored in the Catalogue: nothing in it is read as formatting. */
+export function plainToMarkdown(text: string): string {
+  return text.split("\n").map((line) => protectLine(escapeInlineText(line))).join("\n");
+}
 /** Serialise inline content. Returns text where "\n" marks a hard line break. */
 function escapeInlineText(value: string): string {
   return value.replace(/\\/g, "\\\\")

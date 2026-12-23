@@ -223,6 +223,37 @@ export function splitAtCaret(field: HTMLElement, blockId: string, mode: "at" | "
   return { blockId, before: markdown(children.slice(0, cutBefore)), after: markdown(children.slice(cutAfter)), ...(empty ? { fresh: true } : {}) };
 }
 
+/**
+ * The paragraphs that hold the caret or the selection, with the text before and after them.
+ * A list, a table or a quotation inside the text counts as one paragraph per line of it.
+ */
+export function splitAroundSelection(field: HTMLElement): { before: string; lines: string; after: string } | null {
+  const selection = window.getSelection();
+  if (!selection?.rangeCount) return null;
+  const range = selection.getRangeAt(0);
+  if (!field.contains(range.startContainer) || !field.contains(range.endContainer)) return null;
+  const mark = (node: Node, offset: number) => {
+    const line = (node instanceof Element ? (node.childNodes[offset] instanceof Element ? node.childNodes[offset] as Element : node) : node.parentElement)?.closest("p, li, h2, h3, h4, td, th");
+    return line && field.contains(line) ? line : null;
+  };
+  const copy = field.cloneNode(true) as HTMLElement;
+  const all = Array.from(field.querySelectorAll("p, li, h2, h3, h4, td, th"));
+  const twins = Array.from(copy.querySelectorAll("p, li, h2, h3, h4, td, th"));
+  const from = mark(range.startContainer, range.startOffset);
+  const to = mark(range.endContainer, range.endOffset) ?? from;
+  if (!from || !to || from.closest("table") || to.closest("table")) return null;
+  const sign = "\uE002";
+  twins[all.indexOf(from)].prepend(sign);
+  const lines = editorToMarkdown(copy, true).split("\n");
+  const first = lines.findIndex((line) => line.includes(sign));
+  if (first < 0) return null;
+  twins[all.indexOf(from)].firstChild?.remove();
+  twins[all.indexOf(to)].prepend(sign);
+  const last = editorToMarkdown(copy, true).split("\n").findIndex((line) => line.includes(sign));
+  const plain = lines.map((line) => line.replace(sign, ""));
+  return { before: plain.slice(0, first).join("\n"), lines: plain.slice(first, Math.max(first, last) + 1).join("\n"), after: plain.slice(Math.max(first, last) + 1).join("\n") };
+}
+
 // ---------------------------------------------------------------------------
 // Undo steps while typing
 // ---------------------------------------------------------------------------
@@ -392,6 +423,8 @@ export type CaretState = {
 
 function linePlace(field: HTMLElement, node: Node, offset: number): LinePlace {
   const lines = Array.from(field.querySelectorAll(LINES));
+  // Behind the last line of the field, as after "select all".
+  if (node === field && lines.length && offset >= field.childNodes.length) return { line: lines.length - 1, offset: (lines[lines.length - 1].textContent ?? "").length };
   const child = node instanceof Element ? node.childNodes[Math.min(offset, node.childNodes.length - 1)] : null;
   const from = child instanceof Element ? child : node instanceof Element ? node : node.parentElement;
   const own = from?.closest(LINES);
@@ -430,6 +463,9 @@ function storedOffset(field: HTMLElement, place: LinePlace, content: string): nu
     if (found >= 0 && found - at < 12) at = found + 1;
   }
   return at;
+}
+export function offsetInText(field: HTMLElement, node: Node, offset: number, content: string): number {
+  return storedOffset(field, linePlace(field, node, offset), content);
 }
 /** The opposite: where on the screen a position in the stored text is. */
 function shownPlace(content: string, offset: number): LinePlace {
