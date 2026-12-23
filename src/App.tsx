@@ -839,6 +839,7 @@ function HeuresisShell({ session, section, setSection }: { session: Session; sec
       <Toaster />
       {paletteOpen ? <WorkspaceSearch onClose={() => setPaletteOpen(false)} commands={paletteCommands} packs={packs}
         onOpenCard={(hit) => { const pack = packs.find((item) => item.id === hit.pack_id); if (!pack) return; setSection("study"); openPack(pack, hit.role === "main" ? hit.id : null); }}
+        onOpenArticle={(article) => { navigateSection("reference"); void import("./lib/catalogue/session").then(({ askForArticle }) => askForArticle(article)); }}
         onSearchCards={(query) => { setCardQuery(query); setSection("study"); setSearchOpen(true); }} /> : null}
       {shortcutsOpen ? <ShortcutsDialog onClose={() => setShortcutsOpen(false)} /> : null}
       {searchOpen ? <SearchOverlay packs={packs} initialQuery={cardQuery} onClose={() => { setSearchOpen(false); setCardQuery(""); }} onOpen={(pack, cardId) => { setSection("study"); openPack(pack, cardId ?? null); }} /> : null}
@@ -856,7 +857,7 @@ function ShortcutsDialog({ onClose }: { onClose: () => void }) {
     [`${MOD_KEY} ⇧ N`, "Quick note (from anywhere, even while typing)"],
     [`${MOD_KEY} ⇧ M`, "Record a mistake"],
     [`${MOD_KEY} ↵`, "Save the capture · finish editing"],
-    [`${MOD_KEY} K  or  /`, "Search notes, Study cards and run commands"],
+    [`${MOD_KEY} K  or  /`, "Search notes, Catalogue articles, Study cards and run commands"],
     [`${MOD_KEY} \\`, "Toggle full sidebar and icon rail"],
     [`${MOD_KEY} ⇧ \\`, "Focus mode: hide or restore the sidebar"],
     // Built from SECTIONS so the help always matches the real Alt+number order.

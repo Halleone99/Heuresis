@@ -1,8 +1,8 @@
 import fontkit from "@pdf-lib/fontkit";
 import {
-  PDFDocument, clip, endPath, popGraphicsState, pushGraphicsState, rectangle, rgb, degrees,
+  PDFDocument, PDFHexString, PDFName, PDFNull, PDFNumber, clip, endPath, popGraphicsState, pushGraphicsState, rectangle, rgb, degrees,
   setCharacterSpacing, setLineWidth, setStrokingColor, setTextRenderingMode, TextRenderingMode,
-  type PDFFont, type PDFImage, type PDFPage, type RGB,
+  type PDFFont, type PDFImage, type PDFPage, type PDFRef, type RGB,
 } from "pdf-lib";
 import { CATALOGUE_FONT_FILES, type CatalogueFontFile } from "./fontManifest.generated";
 import { parseUnicodeRanges, woffToSfnt } from "./woff";
@@ -556,10 +556,10 @@ async function paintElement(ctx: Ctx, element: Element, decoration: TextStyle["d
 }
 
 export type PdfMetadata = { title: string; author?: string; subject?: string; keywords?: string[]; language?: string };
-export type PdfResult = { bytes: Uint8Array; pageCount: number; warnings: string[] };
+export type PdfResult = { bytes: Uint8Array; pageCount: number; warnings: string[]; navigation: PdfNavigation };
 
 /** Paint already laid-out `.ap-page` elements (at 100 % scale) into a PDF. */
-export async function pagesToPdf(pages: HTMLElement[], meta: PdfMetadata, onProgress?: (done: number, total: number) => void): Promise<PdfResult> {
+export async function pagesToPdf(pages: HTMLElement[], meta: PdfMetadata, onProgress?: (done: number, total: number) => void, headings: PdfHeading[] = []): Promise<PdfResult> {
   const doc = await PDFDocument.create();
   doc.registerFontkit(fontkit);
   doc.setTitle(meta.title || "Untitled article", { showInWindowTitleBar: true });
@@ -591,22 +591,113 @@ export async function pagesToPdf(pages: HTMLElement[], meta: PdfMetadata, onProg
   }
   if (missing.size) warnings.add(`${missing.size} character${missing.size === 1 ? "" : "s"} (${Array.from(missing).slice(0, 8).join(" ")}) ${missing.size === 1 ? "has" : "have"} no embeddable font and ${missing.size === 1 ? "was" : "were"} left out.`);
   if (fonts.failures.length) warnings.add("A font could not be embedded; some text may be missing.");
+  const navigation = readNavigation(pages, headings);
+  writeNavigation(doc, navigation);
   const bytes = await doc.save({ useObjectStreams: true });
-  return { bytes, pageCount: pages.length, warnings: Array.from(warnings) };
+  return { bytes, pageCount: pages.length, warnings: Array.from(warnings), navigation };
+}
+
+// ---------------------------------------------------------------------------
+// Links in the table of contents, and bookmarks
+// ---------------------------------------------------------------------------
+/** A heading as the table of contents lists it (level 0 or 1); `key` names its block. */
+export type PdfHeading = { key: string; title: string; level: number };
+type Target = { page: number; y: number };
+export type PdfNavigation = {
+  links: Array<{ page: number; rect: [number, number, number, number]; target?: Target; /** Another article of the volume. */ article?: string }>;
+  bookmarks: Array<{ title: string; level: number; target: Target }>;
+};
+/** Where the entries and headings stand on the laid-out pages, in the PDF's own measures. */
+function readNavigation(pages: HTMLElement[], headings: PdfHeading[]): PdfNavigation {
+  const place = (element: Element, page: number) => {
+    const origin = pages[page].getBoundingClientRect();
+    const scale = PAGE_WIDTH_PT / origin.width;
+    const rect = element.getBoundingClientRect();
+    return { left: (rect.left - origin.left) * scale, right: (rect.right - origin.left) * scale, top: PAGE_HEIGHT_PT - (rect.top - origin.top) * scale, bottom: PAGE_HEIGHT_PT - (rect.bottom - origin.top) * scale };
+  };
+  const find = (key: string, title: string): Target | undefined => {
+    for (let page = 0; page < pages.length; page += 1) {
+      const block = (id: string) => pages[page].querySelector(`[data-block-id="${CSS.escape(id)}"]`);
+      const parent = block(key) ? null : block(key.slice(0, key.lastIndexOf("-")));
+      const element = block(key) ?? (parent ? Array.from(parent.querySelectorAll("h2, h3, h4, p")).find((item) => (item.textContent ?? "").trim() === title) ?? parent : null);
+      if (element) return { page, y: Math.min(PAGE_HEIGHT_PT, place(element, page).top + 14) };
+    }
+    return undefined;
+  };
+  const known = new Map(headings.map((heading) => [heading.key, find(heading.key, heading.title)]));
+  const links: PdfNavigation["links"] = [];
+  pages.forEach((page, index) => {
+    for (const entry of Array.from(page.querySelectorAll<HTMLElement>("[data-toc-key], [data-toc-article]"))) {
+      const { left, right, top, bottom } = place(entry, index);
+      const target = entry.dataset.tocKey ? known.get(entry.dataset.tocKey) : undefined;
+      if (target || entry.dataset.tocArticle) links.push({ page: index, rect: [left, bottom, right, top], target, article: entry.dataset.tocArticle });
+    }
+  });
+  return { links, bookmarks: headings.flatMap((heading) => { const target = known.get(heading.key); return target ? [{ title: heading.title, level: heading.level, target }] : []; }) };
+}
+function writeNavigation(doc: PDFDocument, { links, bookmarks }: PdfNavigation) {
+  const { context } = doc;
+  const pages = doc.getPages();
+  const destination = (target: Target) => context.obj([pages[target.page].ref, PDFName.of("XYZ"), PDFNull, PDFNumber.of(target.y), PDFNull]);
+  for (const { page, rect, target } of links) {
+    if (!target || !pages[target.page]) continue;
+    pages[page].node.addAnnot(context.register(context.obj({ Type: "Annot", Subtype: "Link", Rect: rect, Border: [0, 0, 0], Dest: destination(target) })));
+  }
+  const shown = bookmarks.filter((bookmark) => pages[bookmark.target.page]);
+  if (!shown.length) return;
+  // A tree by level; an entry without a parent of a lower level stands at the top.
+  type Item = { ref: PDFRef; title: string; target: Target; level: number; children: Item[] };
+  const root: Item[] = [];
+  const open: Item[] = [];
+  for (const { title, level, target } of shown) {
+    const item: Item = { ref: context.nextRef(), title, target, level, children: [] };
+    while (open.length && open[open.length - 1].level >= level) open.pop();
+    (open.length ? open[open.length - 1].children : root).push(item);
+    open.push(item);
+  }
+  const outline = context.nextRef();
+  const write = (items: Item[], parent: PDFRef) => items.forEach((item, index) => {
+    context.assign(item.ref, context.obj({
+      Title: PDFHexString.fromText(item.title), Parent: parent, Dest: destination(item.target),
+      ...(index > 0 ? { Prev: items[index - 1].ref } : {}), ...(index < items.length - 1 ? { Next: items[index + 1].ref } : {}),
+      // Inner entries are folded until they are asked for (a negative count).
+      ...(item.children.length ? { First: item.children[0].ref, Last: item.children[item.children.length - 1].ref, Count: -item.children.length } : {}),
+    }));
+    write(item.children, item.ref);
+  });
+  write(root, outline);
+  context.assign(outline, context.obj({ Type: "Outlines", First: root[0].ref, Last: root[root.length - 1].ref, Count: root.length }));
+  doc.catalog.set(PDFName.of("Outlines"), outline);
 }
 
 /** Several article PDFs in order, as one document (a volume). */
-export async function mergePdfs(parts: Uint8Array[], meta: PdfMetadata): Promise<Uint8Array> {
+export async function mergePdfs(parts: Array<{ bytes: Uint8Array; navigation: PdfNavigation; /** An article: its title becomes a bookmark above its headings. */ article?: { id: string; title: string } }>, meta: PdfMetadata): Promise<Uint8Array> {
   const out = await PDFDocument.create();
   out.setTitle(meta.title, { showInWindowTitleBar: true });
   if (meta.author) out.setAuthor(meta.author);
   if (meta.subject) out.setSubject(meta.subject);
   out.setCreator("Heuresis Catalogue");
   out.setProducer("Heuresis (pdf-lib)");
+  const navigation: PdfNavigation = { links: [], bookmarks: [] };
+  const starts = new Map<string, number>();
   for (const part of parts) {
-    const source = await PDFDocument.load(part);
+    const source = await PDFDocument.load(part.bytes);
+    const offset = out.getPageCount();
+    // Links are written again below: copied ones would point to pages of the single files.
+    source.getPages().forEach((page) => page.node.delete(PDFName.of("Annots")));
     const copied = await out.copyPages(source, source.getPageIndices());
     copied.forEach((page) => out.addPage(page));
+    const shift = (target: Target): Target => ({ ...target, page: target.page + offset });
+    if (part.article) {
+      starts.set(part.article.id, offset);
+      navigation.bookmarks.push({ title: part.article.title, level: 0, target: { page: offset, y: PAGE_HEIGHT_PT } });
+    }
+    navigation.links.push(...part.navigation.links.map((link) => ({ ...link, page: link.page + offset, ...(link.target ? { target: shift(link.target) } : {}) })));
+    navigation.bookmarks.push(...part.navigation.bookmarks.map((bookmark) => ({ ...bookmark, level: bookmark.level + (part.article ? 1 : 0), target: shift(bookmark.target) })));
   }
+  writeNavigation(out, { ...navigation, links: navigation.links.map((link) => {
+    const start = link.article ? starts.get(link.article) : undefined;
+    return start === undefined ? link : { ...link, target: { page: start, y: PAGE_HEIGHT_PT } };
+  }) });
   return out.save({ useObjectStreams: true });
 }

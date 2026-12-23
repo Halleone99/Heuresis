@@ -726,15 +726,19 @@ export function contentsEntries(pages: ArticlePage[], block: ContentsBlock, foli
   const live = articleContents(pages, folioOffset);
   if (!block.outline?.length) return live;
   const used = new Set<number>();
-  const entries: (OutlineEntry & { page: number | null; number: number })[] = [];
+  // Everything that has a page stands in page order; a planned entry without one keeps its
+  // place behind the entry it followed in the plan.
+  const waiting = new Map<number, OutlineEntry[]>();
+  let after = -1;
   for (const saved of block.outline) {
     let index = live.findIndex((entry, i) => !used.has(i) && entry.key === saved.key);
     if (index < 0) index = live.findIndex((entry, i) => !used.has(i) && entry.level === saved.level && entry.title === saved.title);
-    if (index >= 0) { used.add(index); entries.push(live[index]); }
-    else entries.push({ ...saved, page: null, number: 0 });
+    if (index >= 0) { used.add(index); after = index; }
+    else waiting.set(after, [...(waiting.get(after) ?? []), saved]);
   }
-  if (entries.every((entry) => entry.page !== null)) return live;
-  live.forEach((entry, i) => { if (!used.has(i)) entries.push(entry); });
+  if (!waiting.size) return live;
+  const unplaced = (index: number) => (waiting.get(index) ?? []).map((entry) => ({ ...entry, page: null, number: 0 }));
+  const entries: (OutlineEntry & { page: number | null; number: number })[] = [...unplaced(-1), ...live.flatMap((entry, index) => [entry, ...unplaced(index)])];
   let number = 0;
   return entries.map((entry) => ({ ...entry, number: entry.level ? 0 : ++number }));
 }

@@ -1,7 +1,8 @@
 import { useUnsavedGuard } from "../../hooks/useUnsavedGuard";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { MoreHorizontal, X } from "lucide-react";
+import { Minus, MoreHorizontal, Plus, X } from "lucide-react";
 import { PAGE_HEIGHT_PX, PAGE_WIDTH_PX, type ArticlePage, type CatalogueArticle } from "../../lib/catalogue/model";
+import type { Zoom } from "../../lib/catalogue/places";
 import { Portal, usePopover } from "../workspace/ui";
 import { ArticlePageView, DesignerContext } from "./ArticlePage";
 
@@ -72,6 +73,21 @@ export function Segmented<T extends string | number>({ value, options, onChange,
     {options.map((option) => <button key={String(option.value)} type="button" role="radio" aria-checked={value === option.value}
       title={option.title} aria-label={option.title} className={value === option.value ? "is-on" : ""}
       onMouseDown={(event) => event.preventDefault()} onClick={() => onChange(option.value)}>{option.label}</button>)}
+  </div>;
+}
+
+/**
+ * The zoom of the pages: smaller, larger, and in the middle what is shown now. Pressing the
+ * middle goes from the full width of the page to the whole page and back.
+ */
+export function ZoomControl({ zoom, scale, onZoom, inline = false }: { zoom: Zoom; scale: number; onZoom: (zoom: Zoom) => void; inline?: boolean }) {
+  const next = zoom === "fit" ? "page" : "fit";
+  return <div className={`ct-zoom ${inline ? "is-inline" : ""}`} role="group" aria-label="Zoom">
+    <button type="button" aria-label="Zoom out" onClick={() => onZoom(Math.max(0.3, Math.round((scale - 0.1) * 10) / 10))}><Minus size={14} /></button>
+    <button type="button" className="ct-zoom-value" onClick={() => onZoom(next)} title={next === "page" ? "Show the whole page" : "Fit the width"}
+      aria-label={`${zoom === "fit" ? "Full width" : zoom === "page" ? "Whole page" : `${Math.round(scale * 100)}%`}. ${next === "page" ? "Show the whole page" : "Fit the width"}`}>
+      {zoom === "fit" ? "Width" : zoom === "page" ? "Page" : `${Math.round(scale * 100)}%`}</button>
+    <button type="button" aria-label="Zoom in" onClick={() => onZoom(Math.min(2.5, Math.round((scale + 0.1) * 10) / 10))}><Plus size={14} /></button>
   </div>;
 }
 

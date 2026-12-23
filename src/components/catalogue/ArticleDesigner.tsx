@@ -6,7 +6,7 @@ import {
   Lightbulb, MessageSquare, Scale, Pencil, BookOpen, CheckCircle, Plus, Quote, Redo2, Rows3, Square, Trash2, Type, Undo2, X,
 } from "lucide-react";
 import {
-  BLOCK_LABELS, COLOUR_PRESETS, LIMITS, PAGE_HEIGHT_PX, PAGE_WIDTH_PX, TYPOGRAPHY_PRESETS, articleTitle, continuesPage, deletePage, deletePagesPreservingContents, duplicatePage, emptyPictureFrames, findBlock,
+  BLOCK_LABELS, COLOUR_PRESETS, LIMITS, PAGE_HEIGHT_PX, PAGE_WIDTH_PX, TYPOGRAPHY_PRESETS, articleTitle, continuesPage, deletePage, deletePagesPreservingContents, duplicatePage, findBlock,
   insertBlock, insertPage, isCoverPage, pageHasContent, movePage, newBlock, newPage, pageNavigationName, removeBlock, stableJson, uid, updateBlock, withPageFlow,
   type Block, type BlockType, type CatalogueArticle, type ImageRef, type Spacing,
 } from "../../lib/catalogue/model";
@@ -17,7 +17,7 @@ import { ConflictError, catalogueError, createArticle, fetchArticle, updateArtic
 import { CALLOUTS, CALLOUT_VARIANTS, type CalloutVariant } from "../../lib/noteFormat";
 import { Portal, useConfirm } from "../workspace/ui";
 import { useWorkspace } from "../workspace/WorkspaceContext";
-import { ArticlePageView, DesignerContext, type DesignerApi } from "./ArticlePage";
+import { ArticlePageView, ContentsLinks, DesignerContext, type DesignerApi } from "./ArticlePage";
 import { FieldReveal, type FieldRevealApi, type OptionalField } from "./ArticlePage";
 import { ArticleReader } from "./ArticleReader";
 import { useCatalogue } from "./CatalogueData";
@@ -25,10 +25,11 @@ import { ExportDialog } from "./ExportDialog";
 import { ImageDialog } from "./ImageDialog";
 import { caretAfterChange, caretAtEdge, caretOffset, caretOnEdgeLine, caretRect, enterField, isBlankField, liveFields, placeCaret, placeCaretAtOffset, splitAtCaret, type CaretSplit } from "./editing";
 import { clearDesignerNotice, peekDesignerNotice } from "./notices";
-import { Dialog, Field, Menu, PageThumb, Segmented, formatDate, type MenuItem } from "./parts";
+import { Dialog, Field, Menu, PageThumb, Segmented, ZoomControl, formatDate, type MenuItem } from "./parts";
 import { fitOnePage, pageOverflowPx, prepareArticle } from "./stage";
 import { useFullScreenSurface } from "./surface";
 import { commitTyping, measuringAsPrinted, showCaret, textOf, usePageFlow } from "./usePageFlow";
+import { showHeading, usePlace, useZoom, type Spot } from "./usePlace";
 import { VolumeDialog } from "./VolumeView";
 import { PenLine, Tags } from "lucide-react";
 import { LINES_RANGE, PAGES_FORMAT, SHEET_LOOKS, articleIndents, pagesFormat, sheetLook, withParagraphIndent, withSheetLook, type DetailItem, type SheetLook } from "../../lib/catalogue/model";
@@ -151,7 +152,6 @@ function DesignerStudio({ articleId }: { articleId: string }) {
   const [saveState, setSaveState] = useState<SaveState>("saved");
   const [saveError, setSaveError] = useState("");
   const [overflow, setOverflow] = useState<Record<string, number>>({});
-  const [zoom, setZoom] = useState<number | "fit">("fit");
   const [fitScale, setFitScale] = useState(0.8);
   const [railOpen, setRailOpen] = useState(() => window.innerWidth > 1100);
   const [detailsOpen, setDetailsOpen] = useState(false);
@@ -179,6 +179,7 @@ function DesignerStudio({ articleId }: { articleId: string }) {
   const [pageContext, setPageContext] = useState<{ pageId: string; x: number; y: number } | null>(null);
   const [pageRename, setPageRename] = useState<{ pageId: string; name: string } | null>(null);
   const [previewing, setPreviewing] = useState(false);
+  const [previewStart, setPreviewStart] = useState<Spot | null>(null);
   const [currentPage, setCurrentPage] = useState<string | null>(null);
   const [selectedPageIds, setSelectedPageIds] = useState<string[]>([]);
   const previewingRef = useRef(false);
@@ -197,7 +198,9 @@ function DesignerStudio({ articleId }: { articleId: string }) {
   /** The message that offers to undo the latest change; it goes away with the next change. */
   const undoNote = useRef<number | null>(null);
   const deferred = useDeferredValue(article);
-  const scale = zoom === "fit" ? fitScale : zoom;
+  const { zoom, setZoom, scale } = useZoom({ scroller: canvasRef, article: initial, mode: "design", userId: catalogue.userId, fit: fitScale });
+  // The article opens where it was left, whether it was being read or edited then.
+  const { spot } = usePlace({ scroller: canvasRef, article, mode: "design", userId: catalogue.userId, scale });
   const labels = article ? catalogue.labelFor(article) : { kicker: "", runningTitle: "" };
 
   // ------------------------------------------------------------------ saving
@@ -542,6 +545,9 @@ function DesignerStudio({ articleId }: { articleId: string }) {
     apply((current) => ({ ...current, pages: updateBlock(current.pages, id, patch) }), kind, `block:${id}:${Object.keys(patch).join(",")}`), [apply]);
   const patchArticle = useCallback((patch: Partial<CatalogueArticle>, kind: "typing" | "change" = "change") =>
     apply((current) => ({ ...current, ...patch }), kind, `article:${Object.keys(patch).join(",")}`), [apply]);
+  const openEntry = useCallback((entry: { key: string; title: string }) => {
+    showHeading(canvasRef.current, entry);
+  }, []);
   const requestImage = useCallback((blockId: string) => setImageTarget({ kind: "block", blockId }), []);
 
   const requestAddBelow = useCallback((blockId: string) => {
@@ -838,40 +844,6 @@ function DesignerStudio({ articleId }: { articleId: string }) {
     if (!sheetLook(current) || current.pages.length > 1) await flow(fromIndex); else await refit((article) => article);
   };
 
-  /** Pages whose content runs past the bottom margin, measured now. */
-  function overflowingPages() {
-    const canvas = canvasRef.current;
-    if (!canvas) return [];
-    return measuringAsPrinted(canvas, () => Array.from(canvas.querySelectorAll<HTMLElement>(".ct-page-slot > .ap-page"))
-      .map((page, index) => (pageOverflowPx(page) > 1 ? index : -1)).filter((index) => index >= 0));
-  }
-
-  /** Publishing requires every word to be visible; empty picture frames are pointed out. */
-  async function requestPublish() {
-    settle({ whole: true });
-    flushEditing();
-    const overflowing = overflowingPages();
-    if (overflowing.length) {
-      const list = overflowing.map((index) => index + 1).join(", ");
-      const moveIt = await confirm({
-        title: overflowing.length === 1 ? `Page ${list} has more than fits` : `Pages ${list} have more than fits`,
-        body: "A published article shows every word, so it cannot be published while content runs past a page's bottom margin. The extra content can be moved onto the following pages, then the article is published.",
-        confirmLabel: "Move overflow and publish",
-      });
-      if (!moveIt || !await flow(overflowing[0])) return;
-    }
-    const current = articleRef.current;
-    if (!current) return;
-    const empty = emptyPictureFrames(current);
-    if (empty && !await confirm({
-      title: empty === 1 ? "A picture frame is still empty" : `${empty} picture frames are still empty`,
-      body: "Empty frames are left out when the article is read and in the PDF. Publish now, or add the pictures first.",
-      confirmLabel: "Publish now",
-    })) return;
-    patchArticle({ status: "published", published_at: current.published_at ?? new Date().toISOString() });
-    workspace.toast("Published. It is now on the library shelves.");
-  }
-
   function addPageWithLayout(id: CompositionId, index: number) {
     setLayoutMenu(null);
     const blocks = compositionBlocks(id);
@@ -1117,7 +1089,7 @@ function DesignerStudio({ articleId }: { articleId: string }) {
     catalogue.returnTo(from ?? { view: "library" });
   };
   // Preview shows exactly what is on screen (saved or not) and closes back into the designer.
-  const preview = () => { settle({ whole: true }); flushEditing(); canvasRef.current?.focus({ preventScroll: true }); setSelectedId(null); setBatchIds(null); setPreviewing(true); };
+  const preview = () => { settle({ whole: true }); flushEditing(); canvasRef.current?.focus({ preventScroll: true }); setSelectedId(null); setBatchIds(null); setPreviewStart(spot.current ? { ...spot.current } : null); setPreviewing(true); };
   const saveLabel = { saved: "Saved", unsaved: "Unsaved changes", saving: "Saving…", offline: "Saved on this device", error: "Not saved yet", conflict: "Changed elsewhere" }[saveState];
   const overflowPages = article.pages.map((page, index) => ({ page, index, px: overflow[page.id] ?? 0 })).filter((item) => item.px > 0);
   const selectedPages = article.pages.filter((page) => selectedPageIds.includes(page.id));
@@ -1170,11 +1142,6 @@ function DesignerStudio({ articleId }: { articleId: string }) {
     <button type="button" className={`ws-icon-button ${detailsOpen ? "is-on" : ""}`} aria-label="Article details" title="Details" aria-pressed={detailsOpen} onClick={() => setDetailsOpen((value) => !value)}><Info size={16} /></button>
     <button type="button" className="ws-button is-small ct-bar-button" onClick={preview}><Eye size={14} /><span>Preview</span></button>
     <button type="button" className="ws-button is-small ct-bar-button" onClick={() => { settle({ whole: true }); flushEditing(); setExporting(true); }}><FileDown size={14} /><span>Export PDF</span></button>
-    {article.status === "draft"
-      ? <button type="button" className="ws-button is-small is-primary ct-bar-button" onClick={() => void requestPublish()}>Publish</button>
-      : <Menu label="Publication status" align="right" trigger={<span className="ct-published">Published <ChevronDown size={12} /></span>} items={[
-        { label: "Return to draft", run: () => patchArticle({ status: "draft" }) },
-      ]} />}
   </header>;
 
   const blockToolbar = !batchMode && selected && toolbar ? <BlockToolbar block={selected.block} pageIndex={selected.pageIndex} pageCount={article.pages.length}
@@ -1196,7 +1163,7 @@ function DesignerStudio({ articleId }: { articleId: string }) {
     onReveal={(field) => revealField(selected.block.id, field)}
     onClose={() => setSelectedId(null)} /> : null;
 
-  return <DesignerContext.Provider value={api}><FieldReveal.Provider value={fieldReveal}><Portal>
+  return <DesignerContext.Provider value={api}><FieldReveal.Provider value={fieldReveal}><ContentsLinks.Provider value={openEntry}><Portal>
     <div className={`ct-studio ${railOpen ? "has-rail" : ""} ${detailsOpen ? "has-details" : ""}`} role="dialog" aria-modal="true" aria-label="Article Designer" {...(previewing ? { inert: "" } as object : {})}>
       {confirmElement}
       {topBar}
@@ -1227,8 +1194,8 @@ function DesignerStudio({ articleId }: { articleId: string }) {
             catalogue.articleSaved(copy);
             clearDraft(catalogue.userId, article.id);
             setOlderDraft(null);
-            workspace.toast("The older changes were saved as a separate draft.");
-          })().catch((cause) => workspace.toast(catalogueError(cause), { tone: "error" }))}>Keep them as a separate draft</button>
+            workspace.toast("The older changes were saved as a separate article.");
+          })().catch((cause) => workspace.toast(catalogueError(cause), { tone: "error" }))}>Keep them as a separate article</button>
           <button type="button" className="ws-button is-small" onClick={() => { clearDraft(catalogue.userId, article.id); setOlderDraft(null); }}>Discard them</button>
         </span>
       </div> : null}
@@ -1247,7 +1214,7 @@ function DesignerStudio({ articleId }: { articleId: string }) {
         if (!mine) return;
         const copy = await createArticle({ ...mine, id: crypto.randomUUID(), title: `${articleTitle(mine)} (my version)`, status: "draft", published_at: null, created_at: new Date().toISOString(), updated_at: new Date().toISOString() });
         catalogue.articleSaved(copy);
-        workspace.toast("Your version was saved as a separate draft.");
+        workspace.toast("Your version was saved as a separate article.");
         const latest = await fetchArticle(catalogue.userId, article.id);
         if (latest) { serverRef.current = latest; articleRef.current = latest; acceptPages(); setArticle(latest); setResetKey((value) => value + 1); setSaveState("saved"); clearDraft(catalogue.userId, latest.id); catalogue.articleSaved(latest); }
       }} /> : null}
@@ -1329,7 +1296,7 @@ function DesignerStudio({ articleId }: { articleId: string }) {
             <button type="button" className="ct-add-page" onClick={() => setLayoutMenu({ index: article.pages.length })}><Plus size={15} /> Add Page</button>
           </div>
         </div>
-        {detailsOpen ? <DetailsPanel article={article} onPatch={(patch) => patchArticle(patch)} onPublish={() => void requestPublish()} onClose={() => setDetailsOpen(false)}
+        {detailsOpen ? <DetailsPanel article={article} onPatch={(patch) => patchArticle(patch)} onClose={() => setDetailsOpen(false)}
           onCover={() => setImageTarget({ kind: "cover" })} onNewVolume={() => setVolumeDialog(true)}
           onDelete={async () => {
             if (!await confirm({ title: "Delete this article?", body: "It moves to Deleted articles, where it can be restored. The Notebook is not affected.", confirmLabel: "Delete article", danger: true })) return;
@@ -1341,11 +1308,7 @@ function DesignerStudio({ articleId }: { articleId: string }) {
             catalogue.returnTo(from?.view === "read" ? from.from ?? { view: "library" } : from ?? { view: "library" });
           }} /> : null}
       </div>
-      <div className="ct-zoom" role="group" aria-label="Zoom">
-        <button type="button" aria-label="Zoom out" onClick={() => setZoom(Math.max(0.3, Math.round((scale - 0.1) * 10) / 10))}><Minus size={14} /></button>
-        <button type="button" className="ct-zoom-value" onClick={() => setZoom("fit")} title="Fit the width">{zoom === "fit" ? "Fit" : `${Math.round(scale * 100)}%`}</button>
-        <button type="button" aria-label="Zoom in" onClick={() => setZoom(Math.min(2.5, Math.round((scale + 0.1) * 10) / 10))}><Plus size={14} /></button>
-      </div>
+      <ZoomControl zoom={zoom} scale={scale} onZoom={setZoom} />
       {overflowPages.length && !flowing ? <button type="button" className="ct-overflow-pill" onClick={() => scrollToPage(overflowPages[0].page.id)}>
         {overflowPages.length === 1 ? `Page ${overflowPages[0].index + 1} overflows` : `${overflowPages.length} pages overflow`}</button> : null}
       {toolbar?.docked ? blockToolbar : null}
@@ -1385,9 +1348,9 @@ function DesignerStudio({ articleId }: { articleId: string }) {
         onSaved={(volume) => patchArticle({ volume_id: volume.id, subject_id: volume.subject_id ?? article.subject_id })} /> : null}
     </div>
     {previewing ? <DesignerContext.Provider value={null}>
-      <ArticleReader articleId={article.id} preview={{ article, onClose: () => setPreviewing(false) }} />
+      <ArticleReader articleId={article.id} preview={{ article, start: previewStart, onClose: () => setPreviewing(false) }} />
     </DesignerContext.Provider> : null}
-  </Portal></FieldReveal.Provider></DesignerContext.Provider>;
+  </Portal></ContentsLinks.Provider></FieldReveal.Provider></DesignerContext.Provider>;
 }
 
 // ---------------------------------------------------------------------------
@@ -1410,7 +1373,7 @@ function ConflictBar({ onLoadTheirs, onKeepCopy }: { article: CatalogueArticle; 
   return <div className="ct-notice is-error" role="alert">
     <p>This article was changed on another device. Your edits were not saved over that version and are kept here.</p>
     <span className="ct-row">
-      <button type="button" className="ws-button is-small is-primary" disabled={busy} onClick={() => run(onKeepCopy)}>Save mine as a separate draft</button>
+      <button type="button" className="ws-button is-small is-primary" disabled={busy} onClick={() => run(onKeepCopy)}>Save mine as a separate article</button>
       <button type="button" className="ws-button is-small" disabled={busy} onClick={() => run(onLoadTheirs)}>Discard mine and open the other version</button>
     </span>
   </div>;
@@ -1645,20 +1608,16 @@ function BlockToolbar({ block, pageIndex, pageCount, canMove, position, onPatch,
   </div>;
 }
 
-function DetailsPanel({ article, onPatch, onPublish, onClose, onCover, onNewVolume, onDelete }: {
-  article: CatalogueArticle; onPatch: (patch: Partial<CatalogueArticle>) => void; onPublish: () => void; onClose: () => void; onCover: () => void; onNewVolume: () => void; onDelete: () => void;
+function DetailsPanel({ article, onPatch, onClose, onCover, onNewVolume, onDelete }: {
+  article: CatalogueArticle; onPatch: (patch: Partial<CatalogueArticle>) => void; onClose: () => void; onCover: () => void; onNewVolume: () => void; onDelete: () => void;
 }) {
   const catalogue = useCatalogue();
   const [newSubject, setNewSubject] = useState<string | null>(null);
   const [error, setError] = useState("");
   const volumes = catalogue.snapshot.volumes.filter((volume) => !article.subject_id || volume.subject_id === article.subject_id);
+  const folders = article.subject_id ? (catalogue.snapshot.folders ?? []).filter((folder) => folder.subject_id === article.subject_id).sort((a, b) => a.name.localeCompare(b.name)) : [];
   return <aside className="ct-details" aria-label="Article details">
     <div className="ct-details-head"><h2>Details</h2><button type="button" className="ws-icon-button" aria-label="Close details" onClick={onClose}><X size={15} /></button></div>
-    <Field label="Status">
-      <Segmented label="Status" value={article.status} onChange={(status) => { if (status === "published") onPublish(); else onPatch({ status }); }}
-        options={[{ value: "draft", label: "Draft" }, { value: "published", label: "Published" }]} />
-    </Field>
-    {article.published_at && article.status === "published" ? <p className="ct-quiet">Published {formatDate(article.published_at)}</p> : null}
     <Field label="Subtitle"><textarea rows={2} maxLength={300} value={article.subtitle} onChange={(event) => onPatch({ subtitle: event.target.value })} /></Field>
     <Field label="Author"><input maxLength={120} value={article.author} onChange={(event) => onPatch({ author: event.target.value })} /></Field>
     <Field label="Collection">
@@ -1679,6 +1638,12 @@ function DetailsPanel({ article, onPatch, onPublish, onClose, onCover, onNewVolu
         <button type="submit" className="ws-button is-small is-primary" disabled={!newSubject.trim()}>Add</button>
         <button type="button" className="ws-button is-small" onClick={() => setNewSubject(null)}>Cancel</button></form>}
     </Field>
+    {folders.length ? <Field label="Folder">
+      <select value={folders.some((folder) => folder.id === article.folder_id) ? article.folder_id ?? "" : ""} onChange={(event) => onPatch({ folder_id: event.target.value || null })}>
+        <option value="">Not in a folder</option>
+        {folders.map((folder) => <option key={folder.id} value={folder.id}>{folder.name}</option>)}
+      </select>
+    </Field> : null}
     <Field label="Volume">
       <select value={article.volume_id ?? ""} onChange={(event) => {
         if (event.target.value === "__new") { onNewVolume(); return; }

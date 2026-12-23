@@ -17,10 +17,21 @@ are no longer shown in the Catalogue.
 
 ## Browsing and organising
 
-The Catalogue landing page is a collection index. Each collection shows its articles in grid
-or list view, with filters for draft and published articles. The device remembers the view.
-Independent articles, including untitled drafts, have their own entry point. The search
-button on the index searches across collections and independent articles.
+The Catalogue landing page begins with **Continue**: the four articles worked with last (opened
+on this device or edited anywhere), each opened where it was left. Below it is the collection
+index. Each collection shows its articles in grid or list view with the date of the last edit,
+by which they are sorted. The device remembers the view. Independent articles have their own
+entry point.
+
+There are no drafts and no publishing: every article can be edited (press it) and read
+(**Read**, on the article or in its menu). The columns `status` and `published_at` are kept in
+the database and left as they are; nothing in the interface depends on them.
+
+**Search** (`src/lib/catalogue/search.ts`) covers all collections, from the index and from the
+search of the whole app (Ctrl+K). Capitals, accents, apostrophes, hyphens and punctuation make no
+difference, and the words may stand in any order. Titles come first, then where an article is
+kept, then its text. A result shows the sentence, and the article opens there with the words
+marked for a moment.
 
 Open a collection's actions menu to edit its name, description or illustration. The
 illustration uses the same private image storage and crop controls as article covers.
@@ -82,7 +93,8 @@ at once when the device is back online.
   a tall picture beside it. Only frames are added: every picture is chosen by the person.
 * **Text only** — the text as it is.
 
-New articles are always drafts; nothing is published automatically.
+A Didactica document is filed in the folder it was started from. *Details* changes the
+collection, the folder and the volume.
 
 ## The designer
 
@@ -176,12 +188,8 @@ Overflow is measured as the page will print: empty picture frames keep their spa
 filled frame does not suddenly overflow), while empty optional fields shown only on a
 selected block (for example "Attribution (optional)") do not count.
 
-**Publishing** checks the pages first. An article whose content runs past a page margin
-cannot be published until the overflow is moved (one click: "Move overflow and publish");
-empty picture frames are pointed out before publishing.
-
-**Preview** opens the reader on the designer's own copy, so it shows exactly what is on
-screen whether or not it has been saved yet, and closes back into the designer. If an
+**Preview** opens the reader on the designer's own copy, at the page being written, so it shows
+exactly what is on screen whether or not it has been saved yet, and closes back into the designer. If an
 article is reopened while its last save is still running, the designer waits for that
 save before opening, so it never starts from an older revision.
 
@@ -206,6 +214,13 @@ generated or inserted without the person choosing it.
 ## Reading, volumes, PDF
 
 The reader shows the same pages without any editing controls (arrow keys, zoom, Esc).
+Reader and designer open an article at the page where it was left, in either of them, and keep
+the place when the zoom changes. Place and zoom are remembered per article on the device
+(`src/lib/catalogue/places.ts`), never in the article. The middle of the zoom control goes from
+the full width to the whole page; one-page sheets start as a whole page.
+
+The entries of a **table of contents** can be pressed in the designer and the reader. They always
+stand in page order; a planned entry without a page stays behind the one it followed.
 Volumes have a cover, a contents list in their own order (Roman numerals), reordering, and
 previous/next while reading.
 
@@ -213,7 +228,10 @@ previous/next while reading.
 subset fonts (selectable and searchable text in Latin, Cyrillic and Chinese), pictures at
 up to 300 dpi, page numbers and running headers as on screen. Export refuses to clip: if a
 page overflows or a picture is missing it says so and offers to move the overflow first.
-A volume exports as one PDF: a title page (cover picture, title, subtitle, edition and date), a contents page (as many as needed) giving the page each published article starts on, then the articles in contents order with page numbers running on. Drafts are left out.
+A volume exports as one PDF: a title page (cover picture, title, subtitle, edition and date), a contents page (as many as needed) giving the page each article starts on, then the articles in contents order with page numbers running on.
+
+In every PDF the entries of a contents page are links, and the headings are bookmarks; in a
+volume each article is a bookmark with its headings below it.
 
 Where the file goes:
 

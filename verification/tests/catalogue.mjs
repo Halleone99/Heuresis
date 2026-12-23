@@ -87,6 +87,13 @@ async function overfill(page, content) {
   await page.waitForSelector(".ct-studio .ct-page-slot", { timeout: 20000 });
   await page.waitForSelector(".ct-overflow-note", { timeout: 10000 });
 }
+/** Opens an article in the reader from the list of articles. */
+async function readArticle(page, title) {
+  const entry = page.locator(".ct-index-entry").filter({ hasText: title }).first();
+  await entry.getByRole("button", { name: `Actions for ${title}` }).click();
+  await entry.getByRole("menuitem", { name: "Read" }).click();
+  await page.waitForSelector(".ct-reader .ap-page");
+}
 async function typeInto(page, selector, text) {
   const target = page.locator(selector).first();
   await target.click();
@@ -299,7 +306,7 @@ const scenarios = {
     await page.getByRole("navigation", { name: "Catalogue navigation" }).getByRole("button", { name: "Catalogue" }).click();
     await openIndependent(page);
     check(await page.getByRole("button", { name: "Read Housing Project Evaluation" }).count() === 1
-      && await page.getByRole("button", { name: "Edit draft Untitled article" }).count() === 1,
+      && await page.getByRole("button", { name: "Edit Untitled article" }).count() === 1,
     "Housing Project Evaluation and the untitled draft are accessible under Independent articles");
   },
 
@@ -330,12 +337,12 @@ const scenarios = {
     await page.waitForTimeout(400);
     await waitSaved(page);
     const [row] = await articles();
-    check(row?.title === "A Blank Beginning" && row.status === "draft" && row.source_kind === "blank", "saved as a draft with its title");
+    check(row?.title === "A Blank Beginning" && row.status === "draft" && row.source_kind === "blank", "saved with its title");
     check(allText(row).includes("First words on an empty page."), "the text is saved in the page");
     check(row.pages.length === 1 && blocksOf(row)[0].type === "heading" && blocksOf(row)[0].level === "opening", "one A4 page that opens with the title");
     await page.locator(".ct-bar-back").click();
     await openIndependent(page);
-    check(await page.getByRole("button", { name: "Edit draft A Blank Beginning" }).count() === 1, "the untitled collection assignment leaves the draft under Independent articles");
+    check(await page.getByRole("button", { name: "Edit A Blank Beginning" }).count() === 1, "the untitled collection assignment leaves the draft under Independent articles");
   },
 
   async "notebook note becomes an independent copy"(page) {
@@ -636,33 +643,23 @@ const scenarios = {
     check((await page.locator(".ct-page-slot .ap-text-body").first().innerText()).includes("Kept words."), "earlier text is untouched by undo");
   },
 
-  async "drafts stay drafts; published articles are shelved and readable"(page) {
+  async "every article can be edited and read, without publishing"(page) {
     await openCatalogue(page);
     await createBlank(page);
     await page.locator(".ct-bar-title").fill("Magna Carta");
     await typeInto(page, ".ct-page-slot .ap-text .ap-text-body", "In June 1215 the barons met King John at Runnymede.");
     await waitSaved(page);
+    check(!/publish|draft/i.test(await page.locator(".ct-studio-bar").innerText()), "the designer asks nothing about drafts");
     await page.locator(".ct-bar-back").click();
     await openIndependent(page);
-    check(await page.getByRole("button", { name: "Edit draft Magna Carta" }).count() === 1, "the article is shown as a draft");
-    await page.getByLabel("Publication status").selectOption("published");
-    check(await page.locator(".ct-index-entry").count() === 0, "the Published filter does not show drafts");
-    await page.getByLabel("Publication status").selectOption("all");
+    check(!/publish|draft/i.test(await page.locator(".ct-library").innerText()), "nor does the library");
     await page.locator('.ct-index-open:has-text("Magna Carta")').click();
     await page.waitForSelector(".ct-studio");
-    check(await page.locator(".ct-studio").count() === 1, "a draft opens in the designer");
-    await page.locator('.ct-bar-button:has-text("Publish")').click();
-    await waitSaved(page);
-    const [row] = await articles();
-    check(row.status === "published", "Publish publishes");
+    check(true, "the article opens in the designer");
     await page.locator(".ct-bar-back").click();
-    await page.getByRole("button", { name: "Read Magna Carta" }).waitFor();
-    await page.getByLabel("Publication status").selectOption("draft");
-    check(await page.locator(".ct-index-entry").count() === 0, "the Drafts filter excludes the published article");
-    await page.getByLabel("Publication status").selectOption("all");
-    await page.locator('.ct-index-open:has-text("Magna Carta")').click();
-    await page.waitForSelector(".ct-reader");
-    check(await page.locator(".ct-reader").count() === 1, "a published article opens in the reader");
+    await readArticle(page, "Magna Carta");
+    check(/Runnymede/.test(await page.locator(".ct-reader").innerText()), "and is read with one press");
+    check((await articles())[0].status === "draft", "the stored state is left as it was");
   },
 
   async "collections and volumes"(page) {
@@ -670,7 +667,6 @@ const scenarios = {
     for (const title of ["The Holy Roman Empire", "Magna Carta", "The Teutoburg Forest"]) {
       await createBlank(page);
       await page.locator(".ct-bar-title").fill(title);
-      await page.locator('.ct-bar-button:has-text("Publish")').click();
       await waitSaved(page);
       await page.locator(".ct-bar-back").click();
       await page.waitForSelector(".ct-library");
@@ -722,12 +718,10 @@ const scenarios = {
     await typeInto(page, ".ct-page-slot .ap-text .ap-text-body", "A paragraph meant to be read slowly, in a quiet place.");
     await page.click(".ct-add-page");
     await page.locator('.ct-layout-menu button:has(strong:text-is("Text"))').click();
-    await page.locator('.ct-bar-button:has-text("Publish")').click();
     await waitSaved(page);
     await page.locator(".ct-bar-back").click();
     await openIndependent(page);
-    await page.locator('.ct-index-open:has-text("Reading Comfort")').click();
-    await page.waitForSelector(".ct-reader .ap-page");
+    await readArticle(page, "Reading Comfort");
     await page.waitForTimeout(500);
     await shot(page, "13-reader");
     check(await page.locator(".ct-reader [contenteditable]").count() === 0, "nothing is editable in the reader");
@@ -1031,7 +1025,7 @@ scenarios["showcase: every block type, read and exported"] = async (page) => {
   await file.saveAs(volumePath);
   if (PDF_TOOLS) {
     const pages = Number(/Pages:\s+(\d+)/.exec(pdfInfo(volumePath))?.[1]);
-    check(pages === 2 + row.pages.length + 2, `the volume PDF has a title page, a contents page and the three published articles (${pages} pages)`);
+    check(pages === 2 + row.pages.length + 2, `the volume PDF has a title page, a contents page and the three articles (${pages} pages)`);
     const page = (n) => execFileSync("pdftotext", ["-f", String(n), "-l", String(n), "-layout", volumePath, "-"]).toString();
     check(/European History/.test(page(1)) && /Empires and Kingdoms/.test(page(1)) && /VOLUME I/i.test(page(1)), "the title page shows the volume's title, subtitle and edition");
     const contents = page(2).replace(/\s+/g, " ");
@@ -1093,18 +1087,12 @@ scenarios["reopening an article right after closing it waits for the last save"]
   check(rows.length === 1 && /Written just before leaving\.\s*And more after returning\./.test(allText(rows[0])), `one article with both edits (${rows.length}: ${rows.map((row) => allText(row).slice(0, 120)).join(" | ")})`);
 };
 
-scenarios["publishing needs every word visible; empty picture frames are pointed out"] = async (page) => {
+scenarios["a page that was too full is pointed out; empty picture frames are left out when reading"] = async (page) => {
   await openCatalogue(page);
   await createBlank(page);
-  await page.locator(".ct-bar-title").fill("To Be Published");
+  await page.locator(".ct-bar-title").fill("To Be Read");
   const long = ["An opening paragraph.", "The road went on. " + Array.from({ length: 110 }, (_, i) => `Mile ${i + 1} along the coast, with the tide coming in.`).join(" ")].join("\n");
   await overfill(page, long);
-  await page.locator('.ct-bar-button:has-text("Publish")').click();
-  await page.waitForSelector('.ws-dialog:has-text("has more than fits")');
-  check(/cannot be published while content runs past/.test(await page.locator(".ws-dialog").innerText()), "publishing an overflowing page is stopped and explained");
-  await page.locator('.ws-dialog button:has-text("Cancel")').click();
-  await waitSaved(page);
-  check((await articles())[0].status === "draft", "it stays a draft");
   // A page layout with an empty picture frame
   await page.click(".ct-add-page");
   await page.locator('.ct-layout-menu button:has(strong:text-is("Picture beside text"))').click();
@@ -1112,18 +1100,12 @@ scenarios["publishing needs every word visible; empty picture frames are pointed
   const ratio = await page.locator(".ct-page-slot .ap-image-text .ap-frame.is-empty").last().evaluate((el) => { const r = el.getBoundingClientRect(); return r.width / r.height; });
   check(Math.abs(ratio - 0.8) < 0.02, `the layout proposes a tall 4:5 frame (${ratio.toFixed(2)})`);
   await shot(page, "30-layout-picture-beside");
-  await page.locator('.ct-bar-button:has-text("Publish")').click();
-  await page.waitForSelector('.ws-dialog:has-text("has more than fits")');
-  await page.locator('.ws-dialog button:has-text("Move overflow and publish")').click();
-  await page.waitForSelector('.ws-dialog:has-text("picture frame is still empty")', { timeout: 30000 });
-  check(/left out when the article is read and in the PDF/.test(await page.locator(".ws-dialog").innerText()), "an empty picture frame is pointed out before publishing");
-  await page.locator('.ws-dialog button:has-text("Publish now")').click();
+  check(await page.locator(".ct-overflow-note").count() === 1, "adding a page elsewhere leaves the page that was too full as it was");
+  await page.locator(".ct-overflow-note button").click();
+  await page.waitForFunction(() => !document.querySelector(".ct-overflow-note"), null, { timeout: 30000 });
   await waitSaved(page);
   const [row] = await articles();
-  check(row.status === "published", "after moving the overflow, the article is published");
-  check(await page.locator(".ct-overflow-note").count() === 0, "nothing overflows");
-  const words = (article) => allText(article).replace(/\s+/g, " ");
-  check(words(row).includes("Mile 110 along the coast"), "no words were lost");
+  check(allText(row).replace(/\s+/g, " ").includes("Mile 110 along the coast"), "no words were lost");
   await page.locator('.ct-bar-button:has-text("Preview")').click();
   await page.waitForSelector(".ct-reader .ap-page");
   check(await page.locator(".ct-reader .ap-frame, .ct-reader .ap-add-image").count() === 0 && await page.locator(".ct-reader .ap-image-text").count() === 1, "the empty frame is not shown to readers; its text is");
@@ -1131,7 +1113,7 @@ scenarios["publishing needs every word visible; empty picture frames are pointed
 
 // ---------------------------------------------------------------------------
 // Acceptance: an essay from Word becomes an illustrated A4 article in
-// Warm / Classical, the pictures are placed, it is published and exported.
+// Warm / Classical, the pictures are placed, it is exported.
 // (A stand-in essay; run it again with your own.)
 // ---------------------------------------------------------------------------
 const SEA = png(1200, 900, (x, y) => {
@@ -1212,10 +1194,7 @@ scenarios["acceptance: an essay from Word becomes an illustrated four-page artic
   check(row.pages.length === 4, `four A4 pages (${row.pages.length})`);
   check(row.pages.every((page) => page.blocks.every((block, index) => !(block.type === "text" && block.continued && page.blocks[index - 1]?.type === "text"))),
     "no paragraph is left broken in two on the same page after reflowing");
-  await page.locator('.ct-bar-button:has-text("Publish")').click();
-  await waitSaved(page);
-  [row] = await articles();
-  check(row.status === "published", "published without warnings: nothing overflows and no frame is empty");
+  check(await page.locator(".ct-overflow-note, .ct-page-slot .ap-frame.is-empty").count() === 0, "nothing overflows and no frame is empty");
   for (let index = 0; index < row.pages.length; index += 1) {
     await page.locator(".ct-page-slot").nth(index).scrollIntoViewIfNeeded();
   }
@@ -1305,7 +1284,6 @@ async function layouts() {
   await setup.page.click('.ct-choice:has-text("Import DOCX")');
   await (await chooser).setFiles(`${here}fixtures/catalogue-sample.docx`);
   await setup.page.waitForSelector(".ct-studio .ct-page-slot", { timeout: 40000 });
-  await setup.page.locator('.ct-bar-button:has-text("Publish")').click();
   await waitSaved(setup.page);
   await setup.browser.close();
   for (const [name, width, height] of [["tablet", 820, 1180], ["phone", 390, 844]]) {
@@ -1319,7 +1297,8 @@ async function layouts() {
     await shot(page, `16-${name}-library`);
     const wide = () => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     check(await wide() <= 1, `${name}: the library has no sideways scrolling`);
-    await page.locator(".ct-index-open").first().click();
+    await page.locator(".ct-index-entry .ct-menu-trigger").first().click();
+    await page.locator('.ct-index-entry [role="menuitem"]:has-text("Read")').first().click();
     await page.waitForSelector(".ct-reader .ap-page");
     await page.waitForTimeout(600);
     await shot(page, `16-${name}-reader`);
