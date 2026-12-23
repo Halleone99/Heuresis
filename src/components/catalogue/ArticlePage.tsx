@@ -4,7 +4,7 @@ import { CALLOUTS, editorToMarkdown, markdownToEditorHtml } from "../../lib/note
 import { frameGeometry } from "../../lib/catalogue/crop";
 import { useCatalogueImage } from "../../lib/catalogue/media";
 import {
-  contentsEntries, roman, articleTitle, emptyFrameAspect, isCoverPage, type ArticlePage as Page, type Block, type CatalogueArticle, type CoverBlock, type HeadingBlock, type ImageRef,
+  articleIndents, contentsEntries, roman, articleTitle, emptyFrameAspect, isCoverPage, type ArticlePage as Page, type Block, type CatalogueArticle, type CoverBlock, type HeadingBlock, type ImageRef,
 } from "../../lib/catalogue/model";
 import { HEURESIS_MARK_GLYPH, HEURESIS_MARK_TILE, HEURESIS_MARK_VIEWBOX } from "../../lib/catalogue/mark";
 import { isStudyArticle, sheetLook, type DetailsBlock, type DetailItem, type SheetLook } from "../../lib/catalogue/model";
@@ -642,7 +642,7 @@ export const ArticlePageView = memo(function ArticlePageView({ article, page, pa
   const study = isStudyArticle(article) ? `ap-study${studyDetails?.tone === "mono" ? " ap-study-mono" : ""}${studyDetails?.density ? " ap-study-compact" : ""}${pageIndex >= pageCount - 1 ? " is-last-page" : ""}` : "";
   const typeClasses = look
     ? `ap-sheet ap-look-${look}${studyDetails?.tone === "mono" ? " ap-sheet-mono" : ""}${studyDetails?.density ? " ap-sheet-compact" : ""}${studyDetails?.density === "tight" ? " ap-sheet-tight" : ""}`
-    : `ap-type-${article.typography_preset} ap-colour-${article.colour_preset} ${study}`;
+    : `ap-type-${article.typography_preset} ap-colour-${article.colour_preset} ${articleIndents(article) ? "has-indent" : ""} ${study}`;
   const margins = look ? lookStyle(look) : pageStyle(article.typography_preset);
   return <div className={`ap-page ${typeClasses} ${cover ? "is-cover" : ""} ${mode === "edit" ? "is-editing" : "is-reading"} ${className}`}
     style={scale && scale !== 1 ? { ...margins, transform: `scale(${scale})`, transformOrigin: "0 0" } : margins}
