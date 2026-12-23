@@ -71,7 +71,7 @@ export function CreateArticleDialog({ onClose, defaultSubjectId = null, defaultV
 
   async function finish(article: CatalogueArticle, notice?: string[]) {
     setBusy("Laying out the pages…");
-    const flowed = await flowOverflow(article).catch(() => null);
+    const flowed = await flowOverflow(article, { floatFrames: true }).catch(() => null);
     const ready = flowed?.changed ? { ...article, pages: flowed.pages } : article;
     setBusy("Saving the draft…");
     const created = await catalogue.addArticle(ready);

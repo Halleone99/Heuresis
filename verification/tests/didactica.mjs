@@ -139,12 +139,9 @@ const scenarios = [
       await page.locator(".ct-add-menu button", { hasText: "Writing lines" }).click();
       await page.waitForTimeout(500);
       await shot(page, "04-german-preparation-edited");
-      // The added lines push page 1 past its margin: the designer says so and moves the overflow in one click.
-      check(await page.locator(".ct-overflow-pill").isVisible(), "overflow is flagged after the insertion");
-      await page.locator(".ct-overflow-pill").click();
-      await page.locator("button:has-text('Move overflow to next page')").first().click();
-      await page.waitForTimeout(1200);
-      check(!(await page.locator(".ct-overflow-pill").isVisible()), "overflow moved to the next page");
+      // The added lines are more than page 1 holds: what follows goes on on the next page by itself.
+      await page.waitForTimeout(700);
+      check(!(await page.locator(".ct-overflow-pill").isVisible()), "after the insertion no page is too full");
       await waitSaved(page);
       [doc] = await articles();
       const index = blocksOf(doc).findIndex((b) => b.type === "text" && b.content.includes("drei Vorschläge"));

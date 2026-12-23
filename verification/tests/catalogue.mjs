@@ -79,6 +79,14 @@ async function createBlank(page) {
   await page.waitForSelector(".ct-studio .ct-page-slot", { timeout: 20000 });
   await page.waitForTimeout(400);
 }
+/** Puts a text on the first page that is far too long for it, as an older version could leave it. */
+async function overfill(page, content) {
+  await waitSaved(page);
+  await sql(`update catalogue_articles set pages = jsonb_set(pages, '{0,blocks,1,content}', to_jsonb('${content.replace(/'/g, "''")}'::text)) where deleted_at is null`);
+  await page.reload();
+  await page.waitForSelector(".ct-studio .ct-page-slot", { timeout: 20000 });
+  await page.waitForSelector(".ct-overflow-note", { timeout: 10000 });
+}
 async function typeInto(page, selector, text) {
   const target = page.locator(selector).first();
   await target.click();
@@ -439,7 +447,7 @@ const scenarios = {
     await shot(page, "05-pages");
   },
 
-  async "overflow is shown and moved to the next page"(page) {
+  async "a text longer than the page goes on by itself, the same everywhere"(page) {
     await openCatalogue(page);
     await createBlank(page);
     await page.locator(".ct-bar-title").fill("A Long Essay");
@@ -448,25 +456,31 @@ const scenarios = {
     await page.locator(".ct-page-slot .ap-text .ap-text-body").first().click();
     await page.evaluate((text) => navigator.clipboard.writeText(text), paragraphs);
     await page.keyboard.press("Control+V");
-    await page.locator(".ct-bar-title").click();
-    await page.waitForSelector(".ct-overflow-note", { timeout: 10000 });
-    await page.locator(".ct-overflow-note").scrollIntoViewIfNeeded();
-    await shot(page, "06-overflow-detected");
-    check(/past the bottom margin/.test(await page.locator(".ct-overflow-note").innerText()), "the overflow is reported, not hidden");
-    await waitSaved(page);
-    const [before] = await articles();
-    await page.locator('.ct-overflow-note button:has-text("Move overflow to next page")').click();
-    await page.waitForFunction(() => !document.querySelector(".ct-overflow-note"), null, { timeout: 20000 });
+    await page.locator(".ct-page-slot").nth(1).waitFor({ timeout: 10000 });
+    await page.waitForTimeout(500);
     await waitSaved(page);
     const [after] = await articles();
     check(after.pages.length >= 2, `the text now runs over ${after.pages.length} pages`);
     const words = (article) => allText(article).replace(/\s+/g, " ").trim();
-    check(words(after) === words(before), "no word was lost or duplicated");
-    check(blocksOf(after).some((block) => block.type === "text" && block.continued), "the paragraph continuing on the next page is marked as a continuation");
-    check(await page.locator(".ct-overflow-note").count() === 0 && await page.locator(".ct-overflow-pill").count() === 0, "no page overflows any more");
+    check(words(after) === paragraphs.replace(/\s+/g, " "), "no word was lost or duplicated");
+    check(blocksOf(after).some((block) => block.type === "text" && block.continued) && after.pages[1].flow === true, "the paragraph continuing on the next page is marked as a continuation, and the page as an added one");
+    check(await page.locator(".ct-overflow-note").count() === 0 && await page.locator(".ct-overflow-pill").count() === 0, "no page overflows");
     check((await lonelyLines(page, ".ct-canvas")).length === 0, "the page break leaves at least two lines of the paragraph on each page");
     await page.locator(".ct-page-slot").nth(1).scrollIntoViewIfNeeded();
-    await shot(page, "06-overflow-moved");
+    await shot(page, "06-goes-on");
+    // The same words on the same pages in the designer, the reader and the PDF.
+    const pageWords = (selector) => page.evaluate((scope) => [...document.querySelectorAll(scope)].map((item) => [...item.querySelectorAll(".ap-text-body")].map((body) => [...body.children].map((line) => line.textContent).join(" ")).join(" ").replace(/\s+/g, " ").trim()), selector);
+    const designed = await pageWords(".ct-live-page");
+    await page.locator('.ct-bar-button:has-text("Preview")').click();
+    await page.waitForSelector(".ct-reader .ap-page");
+    check(JSON.stringify(await pageWords(".ct-reader .ap-page")) === JSON.stringify(designed), "the reader has the same page breaks");
+    await page.keyboard.press("Escape");
+    if (PDF_TOOLS) {
+      const path = await exportPdf(page, "06-goes-on");
+      const printed = execFileSync("pdftotext", [path, "-"], { encoding: "utf8" }).split("\f").slice(0, designed.length).map((text) => text.replace(/\s+/g, " "));
+      check(designed.every((text, index) => printed[index].replace(/[\s-]/g, "").includes(text.replace(/[\s-]/g, ""))), "and so has the PDF");
+      await page.locator('.ws-dialog button[aria-label="Close"], .ws-dialog button:has-text("Done"), .ws-dialog button:has-text("Close")').first().click();
+    }
     // A quotation added above the text pushes more onto page 2: the two parts of the
     // divided paragraph meet there and are joined again, not left as two blocks.
     await page.locator(".ct-page-tools").first().locator(".ct-add-block").click();
@@ -475,15 +489,14 @@ const scenarios = {
     await page.keyboard.type("A quotation placed above the text.");
     await page.keyboard.press("Escape");
     await page.keyboard.press("Alt+ArrowUp");
-    await page.waitForSelector(".ct-overflow-note", { timeout: 10000 });
-    await page.locator('.ct-overflow-note button:has-text("Move overflow to next page")').click();
-    await page.waitForFunction(() => !document.querySelector(".ct-overflow-note"), null, { timeout: 20000 });
-    await page.waitForTimeout(400);
+    await page.waitForTimeout(900);
     await waitSaved(page);
     const [reflowed] = await articles();
+    check(reflowed.pages[0].blocks.findIndex((block) => block.type === "quote") < reflowed.pages[0].blocks.findIndex((block) => block.type === "text"), "the quotation stands above the text");
     check(reflowed.pages.every((item) => item.blocks.every((block, index) => !(block.type === "text" && block.continued && item.blocks[index - 1]?.type === "text"))),
       "parts of a divided paragraph that meet on one page are joined again");
-    check(words(reflowed).replace("A quotation placed above the text. ", "") === words(before), "and still no word is lost or duplicated");
+    check(words(reflowed).replace("A quotation placed above the text. ", "") === words(after), "and still no word is lost or duplicated");
+    check(await page.locator(".ct-overflow-note").count() === 0, "and no page overflows");
   },
 
   async "typography and colour presets"(page) {
@@ -773,11 +786,8 @@ const scenarios = {
     await openCatalogue(page);
     await createBlank(page);
     await page.locator(".ct-bar-title").fill("Too Much Text");
-    await page.locator(".ct-page-slot .ap-text .ap-text-body").first().click();
-    await page.evaluate((text) => navigator.clipboard.writeText(text), Array.from({ length: 30 }, (_, i) => `Line ${i + 1}: ` + "words ".repeat(40)).join("\n"));
-    await page.keyboard.press("Control+V");
-    await page.locator(".ct-bar-title").click();
-    await page.waitForSelector(".ct-overflow-note");
+    // Made too full by an earlier version: writing now goes on on the next page by itself.
+    await overfill(page, Array.from({ length: 30 }, (_, i) => `Line ${i + 1}: ` + "words ".repeat(40)).join("\n"));
     await page.locator('.ct-bar-button:has-text("Export PDF")').click();
     await page.waitForSelector(".ct-export-problem", { timeout: 30000 });
     check(/not made, so nothing is cut off/.test(await page.locator(".ct-export-problem").innerText()), "the export explains the overflow and makes no clipped PDF");
@@ -1088,12 +1098,7 @@ scenarios["publishing needs every word visible; empty picture frames are pointed
   await createBlank(page);
   await page.locator(".ct-bar-title").fill("To Be Published");
   const long = ["An opening paragraph.", "The road went on. " + Array.from({ length: 110 }, (_, i) => `Mile ${i + 1} along the coast, with the tide coming in.`).join(" ")].join("\n");
-  await page.locator(".ct-page-slot .ap-text .ap-text-body").first().click();
-  await page.evaluate((text) => navigator.clipboard.writeText(text), long);
-  await page.keyboard.press("Control+V");
-  await page.locator(".ct-bar-title").click();
-  await page.waitForSelector(".ct-overflow-note", { timeout: 10000 });
-  await waitSaved(page);
+  await overfill(page, long);
   await page.locator('.ct-bar-button:has-text("Publish")').click();
   await page.waitForSelector('.ws-dialog:has-text("has more than fits")');
   check(/cannot be published while content runs past/.test(await page.locator(".ws-dialog").innerText()), "publishing an overflowing page is stopped and explained");

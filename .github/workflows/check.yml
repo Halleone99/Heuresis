@@ -106,6 +106,8 @@ jobs:
         run: node scripts/check-catalogue-writing-browser.mjs
       - name: Check Catalogue reliability (keyboard, undo, saving, typed text) in Chromium
         run: node scripts/check-catalogue-reliability-browser.mjs
+      - name: Check Catalogue pages that flow (text, caret, page breaks) in Chromium
+        run: node scripts/check-catalogue-pages-browser.mjs
       - name: Check Catalogue saved files in Chromium
         run: node scripts/check-catalogue-files-browser.mjs
       - name: Check background studio layout and image selection in Chromium

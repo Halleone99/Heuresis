@@ -1,16 +1,18 @@
 import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import {
   AlignCenter, AlignJustify, AlignLeft, ArrowDown, ArrowLeft, ArrowUp, Bold, BookOpenCheck, ChevronDown, ChevronsDown, ChevronsUp,
   Columns2, Copy, Crop, Eye, FileDown, Heading, ImagePlus, Info, Italic, List, ListOrdered, ListPlus, Minus, MoreHorizontal, PanelLeft,
   Lightbulb, MessageSquare, Scale, Pencil, BookOpen, CheckCircle, Plus, Quote, Redo2, Rows3, Square, Trash2, Type, Undo2, X,
 } from "lucide-react";
 import {
-  BLOCK_LABELS, COLOUR_PRESETS, LIMITS, PAGE_HEIGHT_PX, PAGE_WIDTH_PX, TYPOGRAPHY_PRESETS, articleTitle, deletePage, deletePagesPreservingContents, duplicatePage, emptyPictureFrames, findBlock,
-  insertBlock, insertPage, isCoverPage, moveBlockToPage, pageHasContent, moveBlockWithinPage, movePage, newBlock, newPage, pageNavigationName, removeBlock, stableJson, uid, updateBlock,
+  BLOCK_LABELS, COLOUR_PRESETS, LIMITS, PAGE_HEIGHT_PX, PAGE_WIDTH_PX, TYPOGRAPHY_PRESETS, articleTitle, continuesPage, deletePage, deletePagesPreservingContents, duplicatePage, emptyPictureFrames, findBlock,
+  insertBlock, insertPage, isCoverPage, pageHasContent, movePage, newBlock, newPage, pageNavigationName, removeBlock, stableJson, uid, updateBlock, withPageFlow,
   type Block, type BlockType, type CatalogueArticle, type ImageRef, type Spacing,
 } from "../../lib/catalogue/model";
 import { COMPOSITIONS, compositionBlocks, type CompositionId } from "../../lib/catalogue/compositions";
 import { coverFrameAspect } from "../../lib/catalogue/presets";
+import { canMoveBlock, continuationOf, gatherText, joinWithPrevious, keepContinuations, moveBlock, moveBlockToPage, withContinuation, type TextPlace } from "../../lib/catalogue/textFlow";
 import { ConflictError, catalogueError, createArticle, fetchArticle, updateArticle, type ArticlePatch } from "../../lib/catalogue/store";
 import { CALLOUTS, CALLOUT_VARIANTS, type CalloutVariant } from "../../lib/noteFormat";
 import { Portal, useConfirm } from "../workspace/ui";
@@ -21,11 +23,12 @@ import { ArticleReader } from "./ArticleReader";
 import { useCatalogue } from "./CatalogueData";
 import { ExportDialog } from "./ExportDialog";
 import { ImageDialog } from "./ImageDialog";
-import { caretAfterChange, caretOffset, caretOnEdgeLine, caretRect, enterField, isBlankField, liveFields, placeCaret, placeCaretAtOffset, splitAtCaret, type CaretSplit } from "./editing";
+import { caretAfterChange, caretAtEdge, caretOffset, caretOnEdgeLine, caretRect, enterField, isBlankField, liveFields, placeCaret, placeCaretAtOffset, splitAtCaret, type CaretSplit } from "./editing";
 import { clearDesignerNotice, peekDesignerNotice } from "./notices";
 import { Dialog, Field, Menu, PageThumb, Segmented, formatDate, type MenuItem } from "./parts";
-import { fitOnePage, flowOverflow, pageOverflowPx } from "./stage";
+import { fitOnePage, pageOverflowPx, prepareArticle } from "./stage";
 import { useFullScreenSurface } from "./surface";
+import { commitTyping, measuringAsPrinted, showCaret, textOf, usePageFlow } from "./usePageFlow";
 import { VolumeDialog } from "./VolumeView";
 import { PenLine, Tags } from "lucide-react";
 import { LINES_RANGE, PAGES_FORMAT, SHEET_LOOKS, articleIndents, pagesFormat, sheetLook, withParagraphIndent, withSheetLook, type DetailItem, type SheetLook } from "../../lib/catalogue/model";
@@ -37,6 +40,12 @@ const CONTENT_KEYS = ["title", "subtitle", "author", "subject_id", "folder_id", 
 /** How long to wait before a failed save is tried again. */
 const SAVE_RETRY_MS = [3000, 8000, 20000, 60000];
 const HISTORY_STEPS = 400;
+/** The block that follows another one, on the same page or at the top of a page that continues it. */
+function nextBlockId(article: CatalogueArticle, blockId: string): string | null {
+  const place = findBlock(article.pages, blockId);
+  if (!place) return null;
+  return (place.page.blocks[place.index + 1] ?? (continuesPage(article.pages, place.pageIndex + 1) ? article.pages[place.pageIndex + 1].blocks[0] : undefined))?.id ?? null;
+}
 /** The first block that differs between two versions of an article (blocks are replaced, never changed in place). */
 function changedBlock(from: CatalogueArticle, to: CatalogueArticle): string | null {
   const before = new Map(from.pages.flatMap((page) => page.blocks.map((block) => [block.id, block] as const)));
@@ -80,7 +89,12 @@ const BLOCK_ICONS: Record<BlockType, ReactNode> = {
   details: <Tags size={15} />, unknown: <Info size={15} />,
 };
 type AddableBlock = BlockType | "subheading" | "space" | "lines" | `callout-${CalloutVariant}`;
-type PageAction = "before" | "after" | "duplicate" | "up" | "down" | "delete" | "rename";
+type PageAction = "before" | "after" | "duplicate" | "up" | "down" | "delete" | "rename" | "own" | "continue";
+/** How a page begins: on its own, as the continuation of the page before it, or as the first page. */
+type PageStart = "own" | "flow" | "first";
+function pageStart(pages: CatalogueArticle["pages"], index: number): PageStart {
+  return index < 1 || isCoverPage(pages[index]) || isCoverPage(pages[index - 1]) ? "first" : continuesPage(pages, index) ? "flow" : "own";
+}
 const CALLOUT_ICONS: Record<CalloutVariant, ReactNode> = { example: <BookOpen size={15} />, rule: <Scale size={15} />, comment: <MessageSquare size={15} />, correction: <CheckCircle size={15} />, tip: <Lightbulb size={15} /> };
 const ADDABLE: AddableBlock[] = ["text", "heading", "subheading", "contents", "image", "image-text", "quote", "divider", "space", "lines", "caption", "details", "cover"];
 const ADDABLE_NAMES: Partial<Record<AddableBlock, string>> = { space: "Space", subheading: "Subheading", lines: "Writing lines" };
@@ -97,16 +111,6 @@ type ImageTarget = { kind: "block"; blockId: string } | { kind: "cover" };
  * would make its next save look like a change from another device).
  */
 const pendingSaves = new Map<string, Promise<void>>();
-
-/**
- * Measures the pages as they will be printed: empty fields that only the designer
- * shows (placeholders such as "Attribution (optional)" on a selected block) are left
- * out, so selecting a block never makes a page look too full.
- */
-function measuringAsPrinted<T>(canvas: HTMLElement, measure: () => T): T {
-  canvas.classList.add("is-measuring");
-  try { return measure(); } finally { canvas.classList.remove("is-measuring"); }
-}
 
 export function ArticleDesigner({ articleId }: { articleId: string }) {
   const [ready, setReady] = useState(() => !pendingSaves.has(articleId));
@@ -189,6 +193,7 @@ function DesignerStudio({ articleId }: { articleId: string }) {
   const again = useRef(false);
   const retryTimer = useRef<number | null>(null);
   const failedSaves = useRef(0);
+  const noteEditRef = useRef<() => void>(() => undefined);
   /** The message that offers to undo the latest change; it goes away with the next change. */
   const undoNote = useRef<number | null>(null);
   const deferred = useDeferredValue(article);
@@ -265,8 +270,11 @@ function DesignerStudio({ articleId }: { articleId: string }) {
   const apply = useCallback((update: (current: CatalogueArticle) => CatalogueArticle, kind: "typing" | "change" = "change", key = "") => {
     const current = articleRef.current;
     if (!current) return;
-    const next = update(current);
+    let next = update(current);
     if (next === current) return;
+    const pages = keepContinuations(current.pages, next.pages);
+    // A text that was put together again must be drawn again.
+    if (pages !== next.pages) { next = { ...next, pages }; setResetKey((value) => value + 1); }
     forgetUndoNote();
     // The text fields decide where a step ends (see TypingSteps); a pause always ends it.
     const now = Date.now();
@@ -278,6 +286,7 @@ function DesignerStudio({ articleId }: { articleId: string }) {
       setHistoryVersion((value) => value + 1);
     }
     lastEdit.current = { key: kind === "typing" ? key : "", at: now };
+    noteEditRef.current();
     articleRef.current = next;
     setArticle(next);
     scheduleSave();
@@ -289,6 +298,7 @@ function DesignerStudio({ articleId }: { articleId: string }) {
     if (!current) return;
     forgetUndoNote();
     if (record) { history.current.push(current); future.current = []; }
+    noteEditRef.current();
     articleRef.current = { ...next, updated_at: current.updated_at };
     setArticle(articleRef.current);
     setResetKey((value) => value + 1);
@@ -342,6 +352,23 @@ function DesignerStudio({ articleId }: { articleId: string }) {
     replaceContent(next, false);
   }), [replaceContent]);
 
+  // ------------------------------------------------------------------ pages that flow
+  const flowingRef = useRef(false);
+  const pageFlow = usePageFlow({
+    canvasRef, articleRef, labels, paused: () => flowingRef.current || previewingRef.current,
+    // The new page breaks belong to the change that made them necessary, so one Undo takes back both.
+    amend: (pages, record) => {
+      const current = articleRef.current;
+      if (!current) return;
+      if (record) { history.current.push(current); future.current = []; lastEdit.current = { key: "", at: 0 }; }
+      articleRef.current = { ...current, pages };
+      flushSync(() => { setArticle(articleRef.current); setResetKey((value) => value + 1); if (record) setHistoryVersion((value) => value + 1); });
+      scheduleSave();
+    },
+  });
+  const { settle, sort: sortOverflow, accept: acceptPages } = pageFlow;
+  noteEditRef.current = pageFlow.noteEdit;
+
   /** A message about the latest change, with an Undo that takes back exactly that change. */
   const undoableToast = (message: string) => {
     forgetUndoNote();
@@ -366,6 +393,7 @@ function DesignerStudio({ articleId }: { articleId: string }) {
     } else if (draft && Object.keys(contentPatch(initial, draft.article)).length) {
       if (draft.base === initial.updated_at) {
         articleRef.current = { ...draft.article, updated_at: initial.updated_at };
+        acceptPages();
         setArticle(articleRef.current);
         setResetKey((value) => value + 1);
         scheduleSave();
@@ -383,6 +411,7 @@ function DesignerStudio({ articleId }: { articleId: string }) {
       if (local && Object.keys(contentPatch(serverRef.current, local)).length) return; // local edits win the next save conflict check
       serverRef.current = latest;
       articleRef.current = latest;
+      acceptPages();
       setArticle(latest);
       setResetKey((value) => value + 1);
       catalogue.articleSaved(latest);
@@ -400,17 +429,8 @@ function DesignerStudio({ articleId }: { articleId: string }) {
     // The field being typed in commits its words a moment after the last keystroke. Before
     // the page goes away (refresh, closing the window, switching away on a phone), commit
     // them now, keeping the caret where it is, so the device copy has every word.
-    const commitTyping = () => {
-      const active = document.activeElement;
-      if (!(active instanceof HTMLElement) || !active.isContentEditable || !active.closest(".ct-studio")) return;
-      const selection = window.getSelection();
-      const range = selection?.rangeCount ? selection.getRangeAt(0).cloneRange() : null;
-      active.blur();
-      active.focus({ preventScroll: true });
-      if (range && selection) { selection.removeAllRanges(); selection.addRange(range); }
-    };
     const keepOnDevice = () => {
-      commitTyping();
+      commitTyping(canvasRef.current);
       if (articleRef.current && serverRef.current) writeDraft(userId, articleRef.current, serverRef.current.updated_at);
     };
     const onHidden = () => {
@@ -457,12 +477,15 @@ function DesignerStudio({ articleId }: { articleId: string }) {
         if (px > 1) next[page.dataset.pageId ?? ""] = px;
       }
     });
+    // A page that has just become too full is laid out at once; only the others are pointed out.
+    const stay = sortOverflow(Object.keys(next));
+    for (const id of Object.keys(next)) if (!stay.has(id)) delete next[id];
     setOverflow((current) => JSON.stringify(current) === JSON.stringify(next) ? current : next);
-  }, []);
+  }, [sortOverflow]);
   useLayoutEffect(() => {
-    const frame = requestAnimationFrame(measureOverflow);
+    const frame = requestAnimationFrame(() => { measureOverflow(); settle(); });
     return () => cancelAnimationFrame(frame);
-  }, [article, measureOverflow, resetKey]);
+  }, [article, measureOverflow, resetKey, settle]);
   useEffect(() => {
     const onFonts = () => measureOverflow();
     document.fonts?.addEventListener?.("loadingdone", onFonts);
@@ -594,7 +617,10 @@ function DesignerStudio({ articleId }: { articleId: string }) {
         return;
       }
       pages[sourceIndex] = { ...source, blocks: source.blocks.filter((block) => !ids.has(block.id)) };
-      pages[targetIndex] = { ...target, blocks: direction < 0 ? [...target.blocks, ...moving] : [...moving, ...target.blocks] };
+      // At the top of the next page the blocks begin it on purpose, unless a text from this page still goes on there.
+      const further = target.blocks[0]?.type === "text" && target.blocks[0].continued ? 1 : 0;
+      pages[targetIndex] = { ...target, blocks: direction < 0 ? [...target.blocks, ...moving] : [...target.blocks.slice(0, further), ...moving, ...target.blocks.slice(further)] };
+      if (direction > 0 && !further) pages = withPageFlow(pages, target.id, false);
       destinationId = target.id;
     } else {
       const blocks = [...source.blocks];
@@ -640,6 +666,12 @@ function DesignerStudio({ articleId }: { articleId: string }) {
     flushEditing();
     const block: Block = type === "space" ? { ...newBlock("divider"), style: "space", spaceBefore: "none" } as Block : type === "subheading" ? { ...newBlock("heading"), level: "subheading" } as Block : type.startsWith("callout-") ? { ...newBlock("text"), callout: type.slice(8) as CalloutVariant, align: "left" } as Block : newBlock(type as BlockType);
     current = articleRef.current ?? current; // the field just committed its last words
+    // A text that goes on on the next page is one text: what follows the caret comes along.
+    const further = split ? continuationOf(current.pages, split.blockId) : null;
+    if (split && further) {
+      split = { ...split, ...withContinuation(split, further.block) };
+      current = { ...current, pages: current.pages.map((page) => page.id === further.page.id ? { ...page, blocks: page.blocks.slice(1) } : page) };
+    }
     const at = split ? findBlock(current.pages, split.blockId) : null;
     if (split && at && at.block.type === "text") {
       // Chosen at the caret: the new block goes where the caret's line is, and the text
@@ -670,6 +702,18 @@ function DesignerStudio({ articleId }: { articleId: string }) {
 
   const selected = article && selectedId ? findBlock(article.pages, selectedId) : null;
 
+  /** One place up or down, also across a page the app added. A text divided over pages moves whole. */
+  function moveSelected(blockId: string, delta: -1 | 1) {
+    const current = articleRef.current;
+    const hit = current && findBlock(current.pages, blockId);
+    if (!current || !hit || isCoverPage(hit.page) || !canMoveBlock(current.pages, blockId, delta)) return;
+    const { id } = gatherText(current.pages, blockId);
+    apply((latest) => ({ ...latest, pages: moveBlock(latest.pages, blockId, delta) }));
+    setResetKey((value) => value + 1);
+    setSelectedId(id);
+    window.requestAnimationFrame(() => window.requestAnimationFrame(() => canvasRef.current?.querySelector(`.ct-live-page [data-block-id="${id}"]`)?.scrollIntoView({ block: "nearest" })));
+  }
+
   async function removeSelected() {
     if (!selected) return;
     flushEditing();
@@ -681,11 +725,14 @@ function DesignerStudio({ articleId }: { articleId: string }) {
   function duplicateSelected() {
     if (!selected) return;
     flushEditing();
-    const current = articleRef.current && findBlock(articleRef.current.pages, selected.block.id);
+    // A text divided over pages is copied whole.
+    const gathered = articleRef.current ? gatherText(articleRef.current.pages, selected.block.id) : null;
+    const current = gathered && findBlock(gathered.pages, gathered.id);
     if (!current) return;
     const copy = { ...structuredClone(current.block), id: uid() };
-    if (copy.type === "text") delete copy.continued;
-    apply((article) => ({ ...article, pages: insertBlock(article.pages, current.page.id, current.index + 1, copy) }));
+    if (copy.type === "text") { delete copy.continued; delete copy.seam; }
+    apply((article) => ({ ...article, pages: insertBlock(gathered.pages, current.page.id, current.index + 1, copy) }));
+    setResetKey((value) => value + 1);
     setSelectedId(copy.id);
   }
 
@@ -710,6 +757,7 @@ function DesignerStudio({ articleId }: { articleId: string }) {
       window.requestAnimationFrame(() => scrollToPage(page.id));
       return;
     }
+    if (action === "own" || action === "continue") { apply((article) => ({ ...article, pages: withPageFlow(article.pages, pageId, action === "continue") })); return; }
     if (action === "duplicate") { apply((article) => ({ ...article, pages: duplicatePage(article.pages, pageId) })); return; }
     apply((article) => ({ ...article, pages: movePage(article.pages, pageId, index + (action === "up" ? -1 : 1)) }));
   }
@@ -740,55 +788,55 @@ function DesignerStudio({ articleId }: { articleId: string }) {
     element?.scrollIntoView({ block: "start", behavior: "smooth" });
   }
 
-  /** Moves overflowing content onward; true when everything now fits on its page. */
-  async function flow(fromIndex: number, relaidMessage?: string): Promise<boolean> {
+  /**
+   * Lays out the pages again from one page onwards (a page that was too full when the article
+   * was opened, another typeface); true when everything now fits on its page.
+   */
+  async function flow(fromIndex: number, options: { message?: string; record?: boolean } = {}): Promise<boolean> {
     const current = articleRef.current;
     if (!current || flowing) return false;
-    flushEditing();
+    commitTyping(canvasRef.current);
+    flowingRef.current = true;
     setFlowing(true);
     try {
-      const result = await flowOverflow(articleRef.current ?? current, { startPage: fromIndex, labels });
+      await prepareArticle(articleRef.current ?? current);
+      const before = articleRef.current?.pages.length ?? 0;
+      const result = settle({ from: fromIndex, record: options.record ?? true });
       if (result.changed) {
-        replaceContent({ ...(articleRef.current ?? current), pages: result.pages });
-        const added = result.pages.length - current.pages.length;
-        undoableToast(relaidMessage ?? (added > 0 ? `Content moved onward; ${added} ${added === 1 ? "page was" : "pages were"} added.` : "Content moved to the following page."));
+        const added = (articleRef.current?.pages.length ?? before) - before;
+        undoableToast(options.message ?? (added > 0 ? `Content moved onward; ${added} ${added === 1 ? "page was" : "pages were"} added.` : "Content moved to the following page."));
       }
       if (result.unresolved.length) workspace.toast(`Page ${result.unresolved.map((index) => index + 1).join(", ")} still has a block taller than the page. Make that image smaller or choose another proportion.`, { tone: "error" });
-      return !result.unresolved.length;
+      return result.ok;
     } catch (error) {
       workspace.toast(catalogueError(error), { tone: "error" });
       return false;
-    } finally { setFlowing(false); }
+    } finally { flowingRef.current = false; setFlowing(false); }
   }
 
+  /** Lays out a one-page sheet again (another look, tighter spacing); the caret stays with its words. */
+  async function refit(change: (current: CatalogueArticle) => CatalogueArticle) {
+    if (!articleRef.current || flowing) return;
+    commitTyping(canvasRef.current);
+    flowingRef.current = true;
+    setFlowing(true);
+    try {
+      const fitted = await fitOnePage(change(articleRef.current));
+      pageFlow.keepingCaret(() => flushSync(() => replaceContent({ ...articleRef.current!, pages: fitted.article.pages })));
+    } catch (error) {
+      workspace.toast(catalogueError(error), { tone: "error" });
+    } finally { flowingRef.current = false; setFlowing(false); }
+  }
   /** A one-page sheet in another look: laid out again, on one page wherever it fits. */
-  async function changeLook(look: SheetLook) {
-    const current = articleRef.current;
-    if (!current || flowing || sheetLook(current) === look) return;
-    flushEditing();
-    setFlowing(true);
-    try {
-      const fitted = await fitOnePage(withSheetLook(articleRef.current ?? current, look));
-      replaceContent({ ...(articleRef.current ?? current), pages: fitted.article.pages });
-    } catch (error) {
-      workspace.toast(catalogueError(error), { tone: "error" });
-    } finally { setFlowing(false); }
-  }
-
+  const changeLook = async (look: SheetLook) => {
+    if (articleRef.current && sheetLook(articleRef.current) !== look) await refit((current) => withSheetLook(current, look));
+  };
   /** A one-page sheet that became too long: tighter spacing first, and only then a second page. */
-  async function fitSheet(fromIndex: number) {
+  const fitSheet = async (fromIndex: number) => {
     const current = articleRef.current;
-    if (!current || flowing) return;
-    if (!sheetLook(current) || current.pages.length > 1) { void flow(fromIndex); return; }
-    flushEditing();
-    setFlowing(true);
-    try {
-      const fitted = await fitOnePage(articleRef.current ?? current);
-      replaceContent({ ...(articleRef.current ?? current), pages: fitted.article.pages });
-    } catch (error) {
-      workspace.toast(catalogueError(error), { tone: "error" });
-    } finally { setFlowing(false); }
-  }
+    if (!current) return;
+    if (!sheetLook(current) || current.pages.length > 1) await flow(fromIndex); else await refit((article) => article);
+  };
 
   /** Pages whose content runs past the bottom margin, measured now. */
   function overflowingPages() {
@@ -800,6 +848,7 @@ function DesignerStudio({ articleId }: { articleId: string }) {
 
   /** Publishing requires every word to be visible; empty picture frames are pointed out. */
   async function requestPublish() {
+    settle({ whole: true });
     flushEditing();
     const overflowing = overflowingPages();
     if (overflowing.length) {
@@ -831,6 +880,13 @@ function DesignerStudio({ articleId }: { articleId: string }) {
     setSelectedId(blocks[0]?.id ?? null);
     window.requestAnimationFrame(() => scrollToPage(page.id));
   }
+
+  /** Puts the caret at a place in a text block and goes on writing there. */
+  const writeAt = (place: TextPlace) => {
+    const field = canvasRef.current?.querySelector<HTMLElement>(`.ct-live-page [data-block-id="${place.blockId}"] .ap-text-body.ap-editable`);
+    if (!field) return;
+    pageFlow.returnCaret({ blockId: place.blockId, label: field.getAttribute("aria-label") ?? "", field, rich: true, lines: [{ line: 0, offset: 0 }, { line: 0, offset: 0 }], places: [{ ...place }, { ...place }] });
+  };
 
   // ------------------------------------------------------------------ keyboard
   useEffect(() => {
@@ -887,6 +943,15 @@ function DesignerStudio({ articleId }: { articleId: string }) {
             if (next) { event.preventDefault(); enterField(next, direction, caretRect()?.left ?? null); return; }
           }
         }
+        // Left and Right go on from one field to the next as well.
+        if ((event.key === "ArrowLeft" || event.key === "ArrowRight") && !event.shiftKey) {
+          const direction = event.key === "ArrowRight" ? 1 : -1;
+          if (caretAtEdge(editable, direction)) {
+            const fields = liveFields(canvasRef.current);
+            const next = fields[fields.indexOf(editable) + direction];
+            if (next) { event.preventDefault(); next.focus(); placeCaret(next, direction < 0); showCaret(canvasRef.current); return; }
+          }
+        }
         const plainField = editable.getAttribute("contenteditable") === "plaintext-only";
         const singleLine = plainField && editable.getAttribute("aria-multiline") !== "true";
         // From a title, a heading or a caption, Tab goes on to the next field of the pages.
@@ -927,8 +992,31 @@ function DesignerStudio({ articleId }: { articleId: string }) {
           const removedId = location.block.id;
           apply((current) => ({ ...current, pages: removeBlock(current.pages, removedId) }));
           setSelectedId(null);
-          if (previous) window.requestAnimationFrame(() => { if (previous.isConnected) { previous.focus(); placeCaret(previous, true); } });
+          if (previous) window.requestAnimationFrame(() => { if (previous.isConnected) { previous.focus(); placeCaret(previous, true); showCaret(canvasRef.current); } });
           return;
+        }
+        // Backspace before the first word joins the text above, Delete after the last word the
+        // text below, also from one page to the next.
+        if ((event.key === "Backspace" || event.key === "Delete") && !event.shiftKey && editable.matches(".ap-text > .ap-text-body") && !isCoverPage(location.page)) {
+          const back = event.key === "Backspace";
+          if (caretAtEdge(editable, back ? -1 : 1) && !(back && editable.firstElementChild?.matches("ul, ol, table, blockquote"))) {
+            commitTyping(canvasRef.current);
+            const latest = articleRef.current;
+            const next = latest && !back ? nextBlockId(latest, location.block.id) : null;
+            const joined = latest ? joinWithPrevious(latest.pages, back ? location.block.id : next ?? "") : null;
+            if (latest && joined) {
+              event.preventDefault();
+              flushSync(() => replaceContent({ ...latest, pages: joined.pages }));
+              const place = back ? joined.place : { blockId: location.block.id, offset: Math.min(joined.place.offset, textOf(articleRef.current)(location.block.id)?.length ?? 0) };
+              writeAt(place);
+            } else if (back) {
+              // Something else stands above: the caret goes there, and nothing is removed unseen.
+              const fields = liveFields(canvasRef.current);
+              const previous = fields[fields.indexOf(editable) - 1];
+              if (previous && location.index > 0) { event.preventDefault(); previous.focus(); placeCaret(previous, true); }
+            }
+            return;
+          }
         }
       }
       if (location && !isCoverPage(location.page) && !event.repeat && !event.altKey) {
@@ -997,11 +1085,7 @@ function DesignerStudio({ articleId }: { articleId: string }) {
       if (altArrow && !event.shiftKey) {
         const delta = event.key === "ArrowUp" ? -1 : 1;
         event.preventDefault();
-        apply((current) => {
-          const hit = findBlock(current.pages, selectedId);
-          if (!hit || isCoverPage(hit.page) || hit.index + delta < 0 || hit.index + delta >= hit.page.blocks.length) return current;
-          return { ...current, pages: moveBlockWithinPage(current.pages, selectedId, delta) };
-        });
+        moveSelected(selectedId, delta);
       }
     };
     window.addEventListener("keydown", onKey, true);
@@ -1027,12 +1111,13 @@ function DesignerStudio({ articleId }: { articleId: string }) {
   </div></Portal>;
 
   const back = () => {
+    settle({ whole: true });
     flushEditing();
     const from = catalogue.route.view === "design" ? catalogue.route.from : undefined;
     catalogue.returnTo(from ?? { view: "library" });
   };
   // Preview shows exactly what is on screen (saved or not) and closes back into the designer.
-  const preview = () => { flushEditing(); canvasRef.current?.focus({ preventScroll: true }); setSelectedId(null); setBatchIds(null); setPreviewing(true); };
+  const preview = () => { settle({ whole: true }); flushEditing(); canvasRef.current?.focus({ preventScroll: true }); setSelectedId(null); setBatchIds(null); setPreviewing(true); };
   const saveLabel = { saved: "Saved", unsaved: "Unsaved changes", saving: "Saving…", offline: "Saved on this device", error: "Not saved yet", conflict: "Changed elsewhere" }[saveState];
   const overflowPages = article.pages.map((page, index) => ({ page, index, px: overflow[page.id] ?? 0 })).filter((item) => item.px > 0);
   const selectedPages = article.pages.filter((page) => selectedPageIds.includes(page.id));
@@ -1069,7 +1154,8 @@ function DesignerStudio({ articleId }: { articleId: string }) {
         const preset = event.target.value as CatalogueArticle["typography_preset"];
         patchArticle({ typography_preset: preset });
         // Another type size changes how much fits: divided text is joined and the pages laid out again.
-        window.requestAnimationFrame(() => void flow(0, `Pages laid out again for ${TYPOGRAPHY_PRESETS.find((item) => item.id === preset)?.label ?? preset}.`));
+        // It is one step with the choice itself, so one Undo gives back both.
+        void flow(0, { record: false, message: `Pages laid out again for ${TYPOGRAPHY_PRESETS.find((item) => item.id === preset)?.label ?? preset}.` });
       }}>
         {TYPOGRAPHY_PRESETS.map((preset) => <option key={preset.id} value={preset.id}>{preset.label}</option>)}
       </select><ChevronDown size={13} aria-hidden="true" />
@@ -1083,7 +1169,7 @@ function DesignerStudio({ articleId }: { articleId: string }) {
     </>}
     <button type="button" className={`ws-icon-button ${detailsOpen ? "is-on" : ""}`} aria-label="Article details" title="Details" aria-pressed={detailsOpen} onClick={() => setDetailsOpen((value) => !value)}><Info size={16} /></button>
     <button type="button" className="ws-button is-small ct-bar-button" onClick={preview}><Eye size={14} /><span>Preview</span></button>
-    <button type="button" className="ws-button is-small ct-bar-button" onClick={() => { flushEditing(); setExporting(true); }}><FileDown size={14} /><span>Export PDF</span></button>
+    <button type="button" className="ws-button is-small ct-bar-button" onClick={() => { settle({ whole: true }); flushEditing(); setExporting(true); }}><FileDown size={14} /><span>Export PDF</span></button>
     {article.status === "draft"
       ? <button type="button" className="ws-button is-small is-primary ct-bar-button" onClick={() => void requestPublish()}>Publish</button>
       : <Menu label="Publication status" align="right" trigger={<span className="ct-published">Published <ChevronDown size={12} /></span>} items={[
@@ -1092,12 +1178,15 @@ function DesignerStudio({ articleId }: { articleId: string }) {
   </header>;
 
   const blockToolbar = !batchMode && selected && toolbar ? <BlockToolbar block={selected.block} pageIndex={selected.pageIndex} pageCount={article.pages.length}
-    index={selected.index} blocksOnPage={selected.page.blocks.length} position={toolbar}
+    position={toolbar}
     onPatch={(patch) => patchBlock(selected.block.id, patch)}
-    onMove={(delta) => apply((current) => ({ ...current, pages: moveBlockWithinPage(current.pages, selected.block.id, delta) }))}
+    canMove={{ up: !isCoverPage(selected.page) && canMoveBlock(article.pages, selected.block.id, -1), down: !isCoverPage(selected.page) && canMoveBlock(article.pages, selected.block.id, 1) }}
+    onMove={(delta) => moveSelected(selected.block.id, delta)}
     onMovePage={(direction) => {
       flushEditing();
-      apply((current) => ({ ...current, pages: moveBlockToPage(current.pages, selected.block.id, direction) }));
+      const id = articleRef.current ? gatherText(articleRef.current.pages, selected.block.id).id : selected.block.id;
+      apply((current) => ({ ...current, pages: moveBlockToPage(current.pages, id, direction) }));
+      setSelectedId(id);
     }}
     onDelete={() => void removeSelected()}
     onDuplicate={duplicateSelected}
@@ -1150,7 +1239,7 @@ function DesignerStudio({ articleId }: { articleId: string }) {
       {saveState === "conflict" ? <ConflictBar article={article} onLoadTheirs={async () => {
         const latest = await fetchArticle(catalogue.userId, article.id);
         if (!latest) { workspace.toast("The other version could not be loaded.", { tone: "error" }); return; }
-        serverRef.current = latest; articleRef.current = latest; history.current = []; future.current = [];
+        serverRef.current = latest; articleRef.current = latest; history.current = []; future.current = []; acceptPages();
         setArticle(latest); setResetKey((value) => value + 1); setSaveState("saved"); clearDraft(catalogue.userId, latest.id);
         catalogue.articleSaved(latest);
       }} onKeepCopy={async () => {
@@ -1160,7 +1249,7 @@ function DesignerStudio({ articleId }: { articleId: string }) {
         catalogue.articleSaved(copy);
         workspace.toast("Your version was saved as a separate draft.");
         const latest = await fetchArticle(catalogue.userId, article.id);
-        if (latest) { serverRef.current = latest; articleRef.current = latest; setArticle(latest); setResetKey((value) => value + 1); setSaveState("saved"); clearDraft(catalogue.userId, latest.id); catalogue.articleSaved(latest); }
+        if (latest) { serverRef.current = latest; articleRef.current = latest; acceptPages(); setArticle(latest); setResetKey((value) => value + 1); setSaveState("saved"); clearDraft(catalogue.userId, latest.id); catalogue.articleSaved(latest); }
       }} /> : null}
       {saveState === "error" ? <div className="ct-notice is-error" role="alert"><p>{saveError || "The article could not be saved."} Your changes are kept on this device, and saving is tried again by itself.</p>
         <button type="button" className="ws-button is-small" onClick={() => void saveNow()}>Try now</button></div> : null}
@@ -1227,13 +1316,13 @@ function DesignerStudio({ articleId }: { articleId: string }) {
                 </div>
                 {extra ? <div className="ct-overflow-note" role="alert">
                   <span>The content of page {index + 1} runs {(extra / (96 / 2.54)).toFixed(1)} cm past the bottom margin.</span>
-                  <button type="button" className="ws-button is-small is-primary" disabled={flowing} onClick={() => void fitSheet(index)}>
+                  <button type="button" className="ws-button is-small is-primary" disabled={flowing} onMouseDown={(event) => event.preventDefault()} onClick={() => void fitSheet(index)}>
                     {flowing ? "Moving…" : look && article.pages.length === 1 ? "Fit on one page" : "Move overflow to next page"}</button>
                 </div> : null}
                 <div className="ct-page-tools" style={{ width: PAGE_WIDTH_PX * scale }}>
                   <button type="button" className="ct-add-block" onClick={() => setAddMenu({ pageId: page.id, index: page.blocks.length })}><Plus size={14} /> Add block</button>
                   <span>Page {index + 1}{isCoverPage(page) ? " · cover" : ""}</span>
-                  <PageMenu index={index} count={article.pages.length} onAction={(action) => void pageAction(action, page.id)} />
+                  <PageMenu index={index} count={article.pages.length} start={pageStart(article.pages, index)} onAction={(action) => void pageAction(action, page.id)} />
                 </div>
               </div>;
             })}
@@ -1261,8 +1350,8 @@ function DesignerStudio({ articleId }: { articleId: string }) {
         {overflowPages.length === 1 ? `Page ${overflowPages[0].index + 1} overflows` : `${overflowPages.length} pages overflow`}</button> : null}
       {toolbar?.docked ? blockToolbar : null}
       {pageContext ? <div className="ct-page-context-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setPageContext(null); }} onContextMenu={(event) => { event.preventDefault(); setPageContext(null); }} onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); setPageContext(null); } }}>
-        <div className="ct-menu-list ct-page-context" role="menu" aria-label="Page actions" style={{ left: Math.max(4, Math.min(pageContext.x, window.innerWidth - 232)), top: Math.max(4, Math.min(pageContext.y, window.innerHeight - 278)) }}>
-          {pageMenuItems(article.pages.findIndex((page) => page.id === pageContext.pageId), article.pages.length, (action) => { const id = pageContext.pageId; setPageContext(null); void pageAction(action, id); }).map((item, index) => item === "divider" ? <hr key={index} /> : <button type="button" role="menuitem" key={item.label} autoFocus={index === 0} disabled={item.disabled} className={item.danger ? "is-danger" : ""} onClick={item.run}>{item.icon}{item.label}</button>)}
+        <div className="ct-menu-list ct-page-context" role="menu" aria-label="Page actions" style={{ left: Math.max(4, Math.min(pageContext.x, window.innerWidth - 232)), top: Math.max(4, Math.min(pageContext.y, window.innerHeight - 310)) }}>
+          {pageMenuItems(article.pages.findIndex((page) => page.id === pageContext.pageId), article.pages.length, pageStart(article.pages, article.pages.findIndex((page) => page.id === pageContext.pageId)), (action) => { const id = pageContext.pageId; setPageContext(null); void pageAction(action, id); }).map((item, index) => item === "divider" ? <hr key={index} /> : <button type="button" role="menuitem" key={item.label} autoFocus={index === 0} disabled={item.disabled} className={item.danger ? "is-danger" : ""} onClick={item.run}>{item.icon}{item.label}</button>)}
         </div>
       </div> : null}
       {pageRename ? <Dialog title="Rename page" onClose={() => setPageRename(null)} actions={<><button type="button" className="ws-button" onClick={() => setPageRename(null)}>Cancel</button><button type="submit" form="ct-page-rename-form" className="ws-button is-primary">Save name</button></>}>
@@ -1327,12 +1416,14 @@ function ConflictBar({ onLoadTheirs, onKeepCopy }: { article: CatalogueArticle; 
   </div>;
 }
 
-function pageMenuItems(index: number, count: number, onAction: (action: PageAction) => void): MenuItem[] {
+function pageMenuItems(index: number, count: number, start: PageStart, onAction: (action: PageAction) => void): MenuItem[] {
   return [
     { label: "Rename page", icon: <Pencil size={14} />, run: () => onAction("rename") },
     { label: "Add page after", icon: <Plus size={14} />, run: () => onAction("after") },
     { label: "Insert page before", icon: <Plus size={14} />, run: () => onAction("before") },
     { label: "Duplicate page", icon: <Copy size={14} />, run: () => onAction("duplicate") },
+    ...(start === "own" ? [{ label: "Continue from page before", icon: <ChevronsUp size={14} />, run: () => onAction("continue") }]
+      : start === "flow" ? [{ label: "Always start on a new page", icon: <ChevronsDown size={14} />, run: () => onAction("own") }] : []),
     "divider",
     { label: "Move page up", icon: <ArrowUp size={14} />, disabled: index === 0, run: () => onAction("up") },
     { label: "Move page down", icon: <ArrowDown size={14} />, disabled: index >= count - 1, run: () => onAction("down") },
@@ -1340,8 +1431,8 @@ function pageMenuItems(index: number, count: number, onAction: (action: PageActi
     { label: "Delete page", icon: <Trash2 size={14} />, danger: true, run: () => onAction("delete") },
   ];
 }
-function PageMenu({ index, count, onAction }: { index: number; count: number; onAction: (action: PageAction) => void }) {
-  return <Menu label={`Page ${index + 1} actions`} items={pageMenuItems(index, count, onAction)} />;
+function PageMenu({ index, count, start, onAction }: { index: number; count: number; start: PageStart; onAction: (action: PageAction) => void }) {
+  return <Menu label={`Page ${index + 1} actions`} items={pageMenuItems(index, count, start, onAction)} />;
 }
 
 function AddBlockMenu({ onPick, onClose, quick }: { onPick: (type: AddableBlock) => void; onClose: () => void; quick?: { x: number; y: number } }) {
@@ -1425,8 +1516,8 @@ function optionalFields(block: Block, article: CatalogueArticle, pageIndex: numb
   return out;
 }
 
-function BlockToolbar({ block, pageIndex, pageCount, index, blocksOnPage, position, onPatch, onMove, onMovePage, onDelete, onDuplicate, onImage, onAdd, fields, onReveal, onClose }: {
-  block: Block; pageIndex: number; pageCount: number; index: number; blocksOnPage: number; position: { top: number; left: number; docked: boolean };
+function BlockToolbar({ block, pageIndex, pageCount, canMove, position, onPatch, onMove, onMovePage, onDelete, onDuplicate, onImage, onAdd, fields, onReveal, onClose }: {
+  block: Block; pageIndex: number; pageCount: number; canMove: { up: boolean; down: boolean }; position: { top: number; left: number; docked: boolean };
   onPatch: (patch: Partial<Block>) => void; onMove: (delta: -1 | 1) => void; onMovePage: (direction: -1 | 1) => void;
   onDelete: () => void; onDuplicate: () => void; onImage: () => void; onAdd: () => void;
   fields: { field: OptionalField; label: string }[]; onReveal: (field: OptionalField) => void; onClose: () => void;
@@ -1531,8 +1622,8 @@ function BlockToolbar({ block, pageIndex, pageCount, index, blocksOnPage, positi
     {specific}
     {fields.length ? <Menu label="Add a field" align="left" trigger={<ListPlus size={15} />} items={fields.map(({ field, label }) => ({ label, run: () => onReveal(field) }))} /> : null}
     <span className="ct-tool-group">
-      <button type="button" aria-label="Move up" title="Move up (Alt+↑)" disabled={index === 0} onClick={() => onMove(-1)}><ArrowUp size={15} /></button>
-      <button type="button" aria-label="Move down" title="Move down (Alt+↓)" disabled={index >= blocksOnPage - 1} onClick={() => onMove(1)}><ArrowDown size={15} /></button>
+      <button type="button" aria-label="Move up" title="Move up (Alt+↑)" disabled={!canMove.up} onClick={() => onMove(-1)}><ArrowUp size={15} /></button>
+      <button type="button" aria-label="Move down" title="Move down (Alt+↓)" disabled={!canMove.down} onClick={() => onMove(1)}><ArrowDown size={15} /></button>
       <button type="button" aria-label="Move block to previous page" title="Move to previous page" disabled={pageIndex === 0} onClick={() => onMovePage(-1)}><ChevronsUp size={15} /></button>
       <button type="button" aria-label="Move block to next page" title={pageIndex >= pageCount - 1 ? "Move to a new page" : "Move to next page"} onClick={() => onMovePage(1)}><ChevronsDown size={15} /></button>
     </span>

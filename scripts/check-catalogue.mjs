@@ -132,13 +132,43 @@ assert.equal(pages.length, 2);
 const text = { ...model.newBlock("text"), content: "One two three" };
 pages = model.insertBlock(pages, pages[1].id, 0, text);
 assert.equal(model.findBlock(pages, text.id).pageIndex, 1);
-pages = model.moveBlockToPage(pages, text.id, -1);
+const flow = await loadTs("src/lib/catalogue/textFlow.ts");
+pages = flow.moveBlockToPage(pages, text.id, -1);
 assert.equal(model.findBlock(pages, text.id).pageIndex, 0, "a block moves to the previous page");
 pages = model.updateBlock(pages, text.id, { columns: 2 });
 assert.equal(model.findBlock(pages, text.id).block.columns, 2);
 assert.equal(model.wordCount({ ...article, pages }), 3);
 pages = model.removeBlock(pages, text.id);
 assert.equal(model.findBlock(pages, text.id), null);
+{
+  // Pages that flow: the marks, and what happens to a text that is divided over two pages.
+  const part = (id, content, more = {}) => ({ ...model.newBlock("text"), id, content, ...more });
+  const divided = () => [
+    { id: "p1", blocks: [part("a", "Oben."), part("t", "Der Satz beginnt hier")] },
+    { id: "p2", flow: true, blocks: [part("t2", "und endet dort.\nNoch ein Absatz.", { continued: true, seam: " " }), part("z", "Danach.")] },
+    { id: "p3", blocks: [part("k", "Kapitel zwei.")] },
+  ];
+  const texts = (list) => list.map((page) => page.blocks.map((block) => block.content));
+  const whole = "Der Satz beginnt hier und endet dort.\nNoch ein Absatz.";
+  const kept = model.normalisePages(JSON.parse(JSON.stringify(model.serialisePages(divided()))));
+  assert.deepEqual(kept.map((page) => page.flow), [undefined, true, undefined], "the mark of an added page is stored");
+  assert.equal(kept[1].blocks[0].seam, " ", "and what stood at the division");
+  assert.deepEqual([1, 2].map((index) => model.continuesPage(divided(), index)), [true, false], "only an added page continues the one before it");
+  assert.deepEqual(texts(flow.moveBlock(divided(), "z", -1)), [["Oben."], ["Danach."], ["Kapitel zwei."]].map((item, index) => index === 0 ? ["Oben.", "Danach.", whole] : index === 1 ? [] : item), "a block passes a divided text as one");
+  assert.deepEqual(texts(flow.moveBlock(divided(), "t2", -1)), [[whole, "Oben."], ["Danach."], ["Kapitel zwei."]], "and the text moves whole");
+  assert.equal(flow.canMoveBlock(divided(), "z", 1), false, "a page made on purpose is a border");
+  const put = (pages, pageId, index) => flow.keepContinuations(divided(), model.insertBlock(pages, pageId, index, part("new", "Neu.")));
+  assert.deepEqual(texts(put(divided(), "p1", 2)), [["Oben.", whole, "Neu."], ["Danach."], ["Kapitel zwei."]], "what is put in at the division stands below the text");
+  const without = flow.keepContinuations(divided(), model.removeBlock(divided(), "t"));
+  assert.equal(without[1].blocks[0].continued, undefined, "a text whose beginning was deleted stands on its own");
+  const swapped = flow.keepContinuations(divided(), model.movePage(divided(), "p3", 1));
+  assert.deepEqual(swapped.map((page) => [page.id, page.flow]), [["p1", undefined], ["p3", undefined], ["p2", undefined]], "a page put in between ends the connection");
+  assert.equal(swapped[0].blocks[1].content, whole, "without tearing the text");
+  assert.equal(flow.joinContent("| A | B |\n| --- | --- |\n| 1 | 2 |", { content: "| A | B |\n| --- | --- |\n| 3 | 4 |", continued: "paragraph", seam: "" }), "| A | B |\n| --- | --- |\n| 1 | 2 |\n| 3 | 4 |", "a table that goes on has one heading");
+  assert.equal(flow.joinContent("| A | B |\n| --- | --- |\n| 1 | 2 |", { content: "| A | B |\n| --- | --- |\n| 3 | 4 |", continued: "paragraph", seam: "\n\n" }).split("| A | B |").length, 3, "two tables with the same heading stay two");
+  assert.equal(flow.joinContent("**Ein fetter**", { content: "**Satz** endet", continued: true, seam: " " }), "**Ein fetter Satz** endet", "bold words divided by a page are one run again");
+  assert.deepEqual(flow.divideInline("Ein **fetter Satz** endet", 13), ["Ein **fetter** ", "**Satz** endet"]);
+}
 assert.equal(model.roman(4), "IV");
 assert.equal(model.roman(14), "XIV");
 assert.equal(model.stableJson({ b: 1, a: { d: [1, { f: 1, e: 2 }], c: undefined } }), model.stableJson({ a: { d: [1, { e: 2, f: 1 }] }, b: 1 }), "diffs ignore key order (jsonb reorders keys)");

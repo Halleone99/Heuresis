@@ -139,17 +139,35 @@ labelled details such as level, date and source, with the optional Heuresis mark
 Didactica, see `docs/DIDACTICA.md`). Each block has a small set of adjustments in a toolbar
 above it (docked at the bottom on phones).
 
-When a page holds more than fits, the page is marked and **Move overflow to next page**
-carries the excess forward — splitting between words, keeping headings with their text and
-marking the continued paragraph — onto the next page or a new one. Parts of a divided
-text that meet again on one page are joined back together whenever pages are reflowed.
+**Pages flow while writing.** What no longer fits on a page goes on on the next one at once,
+and comes back when there is room again; the caret stays with its words, and one Undo takes
+back a change together with the pages it made. A page the app adds because the one before it
+was full carries a mark (`flow` in the page JSON). Only such pages are filled, emptied and
+removed. Every other page was made on purpose: its beginning never moves, whatever happens
+before it, so what does not fit in front of it gets a page of its own. The page menu changes
+this for one page (*Continue from page before*, *Always start on a new page*). Marks are kept
+in the `pages` JSON, so there was no migration; an older version that drops them joins nothing.
+
+The code is in `src/lib/catalogue/textFlow.ts` (dividing a text and joining it again are exact
+opposites: `joinContent(divideContent(x)) === x`, with what stood at the division kept in
+`seam`), `arrangePages` in `stage.tsx` (which blocks stay, which go on) and `usePageFlow.ts`
+(when, and the caret). Only pages that were changed are looked at, so opening an article never
+changes it. A page that was already too full when the article was opened is pointed out and
+left alone until it is edited or **Move overflow to next page** is pressed. A one-page sheet
+(Didactica) is never divided by itself: it offers *Fit on one page*.
+
 Page breaks follow book rules: a paragraph is never divided so that a single line is left
 alone at the foot or top of a page; a paragraph that runs on ends the page with a full,
 justified line; section headings stay with their text; a table divides only between rows,
 keeping its header and two rows on each side and repeating the header on the next page; an
 empty picture frame that does
-not fit at a page foot floats past the next text, as figures do (text keeps its order;
-filled pictures never move). Changing the typography preset lays the pages out again.
+not fit at a page foot floats past the next text while an article is being made, as figures do
+(text keeps its order; filled pictures never move). Changing the typography preset lays the
+pages out again, in one Undo step with the choice.
+
+Backspace before the first word of a text joins it to the text above, and Delete after the last
+word the one below, also across a page the app added; the arrow keys cross between fields and
+pages. A text divided over pages counts as one when blocks are moved, copied or put in.
 
 After a **cover**, the article's opening does not repeat the title, subtitle and author;
 it keeps only its introduction, if there is one.
