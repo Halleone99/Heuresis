@@ -115,12 +115,16 @@ function useTypingSteps(ref: { readonly current: HTMLElement | null }, commit: (
     const onEnd = () => { composing = false; };
     const onKey = (event: globalThis.KeyboardEvent) => { if (/^(Arrow|Home$|End$|Page)/.test(event.key)) typing.end(); };
     const onPointer = () => typing.end();
+    // The pages are about to be laid out again: what was typed so far is committed first.
+    const onCommit = () => latest.current.commit();
+    field.addEventListener("ap-commit", onCommit);
     field.addEventListener("beforeinput", onBefore);
     field.addEventListener("compositionstart", onStart);
     field.addEventListener("compositionend", onEnd);
     field.addEventListener("keydown", onKey);
     field.addEventListener("mousedown", onPointer);
     return () => {
+      field.removeEventListener("ap-commit", onCommit);
       field.removeEventListener("beforeinput", onBefore);
       field.removeEventListener("compositionstart", onStart);
       field.removeEventListener("compositionend", onEnd);

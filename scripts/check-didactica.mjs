@@ -182,7 +182,7 @@ for (const file of ["src/lib/didactica/format.ts", "src/lib/didactica/build.ts",
 // ---------------------------------------------------------------- shared Catalogue fixes made for Didactica
 const stage = readFileSync("src/components/catalogue/stage.tsx", "utf8");
 assert.match(stage, /closest\("tr"\)[\s\S]{0,200}const block = row \?\?/, "a table row is one unit when a text is divided across pages");
-assert.match(stage, /withoutRepeatedHeader/, "a repeated table header is dropped when the parts join again");
+assert.match(readFileSync("src/lib/catalogue/textFlow.ts", "utf8"), /repeatedHeader/, "a repeated table header is dropped when the parts join again");
 assert.match(readFileSync("src/lib/catalogue/pdf/export.ts", "utf8"), /subset: !latinExtended/, "Latin Extended fonts are embedded whole, so pinyin tone marks print");
 
 console.log("Didactica checks passed.");

@@ -52,7 +52,8 @@ const LAYOUT_HEADING_RE = /^(#{1,6})[ \t]+([^\r\n]*)$/;
 const HR_RE = /^\s*(-{3,}|\*{3,}|_{3,})\s*$/;
 // In a Catalogue article a soft line break stays inside its paragraph or list item.
 const SOFT_BREAK = "\u2028";
-const LIST_SEPARATOR = "<!-- -->";
+/** Keeps two lists that follow each other apart. */
+export const LIST_SEPARATOR = "<!-- -->";
 const LITERAL_LIST_RE = /^([ \t]*(?:\d+|[-*•]))\\([.) \t])/;
 const TABLE_STYLE_RE = /^\{table:(plain|striped|study)\}\s*$/;
 /**
@@ -65,6 +66,17 @@ const DIVIDER_ROW_RE = /^\s*\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|?\s*$/;
 function looksLikeBlock(line: string) {
   return LAYOUT_HEADING_RE.test(line) || /^>/.test(line) || HR_RE.test(line) || TABLE_STYLE_RE.test(line)
     || DIVIDER_ROW_RE.test(line) || line.startsWith(HAND_NOTE_PREFIX);
+}
+/** A paragraph's line as it is stored: protected when it would be read back as something else. */
+export function protectLine(line: string): string {
+  if (line === LIST_SEPARATOR) return `\\${line}`;
+  // A literal "2026. ..." stays a paragraph unless the editor made an actual list.
+  if (LAYOUT_LIST_RE.test(line)) return line.replace(/^([ \t]*(?:\d+|[-*•]))/, "$1\\");
+  return looksLikeBlock(line) ? line.replace(/^([ \t]*)/, "$1\\") : line;
+}
+/** The line as it reads: the opposite of protectLine. */
+export function unprotectLine(line: string): string {
+  return line === `\\${LIST_SEPARATOR}` ? LIST_SEPARATOR : line.replace(LITERAL_LIST_RE, "$1$2").replace(LITERAL_BLOCK_RE, "$1");
 }
 function tableCells(line: string): string[] {
   const clean = line.trim().replace(/^\|/, "").replace(/\|$/, "");
@@ -146,7 +158,8 @@ export function parseBlocks(markdown: string, preserveLayout = false): Block[] {
     if (list) {
       const ordered = /\d/.test(list[2]);
       const type = ordered ? "ol" : "ul";
-      const items: ListItem[] = [{ text: list[3], depth: 0, ordered,
+      // The rest of a divided list may begin with an inner item: it keeps its place.
+      const items: ListItem[] = [{ text: list[3], depth: preserveLayout ? indentDepth(list[1]) : 0, ordered,
         start: ordered ? Number.parseInt(list[2], 10) : undefined }];
       while (index + 1 < lines.length) {
         const next = lines[index + 1].match(listPattern);
@@ -162,8 +175,7 @@ export function parseBlocks(markdown: string, preserveLayout = false): Block[] {
       blocks.push({ type, items });
       continue;
     }
-    const paragraph = line === `\\${LIST_SEPARATOR}` ? LIST_SEPARATOR : line.replace(LITERAL_LIST_RE, "$1$2").replace(LITERAL_BLOCK_RE, "$1");
-    blocks.push({ type: "p", text: preserveLayout ? paragraph : line });
+    blocks.push({ type: "p", text: preserveLayout ? unprotectLine(line) : line });
   }
   // The Notebook ignores trailing empty paragraphs. The Catalogue keeps them for layout.
   while (!preserveLayout && blocks.length > 1) {
@@ -175,7 +187,8 @@ export function parseBlocks(markdown: string, preserveLayout = false): Block[] {
   return blocks;
 }
 
-const INLINE_RE = /\*\*\*(.+?)\*\*\*|\*\*(.+?)\*\*|==(.+?)==|\[\[([^\]|]+?)(?:\|([^\]]+?))?\]\]|\*(?![\s*])([^*]*?[^\s*])\*|~~(.+?)~~|\{color:(red|blue|green|amber|purple)\}(.+?)\{\/color\}|\{bg:(red|blue|green|amber|purple)\}(.+?)\{\/bg\}|\{u\}(.+?)\{\/u\}/g;
+// Bold may end with an italic word: "**very *strong***".
+const INLINE_RE = /\*\*\*(.+?)\*\*\*|\*\*([^*]*\*(?![\s*])[^*]*[^\s*]\*(?=\*\*)|.+?)\*\*|==(.+?)==|\[\[([^\]|]+?)(?:\|([^\]]+?))?\]\]|\*(?![\s*])([^*]*?[^\s*])\*|~~(.+?)~~|\{color:(red|blue|green|amber|purple)\}(.+?)\{\/color\}|\{bg:(red|blue|green|amber|purple)\}(.+?)\{\/bg\}|\{u\}(.+?)\{\/u\}/g;
 
 /** Backslash escapes prevent literal formatting markers from changing notes. */
 const unescapeInline = (value: string) => value.replace(/\\(\\|\*|=|~|\[|\]|\{|\})/g, "$1");
@@ -187,7 +200,11 @@ const escapedMarker = (text: string, index: number) => {
 const inlineText = (value: string): Inline => ({ type: "text", text: unescapeInline(value) });
 
 export function parseInline(text: string): Inline[] {
-  const result: Inline[] = [];
+  return inlineRuns(text).map((run) => run.part);
+}
+/** The parts of a line together with the text they were written as. */
+export function inlineRuns(text: string): Array<{ part: Inline; raw: string }> {
+  const result: Array<{ part: Inline; raw: string }> = [];
   let last = 0;
   for (const match of text.matchAll(INLINE_RE)) {
     const start = match.index ?? 0;
@@ -202,22 +219,32 @@ export function parseInline(text: string): Inline[] {
       /[\p{Script=Latin}\p{N}]/u.test(text[start - 1] ?? "") &&
       /[\p{Script=Latin}\p{N}]/u.test(text[end] ?? "")
     )) continue;
-    if (start > last) result.push(inlineText(text.slice(last, start)));
+    if (start > last) result.push({ part: inlineText(text.slice(last, start)), raw: text.slice(last, start) });
+    const push = (part: Inline) => result.push({ part, raw: match[0] });
     // Triple markers must be recognised before double markers; preserve
     // both styles using nested syntax already understood by the renderer.
-    if (match[1] !== undefined) result.push({ type: "strong", text: `*${match[1]}*` });
-    else if (match[2] !== undefined) result.push({ type: "strong", text: match[2] });
-    else if (match[3] !== undefined) result.push({ type: "mark", text: match[3] });
-    else if (match[4] !== undefined) result.push({ type: "link", target: match[4].trim(), label: (match[5] ?? match[4]).trim() });
-    else if (match[6] !== undefined) result.push({ type: "em", text: match[6] });
-    else if (match[7] !== undefined) result.push({ type: "strike", text: match[7] });
-    else if (match[8] !== undefined) result.push({ type: "colour", colour: match[8] as NoteColour, text: match[9] });
-    else if (match[10] !== undefined) result.push({ type: "tint", colour: match[10] as NoteColour, text: match[11] });
-    else if (match[12] !== undefined) result.push({ type: "underline", text: match[12] });
+    if (match[1] !== undefined) push({ type: "strong", text: `*${match[1]}*` });
+    else if (match[2] !== undefined) push({ type: "strong", text: match[2] });
+    else if (match[3] !== undefined) push({ type: "mark", text: match[3] });
+    else if (match[4] !== undefined) push({ type: "link", target: match[4].trim(), label: (match[5] ?? match[4]).trim() });
+    else if (match[6] !== undefined) push({ type: "em", text: match[6] });
+    else if (match[7] !== undefined) push({ type: "strike", text: match[7] });
+    else if (match[8] !== undefined) push({ type: "colour", colour: match[8] as NoteColour, text: match[9] });
+    else if (match[10] !== undefined) push({ type: "tint", colour: match[10] as NoteColour, text: match[11] });
+    else if (match[12] !== undefined) push({ type: "underline", text: match[12] });
     last = start + match[0].length;
   }
-  if (last < text.length) result.push(inlineText(text.slice(last)));
+  if (last < text.length) result.push({ part: inlineText(text.slice(last)), raw: text.slice(last) });
   return result;
+}
+
+/** How a formatted run is written: its opening and closing signs, and the whole run. */
+export function inlineEdges(part: Inline): { open: string; close: string; source: string } | null {
+  const signs: [string, string] | null = part.type === "strong" ? ["**", "**"] : part.type === "em" ? ["*", "*"] : part.type === "mark" ? ["==", "=="]
+    : part.type === "strike" ? ["~~", "~~"] : part.type === "underline" ? ["{u}", "{/u}"]
+      : part.type === "colour" ? [`{color:${part.colour}}`, "{/color}"] : part.type === "tint" ? [`{bg:${part.colour}}`, "{/bg}"] : null;
+  if (!signs || part.type === "text" || part.type === "link") return null;
+  return { open: signs[0], close: signs[1], source: signs[0] + part.text + signs[1] };
 }
 
 export function wikiLinks(markdown: string) {
@@ -303,6 +330,18 @@ function listHtml(items: ListItem[], renderInline: (text: string) => string) {
   for (const item of items) {
     const tag = item.ordered ? "ol" : "ul";
     const content = `<li>${renderInline(item.text) || "<br>"}`;
+    if (!stack.length && item.depth > 0) {
+      // Outer items that stand on the page before: they print nothing here.
+      for (let depth = 0; depth < item.depth; depth += 1) {
+        const outer = items.find((other) => other.depth === depth);
+        const outerTag = (outer ?? item).ordered ? "ol" : "ul";
+        html += `${openList(outerTag, outer?.start ? outer.start - 1 : undefined)}<li data-outer="true">`;
+        stack.push(outerTag);
+      }
+      html += `${openList(tag, item.start)}${content}`;
+      stack.push(tag);
+      continue;
+    }
     if (!stack.length) { html += `${openList(tag, item.start)}${content}`; stack.push(tag); continue; }
     const current = stack.length - 1;
     if (item.depth > current) { html += `${openList(tag, item.start)}${content}`; stack.push(tag); continue; }
@@ -428,7 +467,7 @@ function listLines(list: HTMLElement, depth: number, out: string[], preserveLayo
       .join("");
     const text = preserveLayout ? ownText.replace(/\n$/, "").replace(/\n/g, SOFT_BREAK)
       : ownText.replace(/\n+$/, "").replace(/\n/g, " ").trimEnd();
-    out.push(`${"  ".repeat(depth)}${ordered ? `${counter}.` : "-"} ${text}`);
+    if (!(child.hasAttribute("data-outer") && !text.trim())) out.push(`${"  ".repeat(depth)}${ordered ? `${counter}.` : "-"} ${text}`);
     for (const nested of Array.from(child.children)) {
       if (nested.tagName === "UL" || nested.tagName === "OL") listLines(nested as HTMLElement, depth + 1, out, preserveLayout);
     }
@@ -442,15 +481,9 @@ function serializeChildren(root: HTMLElement, preserveLayout: boolean): string[]
   let afterTable = false;
   const addParagraphs = (lines: string[]) => {
     for (const line of lines) {
-      // A literal "2026. ..." stays a paragraph unless the editor made an actual list.
-      if (preserveLayout && line === LIST_SEPARATOR) out.push(`\\${line}`);
-      else if (preserveLayout && LAYOUT_LIST_RE.test(line)) out.push(line.replace(/^([ \t]*(?:\d+|[-*•]))/, "$1\\"));
-      else if (preserveLayout && looksLikeBlock(line)) out.push(line.replace(/^([ \t]*)/, "$1\\"));
-      else {
-        // Words with a "|" just below a table would be read back as one more row of it.
-        if (preserveLayout && afterTable && line.includes("|")) out.push(LIST_SEPARATOR);
-        out.push(line);
-      }
+      // Words with a "|" just below a table would be read back as one more row of it.
+      if (preserveLayout && afterTable && line.includes("|")) out.push(LIST_SEPARATOR);
+      out.push(preserveLayout ? protectLine(line) : line);
       afterTable = false;
     }
   };

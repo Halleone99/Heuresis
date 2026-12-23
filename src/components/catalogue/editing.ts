@@ -1,4 +1,5 @@
 import { editorToMarkdown, markdownToEditorHtml } from "../../lib/noteFormat";
+import type { TextPlace } from "../../lib/catalogue/textFlow";
 
 /**
  * Small caret and clipboard helpers for the Article Designer's text fields, so that
@@ -54,6 +55,19 @@ function edgeLeaf(field: HTMLElement, atEnd: boolean): Element | null {
     if (atEnd && nested.length) return edgeLeaf(nested[nested.length - 1] as HTMLElement, true) ?? element;
   }
   return element;
+}
+
+/** True when the caret stands before the first (-1) or after the last (1) character of the field. */
+export function caretAtEdge(field: HTMLElement, direction: -1 | 1) {
+  const selection = window.getSelection();
+  if (!selection?.rangeCount || !selection.isCollapsed || !field.contains(selection.anchorNode)) return false;
+  const caret = selection.getRangeAt(0);
+  const rest = document.createRange();
+  rest.selectNodeContents(field);
+  if (direction < 0) rest.setEnd(caret.startContainer, caret.startOffset); else rest.setStart(caret.endContainer, caret.endOffset);
+  // Empty lines hold no characters, so the lines between are counted as well.
+  const held = rest.cloneContents();
+  return !rest.toString().length && !held.querySelector("img, table, hr") && Array.from(held.childNodes).filter((node) => node instanceof Element && /^(P|DIV|UL|OL|H[2-4]|BLOCKQUOTE)$/.test(node.tagName)).length <= 1;
 }
 
 function setCaret(node: Node, offset: number) {
@@ -181,7 +195,8 @@ export function tableKey(event: KeyboardEvent, field: HTMLElement): boolean {
  * is (the slash menu is opened at the start of a line), "below" just under that line.
  * The caret's line is dropped when it is empty: it was only made to hold the new block.
  */
-export type CaretSplit = { blockId: string; before: string; after: string };
+/** `fresh`: the caret was on an empty line, made to hold the new block. */
+export type CaretSplit = { blockId: string; before: string; after: string; fresh?: boolean };
 export function splitAtCaret(field: HTMLElement, blockId: string, mode: "at" | "below"): CaretSplit | null {
   const selection = window.getSelection();
   if (!selection?.rangeCount) return null;
@@ -205,7 +220,7 @@ export function splitAtCaret(field: HTMLElement, blockId: string, mode: "at" | "
   let cutAfter = index + 1;
   if (empty) { cutBefore = index; cutAfter = index + 1; }
   else if (mode === "at" && !prefix.toString().trim()) { cutBefore = index; cutAfter = index; }
-  return { blockId, before: markdown(children.slice(0, cutBefore)), after: markdown(children.slice(cutAfter)) };
+  return { blockId, before: markdown(children.slice(0, cutBefore)), after: markdown(children.slice(cutAfter)), ...(empty ? { fresh: true } : {}) };
 }
 
 // ---------------------------------------------------------------------------
@@ -359,6 +374,114 @@ export function rememberField(field: HTMLElement): () => void {
     current?.removeAllRanges();
     current?.addRange(back);
   };
+}
+
+// ---------------------------------------------------------------------------
+// The caret while pages are laid out again
+// ---------------------------------------------------------------------------
+const MARK = "\uE000";
+const LINES = "p, li, h2, h3, h4, td, th";
+type LinePlace = { line: number; offset: number };
+export type CaretState = {
+  blockId: string; label: string; field: HTMLElement; rich: boolean;
+  /** The selection, start and end, as line and character on the screen… */
+  lines: [LinePlace, LinePlace];
+  /** …and, for the text of a text block, as positions in the stored text. */
+  places: [TextPlace, TextPlace] | null;
+};
+
+function linePlace(field: HTMLElement, node: Node, offset: number): LinePlace {
+  const lines = Array.from(field.querySelectorAll(LINES));
+  const child = node instanceof Element ? node.childNodes[Math.min(offset, node.childNodes.length - 1)] : null;
+  const from = child instanceof Element ? child : node instanceof Element ? node : node.parentElement;
+  const own = from?.closest(LINES);
+  const element = own && field.contains(own) ? own : null;
+  const before = document.createRange();
+  before.selectNodeContents(element ?? field);
+  try { before.setEnd(node, offset); } catch { before.collapse(true); }
+  return { line: element ? lines.indexOf(element) : -1, offset: element && !element.contains(node) ? 0 : before.toString().length };
+}
+function resolvePlace(field: HTMLElement, place: LinePlace): { node: Node; offset: number } {
+  const element = field.querySelectorAll(LINES)[place.line] ?? field;
+  const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+  let left = place.offset;
+  let last: Text | null = null;
+  for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
+    if (left <= node.data.length) return { node, offset: left };
+    left -= node.data.length;
+    last = node;
+  }
+  return last ? { node: last, offset: last.data.length } : { node: element, offset: 0 };
+}
+
+/** The position in the stored text of a place in a rich field that shows exactly this text. */
+function storedOffset(field: HTMLElement, place: LinePlace, content: string): number {
+  const copy = field.cloneNode(true) as HTMLElement;
+  const { node, offset } = resolvePlace(copy, place);
+  if (node instanceof Text) node.insertData(offset, MARK); else node.insertBefore(document.createTextNode(MARK), node.firstChild);
+  const marked = editorToMarkdown(copy, true);
+  const before = marked.slice(0, Math.max(0, marked.indexOf(MARK)));
+  let same = 0;
+  while (same < before.length && before[same] === content[same]) same += 1;
+  // At the edge of a bold or coloured run the signs stand a little differently: count the letters.
+  let at = same;
+  for (const char of before.slice(same)) {
+    const found = content.indexOf(char, at);
+    if (found >= 0 && found - at < 12) at = found + 1;
+  }
+  return at;
+}
+/** The opposite: where on the screen a position in the stored text is. */
+function shownPlace(content: string, offset: number): LinePlace {
+  const holder = document.createElement("div");
+  holder.innerHTML = markdownToEditorHtml(content.slice(0, offset) + MARK + content.slice(offset), true);
+  const walker = document.createTreeWalker(holder, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
+    const at = node.data.indexOf(MARK);
+    if (at >= 0) return linePlace(holder, node, at);
+  }
+  return { line: -1, offset: 0 };
+}
+
+/** The caret (or selection) in the designer's pages; null when it is elsewhere. */
+export function captureCaret(root: HTMLElement | null, contentOf: (blockId: string) => string | null): CaretState | null {
+  const field = document.activeElement;
+  const selection = window.getSelection();
+  if (!root || !(field instanceof HTMLElement) || !root.contains(field) || !field.matches(".ct-live-page .ap-editable") || !selection?.rangeCount) return null;
+  const blockId = field.closest<HTMLElement>("[data-block-id]")?.dataset.blockId;
+  const range = selection.getRangeAt(0);
+  if (!blockId || !field.contains(range.startContainer) || !field.contains(range.endContainer)) return null;
+  const start = linePlace(field, range.startContainer, range.startOffset);
+  const end = range.collapsed ? { ...start } : linePlace(field, range.endContainer, range.endOffset);
+  const content = field.matches(".ap-text > .ap-text-body") ? contentOf(blockId) : null;
+  const places: CaretState["places"] = content === null ? null
+    : [{ blockId, offset: storedOffset(field, start, content) }, { blockId, offset: range.collapsed ? storedOffset(field, start, content) : storedOffset(field, end, content) }];
+  return { blockId, label: field.getAttribute("aria-label") ?? "", field, rich: field.getAttribute("contenteditable") === "true", lines: [start, end], places };
+}
+
+/** Puts the caret back after the pages were laid out again, wherever its words are now. */
+export function restoreCaret(root: HTMLElement | null, caret: CaretState, contentOf: (blockId: string) => string | null): HTMLElement | null {
+  const [start, end] = caret.places ?? [null, null];
+  const blockId = end?.blockId ?? caret.blockId;
+  const moved = caret.places !== null;
+  if (!moved && caret.field.isConnected && document.activeElement === caret.field) return caret.field;
+  const field = Array.from(root?.querySelectorAll<HTMLElement>(`.ct-live-page [data-block-id="${blockId}"] .ap-editable`) ?? [])
+    .find((item) => (item.getAttribute("aria-label") ?? "") === caret.label);
+  if (!field) return null;
+  const content = moved ? contentOf(blockId) ?? "" : "";
+  const to = end ? shownPlace(content, end.offset) : caret.lines[1];
+  // A selection that is now on two pages keeps only its end.
+  const from = start && start.blockId === blockId ? shownPlace(content, start.offset) : end ? to : caret.lines[0];
+  if (document.activeElement !== field) field.focus({ preventScroll: true });
+  const a = resolvePlace(field, from);
+  const b = resolvePlace(field, to);
+  const range = document.createRange();
+  range.setStart(a.node, a.offset);
+  range.setEnd(b.node, b.offset);
+  const selection = window.getSelection();
+  selection?.removeAllRanges();
+  selection?.addRange(range);
+  return field;
 }
 
 /** Inserts article text (Markdown) at the caret of a rich field, as one paste. */

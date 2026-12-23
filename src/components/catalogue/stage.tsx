@@ -4,8 +4,9 @@ import { createRoot, type Root } from "react-dom/client";
 import { editorToMarkdown } from "../../lib/noteFormat";
 import { ensureArticleFonts } from "../../lib/catalogue/fonts";
 import { prefetchCatalogueImages } from "../../lib/catalogue/media";
+import { DIVISION, divideContent, mergeFragments, placeAfterDivision, type TextPlace } from "../../lib/catalogue/textFlow";
 import {
-  LIMITS, articleImages, isCoverPage, newPage, uid, type ArticlePage, type Block, type CatalogueArticle, type CatalogueVolume, type TextBlock,
+  LIMITS, articleImages, continuesPage, isCoverPage, newPage, uid, type ArticlePage, type Block, type CatalogueArticle, type CatalogueVolume, type TextBlock,
 } from "../../lib/catalogue/model";
 import { ArticlePageView, LayoutPlaceholders } from "./ArticlePage";
 import { VolumeContentsPage, volumeTitleArticle, type ContentsEntry, type VolumeLook } from "./VolumeFrontMatter";
@@ -48,6 +49,22 @@ export class PageStage {
 }
 export type StageLabels = { kicker?: string; runningTitle?: string; folioOffset?: number };
 
+const isEmptyLine = (element: Element | null | undefined) => element?.tagName === "P" && !(element.textContent ?? "").trim() && !element.querySelector("img, table, hr");
+/**
+ * The height of the empty lines that end a text (never of a callout, which has a visible
+ * frame): they print nothing, so they never make a page too full.
+ */
+function emptyLinesPx(block: HTMLElement): number {
+  if (!block.classList.contains("ap-text") || block.dataset.callout || block.classList.contains("cols-2")) return 0;
+  const body = block.querySelector<HTMLElement>(".ap-text-body");
+  if (!body || !isEmptyLine(body.lastElementChild)) return 0;
+  let last: Element | null = body.lastElementChild;
+  while (isEmptyLine(last)) last = last?.previousElementSibling ?? null;
+  const end = last instanceof HTMLElement ? last.offsetTop + last.offsetHeight : (body.firstElementChild as HTMLElement).offsetTop;
+  const foot = body.lastElementChild as HTMLElement;
+  return Math.max(0, foot.offsetTop + foot.offsetHeight - end);
+}
+
 /** How far (CSS px) a laid-out page's content runs past its bottom margin. */
 export function pageOverflowPx(pageElement: HTMLElement): number {
   const content = pageElement.querySelector<HTMLElement>(".ap-content");
@@ -60,7 +77,7 @@ export function pageOverflowPx(pageElement: HTMLElement): number {
   for (const child of Array.from(content.children) as HTMLElement[]) {
     const style = getComputedStyle(child);
     if (style.position === "absolute" || style.display === "none") continue;
-    bottom = Math.max(bottom, child.offsetTop + child.offsetHeight + (parseFloat(style.marginBottom) || 0));
+    bottom = Math.max(bottom, child.offsetTop + child.offsetHeight + (parseFloat(style.marginBottom) || 0) - emptyLinesPx(child));
     // Absolutely placed parts of a block (a cover's text) must stay inside too.
     for (const inner of Array.from(child.querySelectorAll<HTMLElement>(".ap-cover-text"))) {
       bottom = Math.max(bottom, (inner.getBoundingClientRect().bottom - contentTop) / zoom);
@@ -242,23 +259,68 @@ function partAt(body: HTMLElement, cut: Cut, keep: "before" | "after"): HTMLElem
   return clone;
 }
 
-function trimMarkdown(markdown: string) {
-  return markdown.replace(/^\s*\n/, "").replace(/\n\s*$/g, "").replace(/^(\s*\n)+/, "").trimEnd();
+/** Removes the empty lines that end a part: they are not printed at the foot of a page. */
+function withoutEmptyEnd(part: HTMLElement) {
+  while (part.children.length > 1 && isEmptyLine(part.lastElementChild)) part.lastElementChild?.remove();
+  return part;
 }
 
-/** Divide a text block so that its first part fits in `available` px. */
-function splitText(block: TextBlock, blockElement: HTMLElement, available: number): { first: TextBlock; rest: TextBlock } | null {
+type TextDivision = { first: TextBlock; rest: TextBlock };
+type TextFollowing = {
+  /** Places in the text (the caret) to carry along. */
+  places: TextPlace[];
+  /** The id the second part gets: that of the part that was there before, so its field stays the same. */
+  restId: (blockId: string) => string;
+};
+
+/**
+ * Divide a text block so that its first part fits in `available` px. "fits" means that only
+ * empty lines run over; null that no part of it fits.
+ */
+function splitText(block: TextBlock, blockElement: HTMLElement, available: number, following: TextFollowing): TextDivision | "fits" | null {
   const body = blockElement.querySelector<HTMLElement>(".ap-text-body");
   if (!body) return null;
+  const top = blockElement.getBoundingClientRect().top;
+  const single = block.columns === 1 && !block.callout;
+  const place = following.places.find((item) => item.blockId === block.id);
+  const caretLine = place ? block.content.slice(0, place.offset).split("\n").length - 1 : -1;
+  const lines = block.content.split("\n");
+  const emptyElements = Array.from(body.children).filter(isEmptyLine);
+  const lineFits = (line: number) => {
+    const element = emptyElements[lines.slice(0, line + 1).filter((item) => !item.trim()).length - 1];
+    return !element || element.getBoundingClientRect().bottom - top <= available + 0.5;
+  };
+  const divided = (part: NonNullable<ReturnType<typeof divideContent>>): TextDivision => {
+    const { dropCap: _dropCap, spaceBefore: _space, ...own } = block;
+    const rest: TextBlock = { ...own, id: following.restId(block.id), content: part.content, dropCap: false, continued: part.continued, seam: part.seam };
+    for (const item of following.places) {
+      if (item.blockId !== block.id) continue;
+      const after = placeAfterDivision(item.offset, block.content, part);
+      item.offset = after.offset;
+      if (after.rest) item.blockId = rest.id;
+    }
+    return { first: { ...block, content: part.first }, rest };
+  };
+  const height = (part: HTMLElement) => {
+    body.replaceWith(part);
+    const value = blockElement.offsetHeight;
+    part.replaceWith(body);
+    return value;
+  };
+  // Only the empty lines at its end run over: nothing to move, unless the caret is on one of them.
+  let end = lines.length;
+  while (end > 0 && !lines[end - 1].trim()) end -= 1;
+  if (single && end < lines.length && (end === 0 || height(withoutEmptyEnd(body.cloneNode(true) as HTMLElement)) <= available)) {
+    if (caretLine < end || lineFits(caretLine)) return "fits";
+    let at = caretLine;
+    while (at > end && !lineFits(at - 1)) at -= 1;
+    return at === 0 ? null : divided({ first: lines.slice(0, at).join("\n"), content: lines.slice(at).join("\n"), continued: "paragraph", seam: "\n" });
+  }
   const cuts = cutPoints(body);
   if (cuts.length < 2) return null;
   const fits = (index: number) => {
     const part = partAt(body, cuts[index], "before");
-    if (!part) return false;
-    body.replaceWith(part);
-    const height = blockElement.offsetHeight;
-    part.replaceWith(body);
-    return height <= available;
+    return part !== null && height(cuts[index].midParagraph ? part : withoutEmptyEnd(part)) <= available;
   };
   // Largest number of words (cut index) whose first part still fits.
   let low = 1; let high = cuts.length - 1; let best = 0;
@@ -297,94 +359,52 @@ function splitText(block: TextBlock, blockElement: HTMLElement, available: numbe
     const headingStart = heading ? cuts.findIndex((cut) => heading.contains(resolvePath(body, cut.path))) : -1;
     if (headingStart > 0) best = headingStart;
   }
-  const firstPart = partAt(body, cuts[best], "before");
-  const restPart = partAt(body, cuts[best], "after");
-  if (!firstPart || !restPart) return null;
-  const first = trimMarkdown(editorToMarkdown(firstPart, true));
-  const rest = trimMarkdown(editorToMarkdown(restPart, true));
-  if (!first.trim() || !rest.trim()) return null;
-  return {
-    first: { ...block, content: first },
-    rest: { ...block, id: uid(), content: rest, dropCap: false, continued: cuts[best].midParagraph ? true : "paragraph", spaceBefore: undefined },
-  };
+  // The text itself is divided where the page showed it must be.
+  const marked = body.cloneNode(true) as HTMLElement;
+  const at = resolvePath(marked, cuts[best].path);
+  if (!(at instanceof Text)) return null;
+  at.insertData(cuts[best].offset, DIVISION);
+  const part = divideContent(editorToMarkdown(marked, true), cuts[best].midParagraph, single && caretLine >= 0 ? { line: caretLine, fits: lineFits } : undefined);
+  return part && part.first.trim() ? divided(part) : null;
 }
 
 function isSectionHeading(block: Block | undefined) {
   return block?.type === "heading" && block.level !== "opening";
 }
 
-/** Which blocks stay on a page and which continue on the next one; null when nothing can be moved. */
-function divide(page: ArticlePage, element: HTMLElement): { keep: Block[]; carry: Block[] } | null {
+/**
+ * Which blocks stay on a page and which continue on the next one. "fits" means that only
+ * empty lines run over; null that nothing can be moved.
+ */
+function divide(page: ArticlePage, element: HTMLElement, following: TextFollowing): { keep: Block[]; carry: Block[] } | "fits" | null {
   const content = element.querySelector<HTMLElement>(".ap-content");
   if (!content) return null;
   const limit = content.clientHeight;
   // Blocks that print nothing (an empty opening after a cover) have no element, so
   // elements are matched to blocks by id, never by position.
-  const blockElement = Array.from(content.querySelectorAll<HTMLElement>(":scope > .ap-block"))
-    .find((item) => item.offsetTop + item.offsetHeight > limit + 0.5);
-  if (!blockElement) return null;
-  const index = page.blocks.findIndex((item) => item.id === blockElement.dataset.blockId);
-  if (index < 0) return null;
-  const block = page.blocks[index];
-  const available = limit - blockElement.offsetTop;
-  const lineHeight = parseFloat(getComputedStyle(blockElement).lineHeight) || 20;
-  if (block?.type === "text" && available >= lineHeight * 1.6 && (!block.callout || blockElement.offsetHeight > limit)) {
-    const split = splitText(block, blockElement, available);
-    if (split) return { keep: [...page.blocks.slice(0, index), split.first], carry: [split.rest, ...page.blocks.slice(index + 1)] };
+  for (const blockElement of Array.from(content.querySelectorAll<HTMLElement>(":scope > .ap-block"))) {
+    if (blockElement.offsetTop + blockElement.offsetHeight <= limit + 0.5) continue;
+    const index = page.blocks.findIndex((item) => item.id === blockElement.dataset.blockId);
+    if (index < 0) return null;
+    const block = page.blocks[index];
+    const available = limit - blockElement.offsetTop;
+    const lineHeight = parseFloat(getComputedStyle(blockElement).lineHeight) || 20;
+    const alone = index === 0 || page.blocks.slice(0, index).every(isSectionHeading);
+    let split: ReturnType<typeof splitText> = null;
+    if (block.type === "text" && (!block.callout || blockElement.offsetHeight > limit || alone) && (available >= lineHeight * (alone ? 1 : 1.6) || !block.content.trim())) {
+      split = splitText(block, blockElement, available, following);
+      if (split === "fits") continue;
+      if (split) return { keep: [...page.blocks.slice(0, index), split.first], carry: [split.rest, ...page.blocks.slice(index + 1)] };
+    }
+    let cut = index;
+    while (cut > 0 && isSectionHeading(page.blocks[cut - 1])) cut -= 1;
+    if (cut === 0) {
+      if (index > 0) cut = index; // a page of headings: move only the overflowing block
+      else return null;
+    }
+    return { keep: page.blocks.slice(0, cut), carry: page.blocks.slice(cut) };
   }
-  let cut = index;
-  while (cut > 0 && isSectionHeading(page.blocks[cut - 1])) cut -= 1;
-  if (cut === 0) {
-    if (index > 0) cut = index; // a page of headings: move only the overflowing block
-    else if (block?.type === "text" && available >= lineHeight) {
-      const split = splitText(block, blockElement, available);
-      return split ? { keep: [split.first], carry: [split.rest, ...page.blocks.slice(1)] } : null;
-    } else return null;
-  }
-  return { keep: page.blocks.slice(0, cut), carry: page.blocks.slice(cut) };
-}
-
-// ---------------------------------------------------------------------------
-// Parts of one text that meet again are joined, so a reflow never leaves a
-// paragraph broken in two on the same page.
-// ---------------------------------------------------------------------------
-const ITEM_START = /^\s*(?:[-*+]|\d+[.)])\s+|^>\s?/;
-function joinable(previous: Block | undefined, next: Block | undefined): next is TextBlock {
-  return previous?.type === "text" && next?.type === "text" && Boolean(next.continued)
-    && previous.columns === next.columns && previous.callout === next.callout && previous.calloutLabel === next.calloutLabel;
-}
-const TABLE_ROW = /^\s*\|/;
-const TABLE_DIVIDER = /^\s*\|?\s*:?-{3,}/;
-/** A table continued from the previous part repeats its header: drop it when the parts join again. */
-function withoutRepeatedHeader(previous: string, next: string) {
-  const before = previous.trimEnd().split("\n");
-  if (!TABLE_ROW.test(before[before.length - 1] ?? "")) return next;
-  const lines = next.split("\n");
-  const start = /^\{table:(plain|striped|study)\}\s*$/.test(lines[0] ?? "") ? 1 : 0;
-  if (!TABLE_ROW.test(lines[start] ?? "") || !TABLE_DIVIDER.test(lines[start + 1] ?? "")) return next;
-  let headerAt = -1;
-  for (let index = before.length - 2; index >= 0; index -= 1) {
-    if (!TABLE_ROW.test(before[index])) break;
-    if (TABLE_DIVIDER.test(before[index + 1])) { headerAt = index; break; }
-  }
-  return headerAt >= 0 && before[headerAt].trim() === lines[start].trim() ? lines.slice(start + 2).join("\n") : next;
-}
-function joinText(previous: TextBlock, next: TextBlock): TextBlock {
-  if (next.continued === true) {
-    // The division fell inside a paragraph (or a list item): rejoin it with a space.
-    return { ...previous, content: `${previous.content.trimEnd()} ${next.content.trimStart().replace(ITEM_START, "")}` };
-  }
-  return { ...previous, content: `${previous.content.trimEnd()}\n${withoutRepeatedHeader(previous.content, next.content.trimStart())}` };
-}
-/** Joins neighbouring parts of a divided text within one page. */
-export function mergeFragments(blocks: Block[]): Block[] {
-  const merged: Block[] = [];
-  for (const block of blocks) {
-    const previous = merged[merged.length - 1];
-    if (joinable(previous, block)) merged[merged.length - 1] = joinText(previous as TextBlock, block);
-    else merged.push(block);
-  }
-  return merged;
+  return "fits";
 }
 
 /**
@@ -414,70 +434,122 @@ function floatEmptyFrame(page: ArticlePage, element: HTMLElement, floated: Map<s
 }
 
 export type FlowResult = { pages: ArticlePage[]; changed: boolean; unresolved: number[] };
+export type ArrangeOptions = {
+  /** Pages to look at (by id). Pages that receive or lose content are added on the way. */
+  pages: Iterable<string>;
+  labels?: StageLabels;
+  /** Places in texts (the caret), moved along with the words around them. */
+  places?: TextPlace[];
+  /** Let an empty picture frame pass the text after it (only while an article is being made). */
+  floatFrames?: boolean;
+  /** Stop after so many milliseconds; `pending` then names the pages still to be looked at. */
+  budget?: number;
+};
+export type ArrangeResult = FlowResult & { pending: string[] };
+
+const sameBlock = (a: Block, b: Block) => {
+  if (a === b) return true;
+  const values = (block: Block) => JSON.stringify(Object.entries(block).filter(([, value]) => value !== undefined).sort(([x], [y]) => (x < y ? -1 : 1)));
+  return values(a) === values(b);
+};
+const sameBlocks = (a: Block[], b: Block[]) => a.length === b.length && a.every((block, index) => sameBlock(block, b[index]));
 
 /**
- * Move content that runs past the bottom margin onto the following page
- * (creating pages where needed), from `startPage` onwards. Text is divided at a
- * word, subheadings stay with their text, other blocks move whole. Pages that
- * already fit are never touched.
+ * Lays out pages one after another: what does not fit goes on to the next page, and a page
+ * that continues this one gives back what fits here again. A page is added when the next one
+ * starts on its own, and removed when nothing is left on it. Pages made on purpose keep their
+ * beginning, whatever happens before them. Nothing changes when everything is in its place.
  */
-export async function flowOverflow(article: CatalogueArticle, options: { startPage?: number; labels?: StageLabels } = {}): Promise<FlowResult> {
+export function arrangePages(stage: PageStage, article: CatalogueArticle, options: ArrangeOptions): ArrangeResult {
+  const started = performance.now();
+  const pages = [...article.pages];
+  const todo = new Set(options.pages);
+  const places = options.places ?? [];
+  const unresolved: number[] = [];
+  const floated = new Map<string, number>();
+  let changed = false;
+  let index = 0;
+  for (let guard = 0; index < pages.length && guard < 4000; guard += 1) {
+    const page = pages[index];
+    if (!todo.has(page.id)) { index += 1; continue; }
+    if (options.budget !== undefined && guard && performance.now() - started > options.budget) break;
+    const next = pages[index + 1];
+    const follows = continuesPage(pages, index + 1);
+    const remembered = places.map((place) => ({ ...place }));
+    const giveBackPlaces = () => places.forEach((place, at) => Object.assign(place, remembered[at]));
+    const parts = new Map<string, string[]>();
+    // This page together with what may come back to it: a page the app added gives everything,
+    // any other page only the end of the text that began here.
+    const blocks = mergeFragments([...page.blocks, ...(follows ? (next.flow ? next.blocks : next.blocks.slice(0, 1)) : [])], places, parts);
+    const whole = { ...page, blocks };
+    const view = [...pages.slice(0, index), whole, ...pages.slice(index + (follows && next.flow ? 2 : 1))];
+    const [element] = stage.render({ ...article, pages: view }, [whole], index, options.labels);
+    if (!element) { giveBackPlaces(); todo.delete(page.id); index += 1; continue; }
+    const caret = places.find((place) => blocks.some((block) => block.id === place.blockId));
+    const overflows = pageOverflowPx(element) > 1 || (caret !== undefined && runsOver(element));
+    const tooMany = blocks.length > LIMITS.blocksPerPage;
+    if (overflows && options.floatFrames) {
+      const passed = floatEmptyFrame(whole, element, floated);
+      if (passed && !follows) { pages[index] = passed; changed = true; continue; }
+    }
+    const following: TextFollowing = { places, restId: (blockId) => parts.get(blockId)?.shift() ?? uid() };
+    let division = overflows ? divide(whole, element, following) : "fits";
+    if (tooMany && (division === "fits" || (division && division.keep.length > LIMITS.blocksPerPage))) {
+      division = { keep: blocks.slice(0, LIMITS.blocksPerPage), carry: blocks.slice(LIMITS.blocksPerPage) };
+    }
+    // A block taller than the page stays alone on it; what follows it goes on.
+    if (!division && blocks.length > 1) { unresolved.push(index); division = { keep: blocks.slice(0, 1), carry: blocks.slice(1) }; }
+    if (!division) { unresolved.push(index); giveBackPlaces(); todo.delete(page.id); index += 1; continue; }
+
+    if (division === "fits") {
+      if (!sameBlocks(blocks, page.blocks)) { pages[index] = whole; changed = true; }
+      if (!follows) { todo.delete(page.id); index += 1; continue; }
+      const left = next.flow ? [] : next.blocks.slice(1);
+      if (left.length) { pages[index + 1] = { ...next, blocks: left }; todo.add(next.id); } else { pages.splice(index + 1, 1); todo.delete(next.id); }
+      changed = true;
+      if (left.length || !continuesPage(pages, index + 1)) { todo.delete(page.id); index += 1; }
+      continue;
+    }
+    const { keep, carry } = division;
+    todo.delete(page.id);
+    if (follows) {
+      const after = next.flow ? carry : [...carry, ...next.blocks.slice(1)];
+      const stays = sameBlocks(keep, page.blocks);
+      const nextStays = sameBlocks(after, next.blocks);
+      if (!stays) { pages[index] = { ...page, blocks: keep }; changed = true; }
+      if (!nextStays) { pages[index + 1] = { ...next, blocks: after }; todo.add(next.id); changed = true; }
+    } else if (pages.length >= LIMITS.pages) {
+      unresolved.push(index);
+      giveBackPlaces();
+    } else {
+      const added: ArticlePage = { ...newPage(carry), flow: true, ...(page.indent ? { indent: true as const } : {}) };
+      pages[index] = { ...page, blocks: keep };
+      pages.splice(index + 1, 0, added);
+      todo.add(added.id);
+      changed = true;
+    }
+    index += 1;
+  }
+  return { pages, changed, unresolved: [...new Set(unresolved)], pending: pages.slice(index).filter((page) => todo.has(page.id)).map((page) => page.id) };
+}
+/** Whether anything, an empty line included, runs past the bottom margin. */
+function runsOver(element: HTMLElement) {
+  const content = element.querySelector<HTMLElement>(".ap-content");
+  return Boolean(content) && Array.from(content!.querySelectorAll<HTMLElement>(":scope > .ap-block")).some((block) => block.offsetTop + block.offsetHeight > content!.clientHeight + 0.5);
+}
+
+/** Lays out an article from `startPage` onwards (see arrangePages), once its fonts and pictures are there. */
+export async function flowOverflow(article: CatalogueArticle, options: { startPage?: number; labels?: StageLabels; places?: TextPlace[]; floatFrames?: boolean } = {}): Promise<FlowResult> {
   await prepareArticle(article);
   const stage = new PageStage({ placeholders: true });
-  const pages = [...article.pages];
-  const unresolved: number[] = [];
-  let changed = false;
-  let start = Math.max(0, options.startPage ?? 0);
-  // Rejoin divided text first (within pages, and a continuation at the top of a page
-  // with the text it continues), so the flow divides it again in the right place.
-  for (let index = 0; index < pages.length; index += 1) {
-    const merged = mergeFragments(pages[index].blocks);
-    if (merged.length !== pages[index].blocks.length) { pages[index] = { ...pages[index], blocks: merged }; changed = true; }
-    const next = pages[index + 1];
-    const last = pages[index].blocks[pages[index].blocks.length - 1];
-    if (next && joinable(last, next.blocks[0])) {
-      pages[index] = { ...pages[index], blocks: [...pages[index].blocks.slice(0, -1), joinText(last as TextBlock, next.blocks[0] as TextBlock)] };
-      pages[index + 1] = { ...next, blocks: next.blocks.slice(1) };
-      changed = true;
-      start = Math.min(start, index);
-      index -= 1; // the next page may continue it again
-    }
-  }
-  // A page emptied by rejoining goes, unless it was empty before.
-  for (let index = pages.length - 1; index > 0; index -= 1) {
-    if (!pages[index].blocks.length && article.pages.find((page) => page.id === pages[index].id)?.blocks.length) pages.splice(index, 1);
-  }
-  const floated = new Map<string, number>();
   try {
-    let index = start;
-    let guard = 0;
-    while (index < pages.length && guard < 600) {
-      guard += 1;
-      const [element] = stage.render({ ...article, pages }, [pages[index]], index, options.labels);
-      if (!element) { index += 1; continue; }
-      const page = pages[index];
-      const overflows = pageOverflowPx(element) > 1;
-      const tooManyBlocks = page.blocks.length > LIMITS.blocksPerPage;
-      if (!overflows && !tooManyBlocks) { index += 1; continue; }
-      const floatedPage = overflows ? floatEmptyFrame(page, element, floated) : null;
-      if (floatedPage) { pages[index] = floatedPage; changed = true; continue; }
-      let division = overflows ? divide(page, element) : null;
-      if (tooManyBlocks && (!overflows || (division && division.keep.length > LIMITS.blocksPerPage))) {
-        division = { keep: page.blocks.slice(0, LIMITS.blocksPerPage), carry: page.blocks.slice(LIMITS.blocksPerPage) };
-      }
-      if (!division || !division.carry.length || !division.keep.length) { unresolved.push(index); index += 1; continue; }
-      changed = true;
-      pages[index] = { ...pages[index], blocks: division.keep };
-      const next = pages[index + 1];
-      if (next && !isCoverPage(next)) pages[index + 1] = { ...next, blocks: mergeFragments([...division.carry, ...next.blocks]) };
-      else pages.splice(index + 1, 0, newPage(division.carry));
-      index += 1;
-    }
-    if (isStudyArticle(article) && compactNotesTail(article, pages, stage, options.labels)) changed = true;
+    const start = Math.max(0, options.startPage ?? 0);
+    const result = arrangePages(stage, article, { ...options, pages: article.pages.slice(start).map((page) => page.id) });
+    const tailed = isStudyArticle(article) && compactNotesTail(article, result.pages, stage, options.labels);
+    return { pages: result.pages, changed: result.changed || tailed, unresolved: result.unresolved };
   } finally {
     stage.destroy();
   }
-  return { pages, changed, unresolved };
 }
 
 /**
@@ -494,7 +566,7 @@ export async function fitOnePage(article: CatalogueArticle): Promise<{ article: 
     }),
   })) });
   const lay = async (candidate: CatalogueArticle) => {
-    const result = await flowOverflow(candidate).catch(() => null);
+    const result = await flowOverflow(candidate, { floatFrames: true }).catch(() => null);
     return { ...candidate, pages: result?.changed ? result.pages : candidate.pages };
   };
   const normal = await lay(withDensity(undefined));
@@ -527,7 +599,7 @@ function withLines(blocks: Block[], lines: number): Block[] {
  * least three). On the last page the notes then extend to the foot of the page (CSS),
  * so they never leave a page almost empty. Returns whether the pages changed.
  */
-function compactNotesTail(article: CatalogueArticle, pages: ArticlePage[], stage: PageStage, labels?: StageLabels): boolean {
+export function compactNotesTail(article: CatalogueArticle, pages: ArticlePage[], stage: PageStage, labels?: StageLabels): boolean {
   const last = pages.length - 1;
   if (last < 1 || isCoverPage(pages[last - 1])) return false;
   const tail = pages[last].blocks;

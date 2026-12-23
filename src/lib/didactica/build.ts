@@ -70,7 +70,7 @@ export function skeleton(template: DidacticaTemplate, content: ParsedDidactica |
 function savedSkeleton(article: CatalogueArticle): Block[] {
   return article.pages.flatMap((page) => clonePageWithNewIds(page).blocks).map((block) => {
     // A continued part of a divided text is joined again when the pages are laid out.
-    if (block.type === "text" && block.continued) return { ...block, continued: undefined } as TextBlock;
+    if (block.type === "text" && block.continued) return { ...block, continued: undefined, seam: undefined } as TextBlock;
     return block;
   });
 }

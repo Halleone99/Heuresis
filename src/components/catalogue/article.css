@@ -146,6 +146,10 @@
 :is(.ap-text-body, .ap-standfirst) ul { list-style: disc outside; }
 :is(.ap-text-body, .ap-standfirst) ol { list-style: decimal outside; }
 :is(.ap-text-body, .ap-standfirst) li::marker { color: var(--ap-accent); }
+/* The rest of a divided list: the outer items stand on the page before, and an item that is
+   itself divided does not get its number or dot a second time. */
+:is(.ap-text-body, .ap-standfirst) li[data-outer], .ap-text.is-continued > .ap-text-body > :is(ul, ol):first-child > li:first-child { list-style: none; }
+.ap-text.is-continued > .ap-text-body > :is(ul, ol):first-child > li[data-outer]:first-child > :is(ul, ol) > li:first-child { list-style: none; }
 .ap-text-body strong { font-weight: var(--ap-strong); }
 .ap-text-body em { font-style: italic; }
 .ap-text-body s { text-decoration: line-through; text-decoration-thickness: .06em; }

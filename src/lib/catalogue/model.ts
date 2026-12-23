@@ -117,6 +117,8 @@ export type TextBlock = BlockBase & {
    * back to the text before it whenever the two meet on one page again.
    */
   continued?: true | "paragraph";
+  /** The spaces and empty lines that stood at the division, so joining gives back the same text. */
+  seam?: string;
 };
 export type ImageBlock = BlockBase & {
   type: "image";
@@ -215,6 +217,12 @@ export const BLOCK_LABELS: Record<BlockType, string> = {
 
 export type ArticlePage = {
   id: string; blocks: Block[]; name?: string;
+  /**
+   * Added by the app because the page before it was full: its content continues that page and
+   * goes back when there is room again. Every page without this mark was made on purpose, and
+   * its beginning never moves. An older version that drops the mark therefore joins nothing.
+   */
+  flow?: true;
   /** Book style (see articleIndents). Kept with the pages, so it needs no column of its own. */
   indent?: true;
 };
@@ -387,10 +395,11 @@ export function normaliseBlock(raw: unknown): Block | null {
     case "text": {
       const callout = CALLOUT_VARIANTS.find((variant) => variant === row.callout);
       const continued = row.continued === true || row.continued === "paragraph" ? row.continued : undefined;
+      const seam = continued && typeof row.seam === "string" && /^\s*$/.test(row.seam) ? row.seam.slice(0, 200) : undefined;
       return {
         ...base, type: "text", content: str(row.content).slice(0, LIMITS.text),
         columns: row.columns === 2 ? 2 : 1, align: oneOf(row.align, ["justify", "left"] as const, "justify"),
-        dropCap: row.dropCap === true, ...(callout ? { callout, ...(str(row.calloutLabel).trim() ? { calloutLabel: str(row.calloutLabel).trim().slice(0, LIMITS.name) } : {}) } : {}), ...(continued ? { continued } : {}),
+        dropCap: row.dropCap === true, ...(callout ? { callout, ...(str(row.calloutLabel).trim() ? { calloutLabel: str(row.calloutLabel).trim().slice(0, LIMITS.name) } : {}) } : {}), ...(continued ? { continued } : {}), ...(seam !== undefined ? { seam } : {}),
       };
     }
     case "image": return { ...base, type: "image", image: normaliseImage(row.image), size: oneOf(row.size, ["full", "wide", "half", "third"] as const, "full"), placement: oneOf(row.placement, ["left", "center", "right"] as const, "center"), bleed: row.bleed === true, caption: str(row.caption).slice(0, LIMITS.caption), showCredit: row.showCredit !== false, ...frameHint(row.frame) };
@@ -480,7 +489,7 @@ export function normalisePages(raw: unknown): ArticlePage[] {
     const blocks = (Array.isArray(row.blocks) ? row.blocks : []).slice(0, LIMITS.blocksPerPage)
       .map(normaliseBlock).filter((block): block is Block => Boolean(block));
     return [{ id: str(row.id) || uid(), blocks, ...(str(row.name).trim() ? { name: str(row.name).trim().slice(0, LIMITS.name) } : {}),
-      ...(row.indent === true ? { indent: true as const } : {}) }];
+      ...(row.flow === true ? { flow: true as const } : {}), ...(row.indent === true ? { indent: true as const } : {}) }];
   });
   return pages.length ? pages : [newPage()];
 }
@@ -546,7 +555,37 @@ export function validateArticle(article: CatalogueArticle) {
 // Page operations (pure: return a new page list)
 // ---------------------------------------------------------------------------
 export function clonePageWithNewIds(page: ArticlePage): ArticlePage {
-  return { ...page, id: uid(), blocks: page.blocks.map((block) => ({ ...structuredClone(block), id: uid() })) };
+  // A copy stands on its own: it does not continue the page before it.
+  const { flow: _flow, ...rest } = page;
+  return { ...rest, id: uid(), blocks: page.blocks.map((block, index) => {
+    const copy = { ...structuredClone(block), id: uid() };
+    if (index === 0 && copy.type === "text") { delete copy.continued; delete copy.seam; }
+    return copy;
+  }) };
+}
+/** Parts of one divided text: the second continues the first. */
+export function continuesText(previous: Block | undefined, next: Block | undefined): next is TextBlock {
+  return previous?.type === "text" && next?.type === "text" && Boolean(next.continued)
+    && previous.columns === next.columns && previous.callout === next.callout && previous.calloutLabel === next.calloutLabel;
+}
+/** Whether a page only continues the one before it, so that content may move between the two. */
+export function continuesPage(pages: ArticlePage[], index: number): boolean {
+  const page = pages[index];
+  const previous = pages[index - 1];
+  if (!page || !previous || isCoverPage(page) || isCoverPage(previous)) return false;
+  return page.flow === true || continuesText(previous.blocks[previous.blocks.length - 1], page.blocks[0]);
+}
+/** Makes a page start on its own (a deliberate break) or continue the page before it. */
+export function withPageFlow(pages: ArticlePage[], pageId: string, on: boolean): ArticlePage[] {
+  return pages.map((page) => {
+    if (page.id !== pageId) return page;
+    const { flow: _flow, ...own } = page;
+    if (on) return { ...own, flow: true as const };
+    const [first, ...others] = own.blocks;
+    if (first?.type !== "text" || !first.continued) return own;
+    const { continued: _continued, seam: _seam, ...text } = first;
+    return { ...own, blocks: [text, ...others] };
+  });
 }
 export function insertPage(pages: ArticlePage[], index: number, page: ArticlePage = newPage()): ArticlePage[] {
   const next = [...pages];
@@ -604,29 +643,6 @@ export function insertBlock(pages: ArticlePage[], pageId: string, index: number,
     return { ...page, blocks };
   });
 }
-export function moveBlockWithinPage(pages: ArticlePage[], blockId: string, delta: -1 | 1): ArticlePage[] {
-  return pages.map((page) => {
-    const index = page.blocks.findIndex((block) => block.id === blockId);
-    const target = index + delta;
-    if (index < 0 || target < 0 || target >= page.blocks.length) return page;
-    const blocks = [...page.blocks];
-    [blocks[index], blocks[target]] = [blocks[target], blocks[index]];
-    return { ...page, blocks };
-  });
-}
-/** Move a block to the start (moving forward) or the end (moving back) of the neighbouring page. */
-export function moveBlockToPage(pages: ArticlePage[], blockId: string, direction: -1 | 1): ArticlePage[] {
-  const pageIndex = pages.findIndex((page) => page.blocks.some((block) => block.id === blockId));
-  if (pageIndex < 0) return pages;
-  const block = pages[pageIndex].blocks.find((item) => item.id === blockId)!;
-  let next = removeBlock(pages, blockId);
-  let targetIndex = pageIndex + direction;
-  if (targetIndex < 0) return pages;
-  if (targetIndex >= next.length) { next = insertPage(next, next.length); targetIndex = next.length - 1; }
-  const target = next[targetIndex];
-  return insertBlock(next, target.id, direction === 1 ? 0 : target.blocks.length, block);
-}
-
 export function findBlock(pages: ArticlePage[], blockId: string): { page: ArticlePage; pageIndex: number; block: Block; index: number } | null {
   for (let pageIndex = 0; pageIndex < pages.length; pageIndex += 1) {
     const page = pages[pageIndex];
