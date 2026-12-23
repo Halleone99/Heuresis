@@ -420,11 +420,11 @@
 .ct-block-style select:hover { border-color: var(--ws-accent-line); }
 .ct-tool-group { display: inline-flex; gap: 1px; padding: 0 2px; border-left: 1px solid var(--ws-line); }
 .ct-tool-group:first-of-type { border-left: 0; }
-.ct-tool-group button, .ct-tool-close, .ct-block-toolbar .ct-menu-trigger { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 7px; background: none; color: var(--ws-text); cursor: pointer; }
-.ct-tool-group button:hover:not(:disabled), .ct-tool-close:hover { background: var(--ws-accent-soft); color: var(--ws-ink); }
-.ct-tool-group button.is-on { background: var(--ws-accent-soft); color: var(--ws-accent); }
+.ct-tool-group > button, .ct-tool-close, .ct-block-toolbar .ct-menu-trigger { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 7px; background: none; color: var(--ws-text); cursor: pointer; }
+.ct-tool-group > button:hover:not(:disabled), .ct-tool-close:hover { background: var(--ws-accent-soft); color: var(--ws-ink); }
+.ct-tool-group > button.is-on { background: var(--ws-accent-soft); color: var(--ws-accent); }
 .ct-table-menu .ct-menu-trigger { background: var(--ws-accent-soft); color: var(--ws-accent); }
-.ct-tool-group button:disabled { opacity: .3; }
+.ct-tool-group > button:disabled { opacity: .3; }
 .ct-tool-text { display: inline-flex; align-items: center; gap: 5px; min-height: 30px; padding: 0 9px; border: 1px solid var(--ws-line); border-radius: 8px; background: var(--ws-raised); color: var(--ws-text); font: 500 12px var(--ws-sans); cursor: pointer; white-space: nowrap; }
 .ct-tool-text:hover { color: var(--ws-ink); border-color: var(--ws-accent-line); }
 .ct-tool-text.is-on { border-color: var(--ws-accent); background: var(--ws-accent-soft); color: var(--ws-ink); }
