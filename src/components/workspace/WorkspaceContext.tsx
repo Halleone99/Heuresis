@@ -79,7 +79,8 @@ type WorkspaceValue = {
   openCleanup: (target: CleanupTarget) => void;
   closeCleanup: () => void;
   toasts: Toast[];
-  toast: (message: string, options?: Omit<Toast, "id" | "message">) => void;
+  /** Shows a message; its number can be given to dismissToast. */
+  toast: (message: string, options?: Omit<Toast, "id" | "message">) => number;
   dismissToast: (id: number) => void;
 };
 
@@ -169,6 +170,7 @@ export function WorkspaceProvider({ userId, section, onSection, children }: Prov
     // Keep errors until dismissed; a success should not push a sync error out of view.
     setToasts((current) => [...current.filter((item) => item.tone === "error"), ...current.filter((item) => item.tone !== "error").slice(-2), { id, message, ...options }]);
     if (options.tone !== "error") window.setTimeout(() => setToasts((current) => current.filter((item) => item.id !== id)), options.action ? 7000 : 3800);
+    return id;
   }, []);
   const dismissToast = useCallback((id: number) => setToasts((current) => current.filter((item) => item.id !== id)), []);
 

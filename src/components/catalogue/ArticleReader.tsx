@@ -7,6 +7,7 @@ import { ArticlePageView } from "./ArticlePage";
 import { useCatalogue, type CatalogueShelfRoute } from "./CatalogueData";
 import { ExportDialog } from "./ExportDialog";
 import { pageOverflowPx } from "./stage";
+import { useFullScreenSurface } from "./surface";
 
 /**
  * A distraction-free reader: the article's real A4 pages, one after another.
@@ -26,6 +27,8 @@ export function ArticleReader({ articleId, from, preview }: {
   const [overflowing, setOverflowing] = useState<number[]>([]);
   const scale = zoom ?? fit;
   registerCatalogueFonts();
+  // Space, the arrows and Page Down work at once, without clicking the page first.
+  useFullScreenSurface(article !== null, () => scroller.current?.focus({ preventScroll: true }));
 
   useLayoutEffect(() => {
     const element = scroller.current;
@@ -119,7 +122,7 @@ export function ArticleReader({ articleId, from, preview }: {
       <button type="button" className="ws-button is-small ct-bar-button" aria-label="Export PDF" onClick={() => setExporting(true)}><FileDown size={14} /><span>Export PDF</span></button>
     </header>
     {overflowing.length ? <div className="ct-notice" role="status"><p>Page {overflowing.map((index) => index + 1).join(", ")} {overflowing.length === 1 ? "has" : "have"} more content than fits; the excess is not shown. Edit the article to move it onto the next page.</p></div> : null}
-    <div className="ct-reader-scroll" ref={scroller} onScroll={onScroll}>
+    <div className="ct-reader-scroll" ref={scroller} tabIndex={-1} onScroll={onScroll}>
       <div className="ct-reader-column" style={{ width: PAGE_WIDTH_PX * scale }}>
         {article.pages.map((page, index) => <div key={page.id} className="ct-read-slot" style={{ width: PAGE_WIDTH_PX * scale, height: PAGE_HEIGHT_PX * scale }}>
           <ArticlePageView article={article} page={page} pageIndex={index} pageCount={article.pages.length} kicker={labels.kicker} runningTitle={labels.runningTitle} mode="read" scale={scale} />

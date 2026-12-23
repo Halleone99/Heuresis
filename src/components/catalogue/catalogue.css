@@ -327,6 +327,8 @@
 .ct-rail-add { display: flex; align-items: center; justify-content: center; gap: 5px; width: 100%; margin-top: 14px; min-height: 34px; border: 1px dashed var(--ws-line-strong); border-radius: 8px; background: none; color: var(--ws-text); font: 500 12px var(--ws-sans); cursor: pointer; }
 .ct-rail-add:hover { border-color: var(--ws-accent); color: var(--ws-ink); }
 .ct-canvas { flex: 1; min-width: 0; overflow: auto; overscroll-behavior: contain; }
+/* These hold the keyboard for scrolling; they are not controls, so no focus ring. */
+.ct-canvas:focus, .ct-reader-scroll:focus { outline: none; }
 .ct-page-column { display: flex; flex-direction: column; align-items: center; gap: 0; padding: 66px 24px 120px; min-width: min-content; }
 .ct-page-block { display: flex; flex-direction: column; align-items: center; margin-bottom: 26px; }
 .ct-page-slot { position: relative; flex: none; }

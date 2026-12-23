@@ -55,6 +55,17 @@ const SOFT_BREAK = "\u2028";
 const LIST_SEPARATOR = "<!-- -->";
 const LITERAL_LIST_RE = /^([ \t]*(?:\d+|[-*•]))\\([.) \t])/;
 const TABLE_STYLE_RE = /^\{table:(plain|striped|study)\}\s*$/;
+/**
+ * A line typed in the Catalogue that merely looks like a heading, a quotation, a divider
+ * or a table ("# 5", "> 3 kg", "---", "| --- | --- |"). It is stored with a backslash in
+ * front, so that it is still the same line when the article is opened again.
+ */
+const LITERAL_BLOCK_RE = /^([ \t]*)\\(?=[#>|:_-])/;
+const DIVIDER_ROW_RE = /^\s*\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|?\s*$/;
+function looksLikeBlock(line: string) {
+  return LAYOUT_HEADING_RE.test(line) || /^>/.test(line) || HR_RE.test(line) || TABLE_STYLE_RE.test(line)
+    || DIVIDER_ROW_RE.test(line) || line.startsWith(HAND_NOTE_PREFIX);
+}
 function tableCells(line: string): string[] {
   const clean = line.trim().replace(/^\|/, "").replace(/\|$/, "");
   return clean.split(/(?<!\\)\|/).map((cell) => cell.trim().replace(/\\\|/g, "|"));
@@ -151,7 +162,7 @@ export function parseBlocks(markdown: string, preserveLayout = false): Block[] {
       blocks.push({ type, items });
       continue;
     }
-    const paragraph = line === `\\${LIST_SEPARATOR}` ? LIST_SEPARATOR : line.replace(LITERAL_LIST_RE, "$1$2");
+    const paragraph = line === `\\${LIST_SEPARATOR}` ? LIST_SEPARATOR : line.replace(LITERAL_LIST_RE, "$1$2").replace(LITERAL_BLOCK_RE, "$1");
     blocks.push({ type: "p", text: preserveLayout ? paragraph : line });
   }
   // The Notebook ignores trailing empty paragraphs. The Catalogue keeps them for layout.
@@ -428,12 +439,19 @@ function serializeChildren(root: HTMLElement, preserveLayout: boolean): string[]
   const out: string[] = [];
   let inlineBuffer = "";
   let previousList = "";
+  let afterTable = false;
   const addParagraphs = (lines: string[]) => {
     for (const line of lines) {
       // A literal "2026. ..." stays a paragraph unless the editor made an actual list.
       if (preserveLayout && line === LIST_SEPARATOR) out.push(`\\${line}`);
       else if (preserveLayout && LAYOUT_LIST_RE.test(line)) out.push(line.replace(/^([ \t]*(?:\d+|[-*•]))/, "$1\\"));
-      else out.push(line);
+      else if (preserveLayout && looksLikeBlock(line)) out.push(line.replace(/^([ \t]*)/, "$1\\"));
+      else {
+        // Words with a "|" just below a table would be read back as one more row of it.
+        if (preserveLayout && afterTable && line.includes("|")) out.push(LIST_SEPARATOR);
+        out.push(line);
+      }
+      afterTable = false;
     }
   };
   const flushInline = () => {
@@ -464,6 +482,7 @@ function serializeChildren(root: HTMLElement, preserveLayout: boolean): string[]
       );
       const headers = trs.length ? rowText(trs[0]) : [];
       if (headers.length) {
+        if (preserveLayout && afterTable && style !== "striped" && style !== "study") out.push(LIST_SEPARATOR);
         out.push(tableLine(headers));
         out.push(tableLine(headers.map(() => "---")));
         for (const row of trs.slice(1)) out.push(tableLine(rowText(row)));
@@ -482,6 +501,7 @@ function serializeChildren(root: HTMLElement, preserveLayout: boolean): string[]
       out.push(...serializeChildren(node, preserveLayout));
     } else addParagraphs(blockLines(node, preserveLayout));
     previousList = tag === "UL" || tag === "OL" ? tag : "";
+    afterTable = tag === "TABLE";
   }
   flushInline();
   return out;
