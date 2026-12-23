@@ -297,6 +297,9 @@
 .ap-toc-title { font-family: var(--ap-display); font-weight: 400; font-size: 30pt; line-height: 1.12; margin: 0 0 9mm; color: var(--ap-ink); }
 .ap-toc-list { list-style: none; padding: 0; margin: 0; }
 .ap-toc-list li { display: flex; align-items: baseline; gap: 3mm; min-width: 0; margin: 0; padding: 2mm 0; }
+.ap-toc-list.has-links li[data-toc-key] { cursor: pointer; }
+.ap-toc-list.has-links li[data-toc-key]:hover .ap-toc-name { text-decoration: underline; text-decoration-thickness: .6pt; text-underline-offset: 1mm; }
+.ap-toc-name:focus-visible { outline: 1.5pt solid var(--ap-accent); outline-offset: 1mm; }
 .ap-toc-number { flex: 0 0 10mm; color: var(--ap-accent); font-family: var(--ap-meta); font-size: 10pt; font-variant-numeric: tabular-nums; }
 .ap-toc-name { min-width: 0; overflow-wrap: anywhere; font-family: var(--ap-text); font-size: 13pt; line-height: 1.3; }
 .ap-toc-page { flex: 0 0 10mm; text-align: right; color: var(--ap-muted); font: 10pt var(--ap-meta); font-variant-numeric: tabular-nums; }

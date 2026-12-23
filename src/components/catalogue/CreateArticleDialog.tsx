@@ -73,7 +73,7 @@ export function CreateArticleDialog({ onClose, defaultSubjectId = null, defaultV
     setBusy("Laying out the pages…");
     const flowed = await flowOverflow(article, { floatFrames: true }).catch(() => null);
     const ready = flowed?.changed ? { ...article, pages: flowed.pages } : article;
-    setBusy("Saving the draft…");
+    setBusy("Saving the article…");
     const created = await catalogue.addArticle(ready);
     if (notice?.length) setDesignerNotice(created.id, notice);
     onClose();
@@ -165,12 +165,12 @@ export function CreateArticleDialog({ onClose, defaultSubjectId = null, defaultV
   return <Dialog title={title} onClose={() => { if (!busy) onClose(); }} wide label={step === "didactica" ? "Didactica" : "Create article"}>
     {busy ? <div className="ct-busy" role="status"><span className="ws-spinner" /> {busy}</div> : null}
     {step === "didactica" ? <div hidden={Boolean(busy)}>
-      <DidacticaCreate defaultSubjectId={defaultSubjectId}
+      <DidacticaCreate defaultSubjectId={defaultSubjectId} defaultFolderId={defaultFolderId}
         onCreate={(article, notice) => run(() => finish(article, notice))} />
     </div> : busy ? null : step === "choose" ? <>
       <div className="ct-choices">
         <button type="button" className="ct-choice" onClick={() => setStep("notebook")}>
-          <NotebookPen size={22} strokeWidth={1.4} /><strong>From Notebook</strong><span>Copy a note into a new draft. The note stays as it is.</span>
+          <NotebookPen size={22} strokeWidth={1.4} /><strong>From Notebook</strong><span>Copy a note into a new article. The note stays as it is.</span>
         </button>
         <button type="button" className="ct-choice" onClick={() => void blank()}>
           <FileText size={22} strokeWidth={1.4} /><strong>Blank Article</strong><span>An empty A4 page with a title.</span>

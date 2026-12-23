@@ -1,9 +1,11 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ArrowRight, BookOpen, Command, Folder, Layers, Search, X } from "lucide-react";
+import { ArrowRight, BookOpen, Command, Folder, Layers, LibraryBig, Search, X } from "lucide-react";
 import { fieldByRole, fieldText, type PackWithType } from "../../lib/heuresis";
 import { searchCards, type SearchCardResult } from "../../lib/search";
 import { entryTitle, isLesson, normaliseSearch, plainLine, type KnowledgeEntry } from "../../lib/knowledgeWorkspace";
 import { inlinePlain } from "../../lib/noteFormat";
+import type { SearchHit } from "../../lib/catalogue/search";
+import type { WantedArticle } from "../../lib/catalogue/session";
 import { commandScore, resultsFirst } from "../../lib/paletteRanking";
 import { KindIcon, Kbd, entryKindLabel, relativeTime } from "./ui";
 import { useWorkspace } from "./WorkspaceContext";
@@ -12,6 +14,10 @@ export type PaletteCommand = { id: string; label: string; detail: string; keywor
 
 /** Study card matches shown directly in the palette (the rest stay one row away). */
 const INLINE_CARD_LIMIT = 5;
+/** Catalogue articles shown in the palette, and the score from which an article's title was meant. */
+const ARTICLE_LIMIT = 5;
+const ARTICLE_TITLE = 70;
+type ArticleHit = SearchHit & { shelf: string; words: string[] };
 
 function cardLabel(hit: SearchCardResult, pack: PackWithType | undefined) {
   const term = fieldByRole(pack?.cardType, "term") ?? pack?.cardType?.field_schema[0] ?? null;
@@ -64,11 +70,13 @@ function snippetFor(entry: KnowledgeEntry, words: string[]) {
   return first.length > 160 ? `${first.slice(0, 159)}…` : first;
 }
 
-export function WorkspaceSearch({ onClose, onSearchCards, onOpenCard, packs = [], commands = [] }: {
+export function WorkspaceSearch({ onClose, onSearchCards, onOpenCard, onOpenArticle, packs = [], commands = [] }: {
   onClose: () => void;
   onSearchCards: (query: string) => void;
   /** Opens the topic containing a Study card, with that card selected. */
   onOpenCard?: (hit: SearchCardResult) => void;
+  /** Opens a Catalogue article, at the words that were found. */
+  onOpenArticle?: (article: WantedArticle) => void;
   packs?: PackWithType[];
   commands?: PaletteCommand[];
 }) {
@@ -89,6 +97,26 @@ export function WorkspaceSearch({ onClose, onSearchCards, onOpenCard, packs = []
     }, 160);
     return () => { cancelled = true; window.clearTimeout(timer); };
   }, [onOpenCard, packMap, query]);
+
+  // Catalogue articles: loaded once, when something is first looked for.
+  const [articleHits, setArticleHits] = useState<ArticleHit[]>([]);
+  const userId = workspace.userId;
+  useEffect(() => {
+    const term = query.trim();
+    if (!onOpenArticle || term.length < 2) { setArticleHits([]); return; }
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void (async () => {
+        const [{ sharedCatalogue, shelfName }, { searchCatalogue, searchWords }] = await Promise.all([import("../../lib/catalogue/session"), import("../../lib/catalogue/search")]);
+        const snapshot = await sharedCatalogue(userId);
+        const words = searchWords(term);
+        const hits = searchCatalogue(snapshot.articles, term, (article) => shelfName(snapshot, article)).slice(0, ARTICLE_LIMIT)
+          .map((hit) => ({ ...hit, words, shelf: shelfName(snapshot, hit.article) || "Independent articles" }));
+        if (!cancelled) setArticleHits(hits);
+      })().catch(() => { if (!cancelled) setArticleHits([]); });
+    }, 120);
+    return () => { cancelled = true; window.clearTimeout(timer); };
+  }, [onOpenArticle, query, userId]);
   const [active, setActive] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
   const words = normaliseSearch(query).split(" ").filter(Boolean);
@@ -140,12 +168,16 @@ export function WorkspaceSearch({ onClose, onSearchCards, onOpenCard, packs = []
 
   // One ordered list drives the keyboard index, the highlight and Enter, so they
   // can never disagree about which row is selected.
-  type Row = { kind: "command"; command: PaletteCommand } | { kind: "result"; result: Result } | { kind: "card"; hit: SearchCardResult } | { kind: "cards" };
+  type Row = { kind: "command"; command: PaletteCommand } | { kind: "result"; result: Result } | { kind: "article"; hit: ArticleHit } | { kind: "card"; hit: SearchCardResult } | { kind: "cards" };
   const commandRows: Row[] = matchedCommands.map(({ command }) => ({ kind: "command", command }));
   const resultRows: Row[] = results.map((result) => ({ kind: "result", result }));
   const notesFirst = resultsFirst(matchedCommands[0]?.score ?? 0, results[0]?.score ?? 0, words.length > 0);
   const cardRows: Row[] = query.trim() ? cardHits.slice(0, INLINE_CARD_LIMIT).map((hit) => ({ kind: "card", hit })) : [];
-  const rows: Row[] = [...(notesFirst ? [...resultRows, ...commandRows] : [...commandRows, ...resultRows]),
+  const articleRows: Row[] = query.trim() ? articleHits.map((hit) => ({ kind: "article", hit })) : [];
+  // An article whose title was typed comes first, unless a note or an action is named so as well.
+  const articleFirst = (articleHits[0]?.score ?? 0) >= ARTICLE_TITLE && (results[0]?.score ?? 0) < 35 && (matchedCommands[0]?.score ?? 0) < 35;
+  const rows: Row[] = [...(articleFirst ? articleRows : []), ...(notesFirst ? [...resultRows, ...commandRows] : [...commandRows, ...resultRows]),
+    ...(articleFirst ? [] : articleRows),
     ...cardRows,
     ...(query.trim() ? [{ kind: "cards" } as Row] : [])];
 
@@ -158,6 +190,12 @@ export function WorkspaceSearch({ onClose, onSearchCards, onOpenCard, packs = []
     const row = rows[index];
     if (!row) return;
     if (row.kind === "command") { row.command.run(); onClose(); return; }
+    if (row.kind === "article") {
+      const { article, place, words: found } = row.hit;
+      onOpenArticle?.({ id: article.id, ...(place ? { words: found, place: { blockId: place.blockId, page: place.page } } : {}) });
+      onClose();
+      return;
+    }
     if (row.kind === "cards") { onSearchCards(query.trim()); onClose(); return; }
     if (row.kind === "card") { onOpenCard?.(row.hit); onClose(); return; }
     const { result } = row;
@@ -180,6 +218,18 @@ export function WorkspaceSearch({ onClose, onSearchCards, onOpenCard, packs = []
       <span className="ws-palette-icon"><Layers size={15} /></span>
       <span className="ws-palette-text"><strong>{cardHits.length > INLINE_CARD_LIMIT ? `All ${cardHits.length >= 40 ? "40+" : cardHits.length} Study cards for “${query.trim()}”` : `Search Study cards for “${query.trim()}”`}</strong><small>Full card search across every topic</small></span>
     </button>;
+    if (row.kind === "article") {
+      const { article, place, shelf } = row.hit;
+      return <button {...common} key={`article-${article.id}`} className={`ws-palette-row is-article ${selected ? "is-active" : ""}`}>
+        <span className="ws-palette-icon"><LibraryBig size={15} /></span>
+        <span className="ws-palette-text">
+          <strong>{place ? article.title || "Untitled article" : highlight(article.title || "Untitled article", rawWords)}</strong>
+          {place ? <span>{place.before}<mark>{place.match}</mark>{place.after}</span> : null}
+          <small>Catalogue article · {shelf}{place && article.pages.length > 1 ? ` · page ${place.page + 1}` : ""}</small>
+        </span>
+        {selected ? <ArrowRight size={14} className="ws-palette-go" /> : null}
+      </button>;
+    }
     if (row.kind === "card") {
       const pack = packMap.get(row.hit.pack_id);
       const label = cardLabel(row.hit, pack);
@@ -204,7 +254,7 @@ export function WorkspaceSearch({ onClose, onSearchCards, onOpenCard, packs = []
       {selected ? <ArrowRight size={14} className="ws-palette-go" /> : null}
     </button>;
   };
-  const groupLabel = (row: Row) => row.kind === "command" ? "Actions" : row.kind === "cards" ? null : row.kind === "card" ? "Study cards" : query.trim() ? "Notes and topics" : "Recently opened";
+  const groupLabel = (row: Row) => row.kind === "command" ? "Actions" : row.kind === "cards" ? null : row.kind === "article" ? "Catalogue" : row.kind === "card" ? "Study cards" : query.trim() ? "Notes and topics" : "Recently opened";
 
   return <div className="ws-dialog-backdrop is-top" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
     <div className="ws-palette" role="dialog" aria-modal="true" aria-label="Search Heuresis and run commands"
@@ -230,7 +280,7 @@ export function WorkspaceSearch({ onClose, onSearchCards, onOpenCard, packs = []
             {renderRow(row, index)}
           </Fragment>;
         })}
-        {query.trim() && !results.length && !matchedCommands.length && !cardRows.length ? <p className="ws-muted ws-palette-empty">No notes, cards or commands match yet.</p> : null}
+        {query.trim() && !results.length && !matchedCommands.length && !articleRows.length && !cardRows.length ? <p className="ws-muted ws-palette-empty">No notes, articles, cards or commands match yet.</p> : null}
         {!query.trim() && !results.length && !matchedCommands.length ? <p className="ws-muted ws-palette-empty">Search Heuresis, or choose an action.</p> : null}
       </div>
       <div className="ws-palette-foot"><span><Kbd>↑</Kbd><Kbd>↓</Kbd> move</span><span><Kbd>↵</Kbd> open</span><span><Kbd>Esc</Kbd> close</span></div>

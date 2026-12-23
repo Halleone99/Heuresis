@@ -62,9 +62,11 @@ function LookPicker({ look, onPick, content, details, userId, disabled }: {
   </fieldset>;
 }
 
-export function DidacticaCreate({ onCreate, defaultSubjectId }: {
+export function DidacticaCreate({ onCreate, defaultSubjectId, defaultFolderId = null }: {
   onCreate: (article: CatalogueArticle, notices: string[]) => Promise<void>;
   defaultSubjectId: string | null;
+  /** The folder in which it was started; it counts while its collection is chosen. */
+  defaultFolderId?: string | null;
 }) {
   const catalogue = useCatalogue();
   const { userId } = catalogue;
@@ -190,7 +192,7 @@ export function DidacticaCreate({ onCreate, defaultSubjectId }: {
       if (collection === NEW_COLLECTION) subjectId = (documentCollection ?? await catalogue.addSubject(DOCUMENT_COLLECTION)).id;
       const { article, notices } = buildDidacticaArticle({
         userId, choice: effective, details: shown, content: empty ? null : parsed, look,
-        placement: { subject_id: subjectId },
+        placement: { subject_id: subjectId, folder_id: (catalogue.snapshot.folders ?? []).some((folder) => folder.id === defaultFolderId && folder.subject_id === subjectId) ? defaultFolderId : null },
       });
       const fitted = await fitOnePage(article);
       if (template.looks && fitted.article.pages.length > 1) notices.push("This lesson needs a second page even with tighter spacing. Shorten it, or keep both pages.");

@@ -62,8 +62,9 @@ assert.match(create, /source_kind: "notebook", source_note_id: entry\.id/, "a co
 assert.match(create, /The note itself is unchanged/, "the person is told the note is untouched");
 assert.doesNotMatch(create + read("src/lib/catalogue/docx.ts") + read("src/lib/catalogue/convert.ts") + read("src/lib/catalogue/compositions.ts"), /status:\s*"published"|published_at:/, "new, converted and imported articles are never published automatically");
 const designer = read("src/components/catalogue/ArticleDesigner.tsx");
-assert.match(designer, /async function requestPublish\(\)[\s\S]{0,400}overflowingPages\(\)/, "publishing checks for overflowing pages first");
-assert.doesNotMatch(designer, /onClick=\{\(\) => patchArticle\(\{ status: "published"/, "no control publishes without the checks");
+for (const file of ["ArticleDesigner.tsx", "ArticleReader.tsx", "CatalogueLibrary.tsx", "VolumeView.tsx"].map((name) => read(`src/components/catalogue/${name}`))) {
+  assert.doesNotMatch(file, /status === "(?:published|draft)"|>Publish/, "drafts and published articles are treated alike");
+}
 assert.match(designer, /<ArticleReader articleId=\{article\.id\} preview=\{\{ article,/, "Preview shows the designer's own copy, not the last saved one");
 
 // ---------------------------------------------------------------- migration
@@ -168,6 +169,34 @@ assert.equal(model.findBlock(pages, text.id), null);
   assert.equal(flow.joinContent("| A | B |\n| --- | --- |\n| 1 | 2 |", { content: "| A | B |\n| --- | --- |\n| 3 | 4 |", continued: "paragraph", seam: "\n\n" }).split("| A | B |").length, 3, "two tables with the same heading stay two");
   assert.equal(flow.joinContent("**Ein fetter**", { content: "**Satz** endet", continued: true, seam: " " }), "**Ein fetter Satz** endet", "bold words divided by a page are one run again");
   assert.deepEqual(flow.divideInline("Ein **fetter Satz** endet", 13), ["Ein **fetter** ", "**Satz** endet"]);
+}
+{
+  // Search: titles first, any spelling of an apostrophe or a hyphen, the words in any order.
+  const search = await loadTs("src/lib/catalogue/search.ts");
+  const made = (title, words, more = {}) => ({ ...article, id: title, title, subtitle: "", author: "", updated_at: "2026-12-01T00:00:00Z", pages: words.map((content, index) => ({ id: `${title}${index}`, blocks: [{ ...model.newBlock("text"), id: `${title}-${index}`, content }] })), ...more });
+  const all = [
+    made("Ethos", ["Offert le 23 juillet.", "Mon **Carnet** de pensées et notions."], { updated_at: "2026-12-20T00:00:00Z" }),
+    made("Carnet de pensées — 2023", ["Rien."]), made("Thomas’ Sprachlogik", ["Wann, wenn, als oder ob? Die Straße."]),
+    made("Trade law", ["Safeguards.", "To impose an anti-dumping duty, the authority investigates."]), made("中文", ["以前 和 以后"]),
+  ];
+  const found = (query, shelf) => search.searchCatalogue(all, query, shelf).map((hit) => hit.article.title);
+  assert.deepEqual(found("carnet"), ["Carnet de pensées — 2023", "Ethos"], "a title comes before a text, however recent");
+  for (const query of ["Thomas' Sprachlogik", "thomas’ sprachlogik", "sprachlogik thomas", "Thomas Sprachlogik!"]) assert.deepEqual(found(query), ["Thomas’ Sprachlogik"], query);
+  for (const query of ["anti dumping", "Anti-Dumping", "antidumping", "duty anti-dumping"]) assert.deepEqual(found(query), ["Trade law"], query);
+  assert.deepEqual([found("pensees"), found("strasse"), found("以后")], [["Carnet de pensées — 2023", "Ethos"], ["Thomas’ Sprachlogik"], ["中文"]], "accents, ß and Chinese");
+  assert.deepEqual([found("’ - !"), found("dumping carnet")], [[], []], "signs alone find nothing, and every word must be there");
+  assert.deepEqual(found("apica", (item) => item.title === "中文" ? "Apica › Languages" : ""), ["中文"], "the shelf counts as well");
+  const { place } = search.searchCatalogue(all, "anti dumping")[0];
+  assert.deepEqual([place.page, place.blockId, place.before, place.match], [1, "Trade law-1", "To impose an ", "anti-dumping"], "the sentence and its place");
+}
+{
+  // The contents stand in page order; a planned entry without a page stays behind the one it followed.
+  const heading = (id, text) => ({ ...model.newBlock("heading"), id, text });
+  const page = (...blocks) => model.newPage(blocks);
+  const outline = [["b", "Zwei"], ["x", "Geplant"], ["c", "Drei"]].map(([key, title]) => ({ key, title, level: 0 }));
+  const block = { ...model.newBlock("contents"), outline };
+  assert.deepEqual(model.contentsEntries([page(block), page(heading("a", "Eins")), page(heading("b", "Zwei")), page(heading("c", "Drei"))], block).map((entry) => [entry.title, entry.page, entry.number]),
+    [["Eins", 2, 1], ["Zwei", 3, 2], ["Geplant", null, 3], ["Drei", 4, 4]]);
 }
 assert.equal(model.roman(4), "IV");
 assert.equal(model.roman(14), "XIV");

@@ -1,31 +1,39 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, FileDown, Minus, Pencil, Plus } from "lucide-react";
+import { ArrowLeft, ArrowRight, FileDown, Pencil } from "lucide-react";
 import { PAGE_HEIGHT_PX, PAGE_WIDTH_PX, articleTitle, volumeArticles, type CatalogueArticle } from "../../lib/catalogue/model";
 import { registerCatalogueFonts } from "../../lib/catalogue/fonts";
 import { Portal } from "../workspace/ui";
-import { ArticlePageView } from "./ArticlePage";
-import { useCatalogue, type CatalogueShelfRoute } from "./CatalogueData";
+import { ArticlePageView, ContentsLinks } from "./ArticlePage";
+import { useCatalogue, type CatalogueShelfRoute, type ReadAt } from "./CatalogueData";
 import { ExportDialog } from "./ExportDialog";
+import { ZoomControl } from "./parts";
+import { markWords } from "./markWords";
 import { pageOverflowPx } from "./stage";
 import { useFullScreenSurface } from "./surface";
+import { showHeading, usePlace, useZoom, type Spot } from "./usePlace";
 
 /**
  * A distraction-free reader: the article's real A4 pages, one after another.
  * As the designer's Preview it is given the article being edited, exactly as it is
  * on screen (saved or not), and closes back into the designer.
  */
-export function ArticleReader({ articleId, from, preview }: {
-  articleId: string; from?: CatalogueShelfRoute; preview?: { article: CatalogueArticle; onClose: () => void };
+export function ArticleReader({ articleId, from, at, preview }: {
+  articleId: string; from?: CatalogueShelfRoute;
+  /** Words found by a search: the article opens there. */
+  at?: ReadAt;
+  preview?: { article: CatalogueArticle; start: Spot | null; onClose: () => void };
 }) {
   const catalogue = useCatalogue();
   const article = preview?.article ?? catalogue.articleById.get(articleId) ?? null;
   const scroller = useRef<HTMLDivElement>(null);
   const [fit, setFit] = useState(0.8);
-  const [zoom, setZoom] = useState<number | null>(null);
   const [current, setCurrent] = useState(0);
   const [exporting, setExporting] = useState(false);
   const [overflowing, setOverflowing] = useState<number[]>([]);
-  const scale = zoom ?? fit;
+  const keep = !preview;
+  const { zoom, setZoom, scale } = useZoom({ scroller, article, mode: "read", userId: catalogue.userId, fit, keep });
+  usePlace({ scroller, article, mode: "read", userId: catalogue.userId, scale, keep,
+    start: preview ? preview.start : at ? { pageId: "", page: at.page, offset: 0 } : null });
   registerCatalogueFonts();
   // Space, the arrows and Page Down work at once, without clicking the page first.
   useFullScreenSurface(article !== null, () => scroller.current?.focus({ preventScroll: true }));
@@ -60,13 +68,33 @@ export function ArticleReader({ articleId, from, preview }: {
     const element = scroller.current;
     if (!element) return;
     const pageHeight = (PAGE_HEIGHT_PX * scale) + 28;
-    setCurrent(Math.min((article?.pages.length ?? 1) - 1, Math.max(0, Math.round((element.scrollTop - 24) / pageHeight))));
+    const middle = (element.scrollTop + element.clientHeight * 0.35 - 28) / pageHeight;
+    setCurrent(Math.min((article?.pages.length ?? 1) - 1, Math.max(0, Math.floor(middle))));
   }, [article?.pages.length, scale]);
+  // The page number is right from the first moment, also when the article opens further on.
+  useEffect(() => { onScroll(); }, [onScroll]);
+
+  // A search result: the words are brought into view and marked for a moment.
+  useEffect(() => {
+    const element = scroller.current;
+    if (!at || !element) return;
+    let clear: (() => void) | null = null;
+    let live = true;
+    void document.fonts.ready.then(() => { if (live) clear = markWords(element, at); });
+    // From now on this is an article like any other: a refresh opens it where it was left.
+    catalogue.navigate({ view: "read", id: articleId, ...(from ? { from } : {}) }, { replace: true });
+    return () => { live = false; clear?.(); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const openEntry = useCallback((entry: { key: string; title: string }) => {
+    showHeading(scroller.current, entry);
+  }, []);
 
   const goToPage = useCallback((index: number) => {
     const element = scroller.current?.querySelectorAll<HTMLElement>(".ct-read-slot")[index];
-    element?.scrollIntoView({ block: "start", behavior: "smooth" });
-  }, []);
+    element?.scrollIntoView({ block: zoom === "page" ? "center" : "start", behavior: "smooth" });
+  }, [zoom]);
 
   const back = useCallback(() => {
     if (preview) preview.onClose();
@@ -97,7 +125,7 @@ export function ArticleReader({ articleId, from, preview }: {
 
   const labels = catalogue.labelFor(article);
   const volume = article.volume_id ? catalogue.volumeById.get(article.volume_id) ?? null : null;
-  const sequence = volume && !preview ? volumeArticles(catalogue.snapshot.articles, volume.id).filter((row) => row.status === "published") : [];
+  const sequence = volume && !preview ? volumeArticles(catalogue.snapshot.articles, volume.id) : [];
   const position = sequence.findIndex((row) => row.id === article.id);
   const previous = position > 0 ? sequence[position - 1] : null;
   const next = position >= 0 && position < sequence.length - 1 ? sequence[position + 1] : null;
@@ -111,27 +139,23 @@ export function ArticleReader({ articleId, from, preview }: {
     {exporting ? <ExportDialog articles={[article]} title={articleTitle(article)} onClose={() => setExporting(false)} /> : null}
     <header className="ct-reader-bar">
       <button type="button" className="ct-bar-back" onClick={back} aria-label={`Back to ${backLabel}`}><ArrowLeft size={17} /><span>{backLabel}</span></button>
-      <div className="ct-reader-title"><strong>{articleTitle(article)}</strong>{isPreview ? <small>Preview{article.status === "draft" ? " · draft" : ""}</small> : volume ? <small>{volume.edition || volume.title}</small> : null}</div>
+      <div className="ct-reader-title"><strong>{articleTitle(article)}</strong>{isPreview ? <small>Preview</small> : volume ? <small>{volume.edition || volume.title}</small> : null}</div>
       <span className="ct-reader-page" aria-live="polite">{current + 1} / {article.pages.length}</span>
-      <div className="ct-zoom is-inline" role="group" aria-label="Zoom">
-        <button type="button" aria-label="Zoom out" onClick={() => setZoom(Math.max(0.3, Math.round((scale - 0.1) * 10) / 10))}><Minus size={14} /></button>
-        <button type="button" className="ct-zoom-value" title="Fit the width" onClick={() => setZoom(null)}>{zoom === null ? "Fit" : `${Math.round(scale * 100)}%`}</button>
-        <button type="button" aria-label="Zoom in" onClick={() => setZoom(Math.min(2.5, Math.round((scale + 0.1) * 10) / 10))}><Plus size={14} /></button>
-      </div>
+      <ZoomControl inline zoom={zoom} scale={scale} onZoom={setZoom} />
       {!isPreview ? <button type="button" className="ws-button is-small ct-bar-button" aria-label="Edit article" onClick={() => catalogue.navigate({ view: "design", id: article.id, from: { view: "read", id: article.id, from: keepFrom } })}><Pencil size={14} /><span>Edit</span></button> : null}
       <button type="button" className="ws-button is-small ct-bar-button" aria-label="Export PDF" onClick={() => setExporting(true)}><FileDown size={14} /><span>Export PDF</span></button>
     </header>
     {overflowing.length ? <div className="ct-notice" role="status"><p>Page {overflowing.map((index) => index + 1).join(", ")} {overflowing.length === 1 ? "has" : "have"} more content than fits; the excess is not shown. Edit the article to move it onto the next page.</p></div> : null}
     <div className="ct-reader-scroll" ref={scroller} tabIndex={-1} onScroll={onScroll}>
-      <div className="ct-reader-column" style={{ width: PAGE_WIDTH_PX * scale }}>
-        {article.pages.map((page, index) => <div key={page.id} className="ct-read-slot" style={{ width: PAGE_WIDTH_PX * scale, height: PAGE_HEIGHT_PX * scale }}>
+      <ContentsLinks.Provider value={openEntry}><div className="ct-reader-column" style={{ width: PAGE_WIDTH_PX * scale }}>
+        {article.pages.map((page, index) => <div key={page.id} className="ct-read-slot" data-slot={page.id} style={{ width: PAGE_WIDTH_PX * scale, height: PAGE_HEIGHT_PX * scale }}>
           <ArticlePageView article={article} page={page} pageIndex={index} pageCount={article.pages.length} kicker={labels.kicker} runningTitle={labels.runningTitle} mode="read" scale={scale} />
         </div>)}
         {previous || next ? <nav className="ct-reader-next" aria-label="In this volume">
           {previous ? <button type="button" onClick={() => catalogue.navigate({ view: "read", id: previous.id, from: keepFrom }, { replace: true })}><ArrowLeft size={15} /><span><small>Previous</small>{articleTitle(previous)}</span></button> : <span />}
           {next ? <button type="button" className="is-next" onClick={() => catalogue.navigate({ view: "read", id: next.id, from: keepFrom }, { replace: true })}><span><small>Next</small>{articleTitle(next)}</span><ArrowRight size={15} /></button> : null}
         </nav> : null}
-      </div>
+      </div></ContentsLinks.Provider>
     </div>
   </div></Portal>;
 }

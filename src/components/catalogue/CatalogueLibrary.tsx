@@ -4,10 +4,13 @@ import {
   LayoutGrid, List, Pencil, Plus, RotateCcw, Search, Trash2, X,
 } from "lucide-react";
 import {
-  articleText, articleTitle, LIMITS, normaliseSearch, sortArticles,
+  articleText, articleTitle, LIMITS, sortArticles,
   type CatalogueArticle, type CatalogueSubject, type CatalogueFolder, type ImageRef,
 } from "../../lib/catalogue/model";
 import { catalogueError } from "../../lib/catalogue/store";
+import { recentArticles } from "../../lib/catalogue/places";
+import { matchesWords, searchCatalogue, searchWords, type SearchHit } from "../../lib/catalogue/search";
+import { shelfName } from "../../lib/catalogue/session";
 import { attributionLine } from "../../lib/catalogue/wikimedia";
 import { useConfirm } from "../workspace/ui";
 import { useWorkspace } from "../workspace/WorkspaceContext";
@@ -21,7 +24,6 @@ import { VolumeDialog } from "./VolumeView";
 
 const ILLUSTRATION_ASPECT = 16 / 9;
 type ArticleView = "grid" | "list";
-type StatusFilter = "all" | "published" | "draft";
 type SortOrder = "recent" | "oldest" | "title";
 type LibraryRoute = Exclude<CatalogueShelfRoute, { view: "volume" }>;
 
@@ -117,34 +119,55 @@ function DeletedDialog({ onClose }: { onClose: () => void }) {
 function ArticleSearch({ onClose }: { onClose: () => void }) {
   const catalogue = useCatalogue();
   const [query, setQuery] = useState("");
-  const search = normaliseSearch(query);
-  const matches = useMemo(() => {
-    if (!search) return [];
-    return sortArticles(catalogue.snapshot.articles.filter((article) => normaliseSearch([
-      articleText(article),
-      article.subject_id ? catalogue.subjectById.get(article.subject_id)?.name : "",
-      article.volume_id ? catalogue.volumeById.get(article.volume_id)?.title : "",
-    ].join(" ")).includes(search)));
-  }, [catalogue.snapshot.articles, catalogue.subjectById, catalogue.volumeById, search]);
+  const [active, setActive] = useState(0);
+  const list = useRef<HTMLUListElement>(null);
+  const hits = useMemo(() => searchCatalogue(catalogue.snapshot.articles, query, (article) => shelfName(catalogue.snapshot, article)), [catalogue.snapshot, query]);
+  useEffect(() => { list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" }); }, [active, hits]);
 
+  function open(hit: SearchHit | undefined) {
+    if (!hit) return;
+    onClose();
+    catalogue.navigate({ view: "read", id: hit.article.id, from: { view: "library" },
+      ...(hit.place ? { at: { blockId: hit.place.blockId, page: hit.place.page, words: searchWords(query) } } : {}) });
+  }
   return <Dialog title="Search the Catalogue" onClose={onClose} wide>
     <label className="ct-search"><Search size={15} aria-hidden="true" />
-      <input autoFocus type="search" value={query} onChange={(event) => setQuery(event.target.value)}
-        placeholder="Find an article in any collection…" aria-label="Find an article in any collection" />
+      <input autoFocus type="search" value={query} onChange={(event) => { setQuery(event.target.value); setActive(0); }}
+        placeholder="Find an article in any collection…" aria-label="Find an article in any collection"
+        role="combobox" aria-expanded={hits.length > 0} aria-controls="ct-search-results" aria-activedescendant={hits[active] ? `ct-hit-${active}` : undefined}
+        onKeyDown={(event) => {
+          if (event.nativeEvent.isComposing || !hits.length) return;
+          if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); setActive((value) => Math.max(0, Math.min(hits.length - 1, value + (event.key === "ArrowDown" ? 1 : -1)))); }
+          else if (event.key === "Enter") { event.preventDefault(); open(hits[active]); }
+        }} />
     </label>
-    {matches.length ? <ul className="ct-note-list" aria-label="Article results">
-      {matches.map((article) => {
-        const subject = article.subject_id ? catalogue.subjectById.get(article.subject_id) : null;
-        return <li key={article.id}><button type="button" onClick={() => {
-          onClose();
-          catalogue.navigate({ view: article.status === "draft" ? "design" : "read", id: article.id, from: { view: "library" } });
-        }}>
-          <strong>{articleTitle(article)}</strong>
-          <small>{subject?.name ?? "Independent articles"}{article.status === "draft" ? " · Draft" : ""}</small>
-        </button></li>;
-      })}
-    </ul> : search ? <p className="ct-quiet ct-collection-empty" role="status">No matching articles.</p> : null}
+    {hits.length ? <ul className="ct-note-list" id="ct-search-results" ref={list} role="listbox" aria-label="Article results">
+      {hits.map((hit, index) => <li key={hit.article.id} role="presentation"><button type="button" role="option" id={`ct-hit-${index}`} aria-selected={index === active} tabIndex={-1}
+        onMouseMove={() => setActive(index)} onClick={() => open(hit)}>
+        <strong>{articleTitle(hit.article)}</strong>
+        {hit.place ? <span className="ct-hit-text">{hit.place.before}<mark>{hit.place.match}</mark>{hit.place.after}</span> : null}
+        <small>{shelfName(catalogue.snapshot, hit.article) || "Independent articles"}{hit.place && hit.article.pages.length > 1 ? ` · page ${hit.place.page + 1}` : ""}</small>
+      </button></li>)}
+    </ul> : searchWords(query).length ? <p className="ct-quiet ct-collection-empty" role="status">No matching articles.</p> : null}
   </Dialog>;
+}
+
+/** The articles worked with last, each opened where it was left. */
+function ContinueRow() {
+  const catalogue = useCatalogue();
+  const recent = useMemo(() => recentArticles(catalogue.userId, catalogue.snapshot.articles, 4), [catalogue.snapshot.articles, catalogue.userId]);
+  if (!recent.length) return null;
+  return <section className="ct-continue" aria-labelledby="ct-continue-title">
+    <h2 id="ct-continue-title">Continue</h2>
+    <ul>{recent.map(({ article, place }) => {
+      const page = place ? Math.max(article.pages.findIndex((item) => item.id === place.pageId), 0) + 1 : 1;
+      return <li key={article.id}><button type="button" onClick={() => catalogue.navigate({ view: place?.mode ?? "design", id: article.id, from: { view: "library" } })}>
+        <span className="ct-continue-page" aria-hidden="true"><PageThumb article={article} page={article.pages[page - 1] ?? article.pages[0]} pageIndex={page - 1} width={44} {...catalogue.labelFor(article)} /></span>
+        <span className="ct-continue-copy"><strong>{articleTitle(article)}</strong>
+          <small>{place && article.pages.length > 1 ? `Page ${page} of ${article.pages.length}` : formatDate(article.updated_at)}</small></span>
+      </button></li>;
+    })}</ul>
+  </section>;
 }
 
 const FOLDER_SYMBOLS = ["文", "Α", "∑", "π", "⚖︎", "⚗︎", "☿", "✧", "❖", "⌘", "☉", "♜", "✒︎", "☷", "𓂀", "𓅓"];
@@ -254,14 +277,13 @@ function ArticleEntry({ article, view, from, onDelete, onExport, onMove, onDragS
 }) {
   const catalogue = useCatalogue();
   const title = articleTitle(article);
-  const draft = article.status === "draft";
   const volume = article.volume_id ? catalogue.volumeById.get(article.volume_id) : null;
   const edit = () => catalogue.navigate({ view: "design", id: article.id, from });
   const read = () => catalogue.navigate({ view: "read", id: article.id, from });
   const labels = catalogue.labelFor(article);
 
   return <article className="ct-index-entry">
-    <button type="button" className="ct-index-open" draggable={Boolean(onDragStart)} onDragStart={onDragStart} onDragEnd={onDragEnd} onClick={draft ? edit : read} aria-label={`${draft ? "Edit draft" : "Read"} ${title}`}>
+    <button type="button" className="ct-index-open" draggable={Boolean(onDragStart)} onDragStart={onDragStart} onDragEnd={onDragEnd} onClick={edit} aria-label={`Edit ${title}`}>
       {view === "grid" ? <span className="ct-index-cover" aria-hidden="true">
         {article.cover ? <ImageFrame image={article.cover} aspect={1 / Math.SQRT2} />
           : <PageThumb article={article} page={article.pages[0]} pageIndex={0} width={210} {...labels} />}
@@ -270,14 +292,15 @@ function ArticleEntry({ article, view, from, onDelete, onExport, onMove, onDragS
         <strong>{title}</strong>
         {article.subtitle ? <span className="ct-index-subtitle">{article.subtitle}</span> : null}
         <span className="ct-index-meta">
-          {draft ? <em>Draft</em> : null}
           {volume ? <span>{volume.title}</span> : null}
-          <span>{formatDate(draft ? article.updated_at : article.published_at ?? article.updated_at)}</span>
+          <span title="Last edited">{formatDate(article.updated_at)}</span>
         </span>
       </span>
     </button>
+    <button type="button" className="ct-index-read" onClick={read} aria-label={`Read ${title}`}><BookOpen size={14} aria-hidden="true" /> Read</button>
     <Menu label={`Actions for ${title}`} items={[
-      { label: draft ? "Edit draft" : "Edit article", icon: <Pencil size={14} />, run: edit },
+      { label: "Read", icon: <BookOpen size={14} />, run: read },
+      { label: "Edit article", icon: <Pencil size={14} />, run: edit },
       { label: "Export PDF", icon: <FileDown size={14} />, run: onExport },
       ...(onMove ? [{ label: "Move to folder or section…", icon: <FolderClosed size={14} />, run: onMove }] : []),
       "divider",
@@ -309,7 +332,6 @@ export function CatalogueLibrary({ route }: { route: LibraryRoute }) {
   const [exporting, setExporting] = useState<CatalogueArticle | null>(null);
   const [confirmElement, confirm] = useConfirm();
   const [query, setQuery] = useState("");
-  const [status, setStatus] = useState<StatusFilter>("all");
   const [order, setOrder] = useState<SortOrder>("recent");
   const viewKey = `heuresis.catalogue.article-view.v1:${catalogue.userId}`;
   const [view, setView] = useState<ArticleView>(() => {
@@ -326,15 +348,16 @@ export function CatalogueLibrary({ route }: { route: LibraryRoute }) {
   }, [snapshot.articles]);
 
   const count = folderId ? snapshot.articles.filter((row) => row.subject_id === subjectId && row.folder_id === folderId).length : counts.get(subjectId) ?? 0;
-  const search = normaliseSearch(query);
+  const words = useMemo(() => searchWords(query), [query]);
+  const search = words.length > 0;
   const matches = useMemo(() => {
     if (home) return [];
     const articles = sortArticles(snapshot.articles.filter((article) =>
-      article.subject_id === subjectId && (folderId ? article.folder_id === folderId : search || !article.folder_id) && (status === "all" || status === article.status)
-      && (!search || normaliseSearch(`${articleText(article)} ${catalogue.volumeById.get(article.volume_id ?? "")?.title ?? ""}`).includes(search))));
+      article.subject_id === subjectId && (folderId ? article.folder_id === folderId : search || !article.folder_id)
+      && (!search || matchesWords(`${articleText(article)} ${catalogue.volumeById.get(article.volume_id ?? "")?.title ?? ""}`, words))));
     if (order === "title") return articles.sort((a, b) => articleTitle(a).localeCompare(articleTitle(b), undefined, { sensitivity: "base" }));
     return order === "oldest" ? articles.reverse() : articles;
-  }, [catalogue.volumeById, folderId, home, order, search, snapshot.articles, status, subjectId]);
+  }, [catalogue.volumeById, folderId, home, order, search, snapshot.articles, subjectId, words]);
 
   const volumes = snapshot.volumes.filter((volume) => volume.subject_id === subjectId)
     .sort((a, b) => a.sort_order - b.sort_order || a.title.localeCompare(b.title));
@@ -474,6 +497,7 @@ export function CatalogueLibrary({ route }: { route: LibraryRoute }) {
         <h1>Catalogue</h1>
         {actions}
       </header>
+      <ContinueRow />
       {snapshot.subjects.length ? <div className="ct-collection-cards">
         {snapshot.subjects.map((collection) => <button key={collection.id} type="button" className="ct-collection-card"
           onClick={() => catalogue.navigate({ view: "collection", id: collection.id })}>
@@ -527,9 +551,6 @@ export function CatalogueLibrary({ route }: { route: LibraryRoute }) {
           <label className="ct-search"><Search size={15} aria-hidden="true" />
             <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Find an article…" aria-label="Find an article" />
           </label>
-          <select aria-label="Publication status" value={status} onChange={(event) => setStatus(event.target.value as StatusFilter)}>
-            <option value="all">All articles</option><option value="draft">Drafts</option><option value="published">Published</option>
-          </select>
           <select aria-label="Sort articles" value={order} onChange={(event) => setOrder(event.target.value as SortOrder)}>
             <option value="recent">Latest edits</option><option value="oldest">Earliest edits</option><option value="title">Title A–Z</option>
           </select>
@@ -543,7 +564,7 @@ export function CatalogueLibrary({ route }: { route: LibraryRoute }) {
             onDelete={() => void deleteArticle(article)} onExport={() => setExporting(article)} onMove={() => setMoving(article)}
             onDragStart={subject && (folder || folders.length) ? (event) => beginArticleDrag(event, article) : undefined}
             onDragEnd={endArticleDrag} /></li>)}
-        </ul> : <p className="ct-quiet ct-collection-empty" role="status">{search || status !== "all" ? "No articles match these filters." : folder ? "This folder is empty." : "No articles here yet."}</p>}
+        </ul> : <p className="ct-quiet ct-collection-empty" role="status">{search ? "No articles match." : folder ? "This folder is empty." : "No articles here yet."}</p>}
       </section>
       {!folder && volumes.length ? <section className="ct-collection-volumes" aria-labelledby="ct-volumes">
         <h2 id="ct-volumes">Volumes</h2>

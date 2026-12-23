@@ -7,7 +7,7 @@ import {
   articleIndents, contentsEntries, roman, articleTitle, emptyFrameAspect, isCoverPage, type ArticlePage as Page, type Block, type CatalogueArticle, type CoverBlock, type HeadingBlock, type ImageRef,
 } from "../../lib/catalogue/model";
 import { HEURESIS_MARK_GLYPH, HEURESIS_MARK_TILE, HEURESIS_MARK_VIEWBOX } from "../../lib/catalogue/mark";
-import { isStudyArticle, sheetLook, type DetailsBlock, type DetailItem, type SheetLook } from "../../lib/catalogue/model";
+import { isStudyArticle, sheetLook, type ContentsBlock, type DetailsBlock, type DetailItem, type SheetLook } from "../../lib/catalogue/model";
 import { hasWordTable, leadCapitals, planSheet, type BlockPlace, type SheetPart } from "../../lib/didactica/sheet";
 import "./didactica.css";
 import "./sheets.css";
@@ -481,11 +481,31 @@ function Details({ block, look }: { block: DetailsBlock; look: SheetLook | null 
   </div>;
 }
 
+/** Opens the page of an entry in the table of contents; without it (a thumbnail, the PDF) the entries are plain text. */
+export const ContentsLinks = createContext<((entry: { key: string; title: string }) => void) | null>(null);
+
 /** What an empty part of a one-page sheet asks for. */
 const PART_PLACEHOLDERS: Partial<Record<SheetPart, string>> = {
   lead: "The lesson in two or three sentences…", points: "Key points: “- ”, a bold word, then one sentence…",
   phrase: "An expression in bold; below it the meaning and an example…", later: "Words or notes added later…",
 };
+
+function ContentsEntries({ block, article, folioOffset }: { block: ContentsBlock; article: CatalogueArticle; folioOffset: number }) {
+  const designer = useDesigner();
+  const open = useContext(ContentsLinks);
+  const entries = contentsEntries(article.pages, block, folioOffset);
+  if (!entries.length) return <p className="ap-toc-empty">{designer ? "Add section headings to populate your contents." : "No sections yet."}</p>;
+  return <ol className={`ap-toc-list ${open ? "has-links" : ""}`}>
+    {entries.map((entry) => <li key={entry.key} className={entry.level ? "ap-toc-sub" : "ap-toc-main"} data-toc-key={entry.page === null ? undefined : entry.key}
+      {...(open && entry.page !== null ? { title: `Go to page ${entry.page}`, onClick: () => open(entry) } : {})}>
+      {block.style !== "minimal" ? <span className="ap-toc-number">{entry.level ? "" : block.style === "classical" ? roman(entry.number) : String(entry.number).padStart(2, "0")}</span> : null}
+      <span className="ap-toc-name" {...(open && !designer && entry.page !== null ? { role: "link", tabIndex: 0,
+        onKeyDown: (event: KeyboardEvent) => { if (event.key === "Enter") { event.preventDefault(); open(entry); } } } : {})}>{entry.title}</span>
+      {block.style === "classical" ? <span className="ap-toc-leader" aria-hidden="true" /> : null}
+      <span className="ap-toc-page" title={entry.page === null ? "Section not yet placed" : undefined}>{entry.page ?? "—"}</span>
+    </li>)}
+  </ol>;
+}
 
 function BlockBody({ block, article, kicker, titleOnCover, folioOffset, look, part }: { block: Block; article: CatalogueArticle; kicker: string; titleOnCover: boolean; folioOffset: number; look: SheetLook | null; part: SheetPart | null }) {
   const designer = useDesigner();
@@ -494,17 +514,9 @@ function BlockBody({ block, article, kicker, titleOnCover, folioOffset, look, pa
   const patch = (value: Partial<Block>) => designer?.patchBlock(block.id, value, "typing");
   switch (block.type) {
     case "contents": {
-      const entries = contentsEntries(article.pages, block, folioOffset);
       return <div className={`ap-toc ap-toc-${block.style}`}>
         <PlainField as="h2" className="ap-toc-title" value={block.title} label="Contents title" placeholder="Contents" onChange={(title) => patch({ title })} />
-        {entries.length ? <ol className="ap-toc-list">
-          {entries.map((entry) => <li key={entry.key} className={entry.level ? "ap-toc-sub" : "ap-toc-main"}>
-            {block.style !== "minimal" ? <span className="ap-toc-number">{entry.level ? "" : block.style === "classical" ? roman(entry.number) : String(entry.number).padStart(2, "0")}</span> : null}
-            <span className="ap-toc-name">{entry.title}</span>
-            {block.style === "classical" ? <span className="ap-toc-leader" aria-hidden="true" /> : null}
-            <span className="ap-toc-page" title={entry.page === null ? "Section not yet placed" : undefined}>{entry.page ?? "—"}</span>
-          </li>)}
-        </ol> : <p className="ap-toc-empty">{designer ? "Add section headings to populate your contents." : "No sections yet."}</p>}
+        <ContentsEntries block={block} article={article} folioOffset={folioOffset} />
       </div>;
     }
     case "cover": return <Cover block={block} article={article} kicker={kicker} />;

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Download, FileCheck2, TriangleAlert } from "lucide-react";
-import { articleTitle, emptyPictureFrames, sheetLook, type CatalogueArticle, type CatalogueVolume } from "../../lib/catalogue/model";
+import { articleContents, articleTitle, emptyPictureFrames, sheetLook, type CatalogueArticle, type CatalogueVolume } from "../../lib/catalogue/model";
 import { safeFileName, savePdfFile } from "../../lib/catalogue/save";
 import { catalogueError } from "../../lib/catalogue/store";
 import { useCatalogue } from "./CatalogueData";
@@ -51,7 +51,7 @@ export function ExportDialog({ articles, title, author, volume, onClose, onFixOv
     void (async () => {
       try {
         const { pagesToPdf, mergePdfs } = await import("../../lib/catalogue/pdf/export");
-        const parts: Uint8Array[] = [];
+        const parts: Parameters<typeof mergePdfs>[0] = [];
         const warnings = new Set<string>();
         const overflow: Array<{ article: CatalogueArticle; pages: number[] }> = [];
         let total = 0;
@@ -65,7 +65,7 @@ export function ExportDialog({ articles, title, author, volume, onClose, onFixOv
             if (front.missingImages) { setPhase({ kind: "missing", count: front.missingImages }); return; }
             if (front.overflowing) { setPhase({ kind: "title-overflow" }); return; }
             const result = await pagesToPdf(front.pages, { title, author, keywords: ["Heuresis", "Catalogue"] });
-            parts.push(result.bytes);
+            parts.push(result);
             total += result.pageCount;
             result.warnings.forEach((warning) => warnings.add(warning));
             starts = front.starts;
@@ -85,8 +85,8 @@ export function ExportDialog({ articles, title, author, volume, onClose, onFixOv
             const result = await pagesToPdf(layout.pages, {
               title: articleTitle(article), author: article.author || author, subject: article.subtitle || undefined,
               keywords: ["Heuresis", "Catalogue"],
-            }, (done, count) => setPhase({ kind: "working", message: `Writing page ${done} of ${count}${articles.length > 1 ? ` of “${articleTitle(article)}”` : ""}…` }));
-            parts.push(result.bytes);
+            }, (done, count) => setPhase({ kind: "working", message: `Writing page ${done} of ${count}${articles.length > 1 ? ` of “${articleTitle(article)}”` : ""}…` }), articleContents(article.pages));
+            parts.push({ ...result, article: { id: article.id, title: articleTitle(article) } });
             total += result.pageCount;
             result.warnings.forEach((warning) => warnings.add(warning));
           } finally {
@@ -96,7 +96,7 @@ export function ExportDialog({ articles, title, author, volume, onClose, onFixOv
         if (overflow.length) { setPhase({ kind: "overflow", items: overflow }); return; }
         const empty = articles.reduce((sum, article) => sum + emptyPictureFrames(article), 0);
         if (empty) warnings.add(empty === 1 ? "An empty picture frame was left out." : `${empty} empty picture frames were left out.`);
-        const bytes = parts.length === 1 ? parts[0] : await mergePdfs(parts, { title, author });
+        const bytes = parts.length === 1 ? parts[0].bytes : await mergePdfs(parts, { title, author });
         const fileName = safeFileName(title);
         setPhase({ kind: "working", message: "Saving the PDF…" });
         const saved = await savePdfFile(bytes, fileName);

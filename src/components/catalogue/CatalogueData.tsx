@@ -3,13 +3,16 @@ import {
   EMPTY_CATALOGUE, normaliseArticle, type CatalogueArticle, type CatalogueSnapshot, type CatalogueSubject, type CatalogueVolume, type CatalogueFolder,
 } from "../../lib/catalogue/model";
 import * as store from "../../lib/catalogue/store";
+import { OPEN_ARTICLE, shareCatalogue, takeWantedArticle } from "../../lib/catalogue/session";
 import { subscribeReplayedRows } from "../../lib/offlineFetch";
 import { useWorkspace } from "../workspace/WorkspaceContext";
 import { useHistoryOwner } from "../../lib/backNavigation";
 
 export type CatalogueShelfRoute = { view: "library" } | { view: "independent" }
   | { view: "collection"; id: string; folderId?: string } | { view: "volume"; id: string };
-type ReaderRoute = { view: "read"; id: string; from?: CatalogueShelfRoute };
+/** Where a search found its words. */
+export type ReadAt = { blockId: string; page: number; words: string[] };
+type ReaderRoute = { view: "read"; id: string; from?: CatalogueShelfRoute; at?: ReadAt };
 export type CatalogueRoute = CatalogueShelfRoute | ReaderRoute
   | { view: "design"; id: string; from?: ReaderRoute | CatalogueShelfRoute };
 
@@ -147,6 +150,19 @@ export function CatalogueProvider({ userId, children }: { userId: string; childr
     window.addEventListener("online", onOnline);
     return () => window.removeEventListener("online", onOnline);
   }, [reload]);
+  // The search that covers all of Heuresis looks through the articles as they are here…
+  useEffect(() => { if (schema === "ready") shareCatalogue(userId, snapshot); }, [schema, snapshot, userId]);
+  // …and opens one of them here.
+  useEffect(() => {
+    const take = () => {
+      if (schema !== "ready") return;
+      const wanted = takeWantedArticle();
+      if (wanted) navigate({ view: "read", id: wanted.id, from: catalogueShelf(route), ...(wanted.place && wanted.words ? { at: { ...wanted.place, words: wanted.words } } : {}) });
+    };
+    take();
+    window.addEventListener(OPEN_ARTICLE, take);
+    return () => window.removeEventListener(OPEN_ARTICLE, take);
+  }, [navigate, route, schema]);
   // An article saved offline and replayed later: take the server's revision.
   useEffect(() => subscribeReplayedRows(({ table, row }) => {
     if (table !== "catalogue_articles") return;

@@ -34,7 +34,7 @@ export function VolumeContentsPage({ volume, entries, look, first }: {
         <h1 className="ap-section-title">Contents</h1>
       </header> : null}
       <ol className="ap-contents">
-        {entries.map(({ article, number, start }) => <li key={article.id}>
+        {entries.map(({ article, number, start }) => <li key={article.id} data-toc-article={article.id}>
           <span className="ap-contents-number">{roman(number)}</span>
           <span className="ap-contents-title">
             <span className="ap-contents-name">{articleTitle(article)}</span>

@@ -369,9 +369,9 @@ const scenarios = [
       check(told, "the person is told the older draft was not applied");
       const untouched = await row(doc.id);
       check(untouched.updated_at === current.updated_at && hasLines(untouched.pages), "and the article is unchanged");
-      await page.getByRole("button", { name: "Keep them as a separate draft" }).first().click(); // StrictMode shows dev toasts twice
+      await page.getByRole("button", { name: "Keep them as a separate article" }).first().click(); // StrictMode shows dev toasts twice
       await page.waitForTimeout(1500);
-      check((await articles()).some((a) => a.title.endsWith("(older version)")), "the older draft can be kept as a separate draft");
+      check((await articles()).some((a) => a.title.endsWith("(older version)")), "the older draft can be kept as a separate article");
       check(!errors.length, "no page errors");
     } finally { await browser.close(); }
   }],

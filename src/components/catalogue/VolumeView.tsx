@@ -81,7 +81,7 @@ function AddExistingDialog({ volume, onClose }: { volume: CatalogueVolume; onClo
       void catalogue.patchArticle(article, { volume_id: volume.id, subject_id: volume.subject_id ?? article.subject_id, volume_order: nextOrder })
         .then(() => { workspace.toast(`“${articleTitle(article)}” added to ${volume.title}.`); onClose(); })
         .catch((cause) => workspace.toast(catalogueError(cause), { tone: "error" }));
-    }}><strong>{articleTitle(article)}</strong><small>{article.status === "draft" ? "Draft · " : ""}{article.volume_id ? `In ${catalogue.volumeById.get(article.volume_id)?.title ?? "another volume"}` : "Not in a volume"}</small></button></li>)}</ul>
+    }}><strong>{articleTitle(article)}</strong><small>{article.volume_id ? `In ${catalogue.volumeById.get(article.volume_id)?.title ?? "another volume"}` : "Not in a volume"}</small></button></li>)}</ul>
       : <p className="ct-quiet">Every article is already in this volume.</p>}
   </Dialog>;
 }
@@ -98,7 +98,6 @@ export function VolumeView({ volumeId }: { volumeId: string }) {
   if (!volume) return <div className="ct-volume"><p className="ct-quiet">This volume no longer exists.</p>
     <button type="button" className="ws-button" onClick={() => catalogue.navigate({ view: "library" })}>Back to Catalogue</button></div>;
   const articles = volumeArticles(catalogue.snapshot.articles, volume.id);
-  const published = articles.filter((article) => article.status === "published");
   const subject = volume.subject_id ? catalogue.subjectById.get(volume.subject_id) : null;
   const from = { view: "volume", id: volume.id } as const;
   const parent = subject ? { view: "collection", id: subject.id } as const : { view: "independent" } as const;
@@ -129,7 +128,7 @@ export function VolumeView({ volumeId }: { volumeId: string }) {
     {editing ? <VolumeDialog volume={volume} subjectId={volume.subject_id} onClose={() => setEditing(false)} /> : null}
     {creating ? <CreateArticleDialog onClose={() => setCreating(false)} defaultVolumeId={volume.id} /> : null}
     {adding ? <AddExistingDialog volume={volume} onClose={() => setAdding(false)} /> : null}
-    {exporting ? <ExportDialog articles={published} volume={volume} title={[volume.title, volume.edition].filter(Boolean).join(" — ")} onClose={() => setExporting(false)} /> : null}
+    {exporting ? <ExportDialog articles={articles} volume={volume} title={[volume.title, volume.edition].filter(Boolean).join(" — ")} onClose={() => setExporting(false)} /> : null}
     <nav className="ct-crumbs" aria-label="Catalogue navigation">
       <button type="button" onClick={() => catalogue.returnTo(parent)}><ArrowLeft size={15} /> {subject?.name ?? "Independent articles"}</button>
     </nav>
@@ -144,8 +143,8 @@ export function VolumeView({ volumeId }: { volumeId: string }) {
         {volume.subtitle ? <p className="ct-volume-subtitle">{volume.subtitle}</p> : null}
         {volume.edition_date ? <p className="ct-volume-date">{formatDate(volume.edition_date)}</p> : null}
         <div className="ct-row ct-volume-actions">
-          {published.length ? <button type="button" className="ws-button is-primary" onClick={() => catalogue.navigate({ view: "read", id: published[0].id, from })}><BookOpen size={15} /> Read</button> : null}
-          {published.length ? <button type="button" className="ws-button" onClick={() => setExporting(true)}><FileDown size={15} /> Export volume PDF</button> : null}
+          {articles.length ? <button type="button" className="ws-button is-primary" onClick={() => catalogue.navigate({ view: "read", id: articles[0].id, from })}><BookOpen size={15} /> Read</button> : null}
+          {articles.length ? <button type="button" className="ws-button" onClick={() => setExporting(true)}><FileDown size={15} /> Export volume PDF</button> : null}
           <Menu label="Volume actions" items={[
             { label: "New article in this volume", icon: <Plus size={14} />, run: () => setCreating(true) },
             { label: "Add an existing article", icon: <ListPlus size={14} />, run: () => setAdding(true) },
@@ -159,13 +158,13 @@ export function VolumeView({ volumeId }: { volumeId: string }) {
     <section className="ct-toc" aria-label="Contents">
       <h2>Contents</h2>
       {articles.length ? <ol>
-        {articles.map((article, index) => <li key={article.id} className={article.status === "draft" ? "is-draft" : ""}>
+        {articles.map((article, index) => <li key={article.id}>
           <span className="ct-toc-number">{roman(index + 1)}</span>
-          <button type="button" className="ct-toc-entry" onClick={() => catalogue.navigate(article.status === "published" ? { view: "read", id: article.id, from } : { view: "design", id: article.id, from })}>
+          <button type="button" className="ct-toc-entry" onClick={() => catalogue.navigate({ view: "read", id: article.id, from })}>
             <strong>{articleTitle(article)}</strong>
             {article.subtitle || articleExcerpt(article, 120) ? <span>{article.subtitle || articleExcerpt(article, 120)}</span> : null}
           </button>
-          <span className="ct-toc-meta">{article.status === "draft" ? <em>Draft</em> : null}{article.pages.length} {article.pages.length === 1 ? "page" : "pages"}</span>
+          <span className="ct-toc-meta">{article.pages.length} {article.pages.length === 1 ? "page" : "pages"}</span>
           <span className="ct-toc-order">
             <button type="button" className="ws-icon-button" aria-label={`Move ${articleTitle(article)} up`} disabled={index === 0} onClick={() => void reorder(article, -1)}><ArrowUp size={14} /></button>
             <button type="button" className="ws-icon-button" aria-label={`Move ${articleTitle(article)} down`} disabled={index === articles.length - 1} onClick={() => void reorder(article, 1)}><ArrowDown size={14} /></button>
