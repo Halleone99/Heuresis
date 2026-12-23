@@ -234,8 +234,8 @@ const scenarios = {
     check(/Apica.*4 articles/s.test(await page.locator(".ct-collection-card").filter({ hasText: "Apica" }).innerText()), "Apica has four articles");
     check(/Episteme.*3 articles/s.test(await page.locator(".ct-collection-card").filter({ hasText: "Episteme" }).innerText()), "Episteme has three articles");
     await page.getByRole("button", { name: "Search the Catalogue" }).click();
-    await page.getByRole("searchbox", { name: "Find an article in any collection" }).fill("evaluation");
-    check(await page.getByRole("list", { name: "Article results" }).getByText("Housing Project Evaluation").count() === 1, "Catalogue-wide search can find an independent article");
+    await page.getByRole("combobox", { name: "Find an article in any collection" }).fill("evaluation");
+    check(await page.getByRole("listbox", { name: "Article results" }).getByText("Housing Project Evaluation").count() === 1, "Catalogue-wide search can find an independent article");
     await page.keyboard.press("Escape");
     await openCollection(page, "Apica");
     check(await page.locator(".ct-index-entry").count() === 4 && await page.locator(".ct-bookplate").count() === 1, "Apica opens as a four-article grid with a fallback illustration");
@@ -727,6 +727,9 @@ const scenarios = {
     check(await page.locator(".ct-reader [contenteditable]").count() === 0, "nothing is editable in the reader");
     check(await page.locator(".ct-reader .ct-block-toolbar, .ct-reader .ct-add-block, .ct-reader .ct-page-tools").count() === 0, "no editing tools");
     check(await page.locator(".ct-reader .ap-folio").count() === 2, "page numbers are shown");
+    check(/2 \/ 2/.test(await page.locator(".ct-reader-page").innerText()), "it opens at the page that was written last");
+    await page.keyboard.press("Home");
+    await page.waitForTimeout(900);
     check(/1 \/ 2/.test(await page.locator(".ct-reader-page").innerText()), "the current page is shown");
     await page.keyboard.press("ArrowRight");
     await page.waitForTimeout(900);
@@ -826,11 +829,11 @@ const scenarios = {
     await page.waitForSelector(".ct-notice.is-error", { timeout: 15000 });
     check(/changed on another device/.test(await page.locator(".ct-notice.is-error").innerText()), "the designer reports the other version instead of saving over it");
     check(await sql(`select title from catalogue_articles where id = '${first.id}'`) === "Shared essay (edited on the tablet)", "the other device's version is intact");
-    await page.locator('button:has-text("Save mine as a separate draft")').click();
+    await page.locator('button:has-text("Save mine as a separate article")').click();
     await page.waitForFunction(() => !document.querySelector(".ct-notice.is-error"), null, { timeout: 15000 });
     const rows = await articles();
     const mine = rows.find((row) => row.id !== first.id);
-    check(rows.length === 2 && mine && allText(mine).includes("Then more here.") && mine.status === "draft", "my edits are kept as a separate draft");
+    check(rows.length === 2 && mine && allText(mine).includes("Then more here.") && mine.status === "draft", "my edits are kept as a separate article");
     check(await page.locator(".ct-bar-title").inputValue() === "Shared essay (edited on the tablet)", "the designer then shows the other version");
   },
 
