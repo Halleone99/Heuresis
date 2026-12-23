@@ -28,7 +28,7 @@ import { fitOnePage, flowOverflow, pageOverflowPx } from "./stage";
 import { useFullScreenSurface } from "./surface";
 import { VolumeDialog } from "./VolumeView";
 import { PenLine, Tags } from "lucide-react";
-import { LINES_RANGE, PAGES_FORMAT, SHEET_LOOKS, pagesFormat, sheetLook, withSheetLook, type DetailItem, type SheetLook } from "../../lib/catalogue/model";
+import { LINES_RANGE, PAGES_FORMAT, SHEET_LOOKS, articleIndents, pagesFormat, sheetLook, withParagraphIndent, withSheetLook, type DetailItem, type SheetLook } from "../../lib/catalogue/model";
 import { SaveTemplateButton } from "./DidacticaCreate";
 
 type SaveState = "saved" | "unsaved" | "saving" | "offline" | "error" | "conflict";
@@ -1604,6 +1604,9 @@ function DetailsPanel({ article, onPatch, onPublish, onClose, onCover, onNewVolu
     {error ? <p className="ct-error" role="alert">{error}</p> : null}
     <label className="ct-check"><input type="checkbox" checked={article.page_numbers} onChange={(event) => onPatch({ page_numbers: event.target.checked })} /> Page numbers</label>
     <label className="ct-check"><input type="checkbox" checked={article.running_header} onChange={(event) => onPatch({ running_header: event.target.checked })} /> Running header</label>
+    {/* Modern Archive separates paragraphs with a little space, and a one-page sheet has its own look. */}
+    {sheetLook(article) || article.typography_preset === "archive" ? null : <label className="ct-check" title="As in a book: the first line of each following paragraph is set in"><input type="checkbox" checked={articleIndents(article)}
+      onChange={(event) => onPatch({ pages: withParagraphIndent(article.pages, event.target.checked) })} /> Indent paragraphs</label>}
     <Field label="Library cover">
       <div className="ct-row">
         <button type="button" className="ws-button is-small" onClick={onCover}><ImagePlus size={14} /> {article.cover ? "Change image" : "Choose image"}</button>

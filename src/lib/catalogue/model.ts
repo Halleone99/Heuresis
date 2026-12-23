@@ -213,7 +213,11 @@ export const BLOCK_LABELS: Record<BlockType, string> = {
   details: "Details", unknown: "Block from a newer version",
 };
 
-export type ArticlePage = { id: string; blocks: Block[]; name?: string };
+export type ArticlePage = {
+  id: string; blocks: Block[]; name?: string;
+  /** Book style (see articleIndents). Kept with the pages, so it needs no column of its own. */
+  indent?: true;
+};
 
 export type CatalogueSubject = {
   id: string; user_id: string; name: string; sort_order: number; created_at: string; updated_at: string;
@@ -475,7 +479,8 @@ export function normalisePages(raw: unknown): ArticlePage[] {
     const row = item as Record<string, unknown>;
     const blocks = (Array.isArray(row.blocks) ? row.blocks : []).slice(0, LIMITS.blocksPerPage)
       .map(normaliseBlock).filter((block): block is Block => Boolean(block));
-    return [{ id: str(row.id) || uid(), blocks, ...(str(row.name).trim() ? { name: str(row.name).trim().slice(0, LIMITS.name) } : {}) }];
+    return [{ id: str(row.id) || uid(), blocks, ...(str(row.name).trim() ? { name: str(row.name).trim().slice(0, LIMITS.name) } : {}),
+      ...(row.indent === true ? { indent: true as const } : {}) }];
   });
   return pages.length ? pages : [newPage()];
 }
@@ -640,6 +645,13 @@ export function pageNavigationName(page: ArticlePage): string {
     if (block.type === "heading" && block.level !== "opening" && block.text.trim()) return block.text.trim();
   }
   return "";
+}
+/** Whether the article sets its paragraphs in book style, with an indented first line. */
+export function articleIndents(article: Pick<CatalogueArticle, "pages">) {
+  return article.pages.some((page) => page.indent);
+}
+export function withParagraphIndent(pages: ArticlePage[], on: boolean): ArticlePage[] {
+  return pages.map(({ indent: _previous, ...page }) => (on ? { ...page, indent: true as const } : page));
 }
 export function isCoverPage(page: ArticlePage) {
   return page.blocks.some((block) => block.type === "cover");

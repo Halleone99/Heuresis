@@ -127,6 +127,10 @@ block is removed only with Delete and moved only with Alt+↑/↓; the plain arr
 next block. "1. ", "- " or "* " at the start of a line starts a list; Backspace or Ctrl+Z
 straight afterwards gives back the characters as typed.
 
+Paragraphs start at the left. *Details → Indent paragraphs* sets an article in book style: the
+first line of a paragraph that directly follows another one is indented. The choice is kept in
+the article's pages (`indent`), so it needed no migration.
+
 Blocks: cover (framed, full-bleed or plain), title & introduction, section heading with
 introduction, text in one or two columns (optional drop initial), image (full, wide, half,
 third; left/centre/right; edge to edge), image beside text, quotation (centred or pull),

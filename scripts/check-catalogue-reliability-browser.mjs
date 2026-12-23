@@ -205,5 +205,22 @@ await runChecks("Catalogue reliability", bench, [
     assert.ok((await body("t").innerText()).includes("## Titel"));
     assert.ok((await body("t").innerText()).includes("**fett**"));
   }],
+  ["paragraphs start at the left; the book style is a choice for the article", async () => {
+    const id = seed([[heading("o", "", "opening"), text("t", "die Erziehung\ndie Ansicht\n\n**Titel**\nAbsatz.")], [text("u", "Oben.\nUnten.")]]);
+    await open(id);
+    const indents = (block) => body(block).evaluate((field) => Array.from(field.children, (line) => parseFloat(getComputedStyle(line).textIndent) > 1));
+    assert.deepEqual(await indents("t"), [false, false, false, false, false]);
+    await page.locator('.ct-studio-bar [aria-label="Article details"]').click();
+    const box = page.getByLabel("Indent paragraphs");
+    await box.check();
+    assert.deepEqual(await indents("t"), [false, true, true, false, true], "a line that follows another is set in, not one after an empty line");
+    await page.waitForFunction(() => document.querySelector(".ct-save")?.textContent === "Saved");
+    await open(id);
+    assert.deepEqual(await indents("u"), [false, true], "it is kept, for every page");
+    await page.locator('.ct-studio-bar [aria-label="Article details"]').click();
+    await box.uncheck();
+    assert.deepEqual(await indents("u"), [false, false]);
+    await page.waitForFunction(() => document.querySelector(".ct-save")?.textContent === "Saved");
+    assert.ok(articles.get(id).pages.every((item) => !("indent" in item)));
+  }],
 ]);
-void articles;

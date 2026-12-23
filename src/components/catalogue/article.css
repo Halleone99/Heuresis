@@ -125,9 +125,11 @@
 .ap-text.align-justify .ap-text-body { text-align: justify; text-align-last: left; }
 .ap-text.cols-2 .ap-text-body { column-count: 2; column-gap: var(--ap-col-gap); column-fill: balance; }
 .ap-text-body > :first-child { margin-top: 0; }
-.ap-text-body p, .ap-image-text .ap-text-body p { margin: 0; text-indent: var(--ap-indent); orphans: 2; widows: 2; }
-.ap-text-body > p:first-child, .ap-text-body > :is(h2, h3, h4, ul, ol, blockquote, table, hr) + p,
-.ap-text.is-continued .ap-text-body > p:first-child { text-indent: 0; }
+.ap-text-body p, .ap-image-text .ap-text-body p { margin: 0; text-indent: 0; orphans: 2; widows: 2; }
+/* Book style, chosen per article (Details → Indent paragraphs): the first line of a paragraph
+   that directly follows another one is indented; after an empty line it is not needed. */
+.ap-page.has-indent :is(.ap-text, .ap-image-text) .ap-text-body > p + p { text-indent: var(--ap-indent); }
+.ap-page.has-indent :is(.ap-text, .ap-image-text) .ap-text-body > p:has(> br:only-child:not([data-soft-break])) + p { text-indent: 0; }
 /* A paragraph that runs on to the next page ends this page with a full, justified line. */
 .ap-text.align-justify.runs-on .ap-text-body > p:last-child { text-align-last: justify; }
 .ap-type-archive .ap-text-body p + p { margin-top: .62em; }
