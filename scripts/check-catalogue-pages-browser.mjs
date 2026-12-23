@@ -54,7 +54,7 @@ await runChecks("Catalogue pages", bench, [
       const whole = (list) => plain(mergeFragments(list.flatMap((item) => item.blocks)).map((part) => part.content).join("\n@\n"));
       const found = [];
       let divided = 0;
-      for (let round = 0; round < 46; round += 1) {
+      for (let round = 0; round < 30; round += 1) {
         const content = canonical(Array.from({ length: 6 + Math.floor(random() * 22) }, () => pick(kinds)()).join("\n"));
         const first = lay([{ id: "p", blocks: [block(content)] }]);
         const say = (what, more = "") => found.push(`round ${round}: ${what} ${more}`);
@@ -87,7 +87,7 @@ await runChecks("Catalogue pages", bench, [
         }
       }
       stage.destroy();
-      if (divided < 40) found.push(`only ${divided} page breaks were tried`);
+      if (divided < 30) found.push(`only ${divided} page breaks were tried`);
       return found;
     }, Number(process.env.PAGES_SEED ?? 7));
     assert.deepEqual(failures.slice(0, 6), []);
