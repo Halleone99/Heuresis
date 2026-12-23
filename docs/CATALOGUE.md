@@ -136,8 +136,27 @@ and nothing moves when a block is selected (phones keep it docked at the bottom)
 fields (a label, subtitle, author, introduction, caption, attribution or source) appear when
 they have content or are asked for with *Add a field* in the toolbar. After Escape, a selected
 block is removed only with Delete and moved only with Alt+↑/↓; the plain arrows go to the
-next block. "1. ", "- " or "* " at the start of a line starts a list; Backspace or Ctrl+Z
-straight afterwards gives back the characters as typed.
+next block. "1. ", "- " or "* " at the start of a line starts a list, "2. " goes on with the
+numbered list right above, "## " makes a subheading in the text and "# " a heading of the page;
+Ctrl+Z straight afterwards gives back the characters as typed. A day, month and year
+("13. Dezember 2026") is a date, not the thirteenth item of a list.
+
+**Text over several blocks** (`useSpan.ts`, `src/lib/catalogue/editBlocks.ts`). Every field is
+editable on its own, and a browser selection cannot leave an editable field. While the mouse is
+drawn into another block, or everything is chosen with Ctrl+A twice, the fields are therefore
+plain text; the next press or key makes them editable again. Such a selection can be copied, cut,
+deleted, replaced by typing and pasted over. The title and the cover are never removed with it. A
+copy also carries the blocks themselves (`data-heuresis-blocks`, read back as cautiously as stored
+pages), so headings, pictures and boxes arrive as blocks in another article. *Select blocks* has
+Duplicate (Ctrl+D) and Delete as well.
+
+**Tables** are part of a text: the *Table* button or "/table" puts one in, Tab goes through it, and
+with the caret in it the button offers rows, columns and deleting. **Pictures** can be pasted with
+Ctrl+V or dropped on a page; dropped on an empty frame they fill it. *Block style* turns the
+paragraph at the caret into a heading or a quotation, and those into text again. Enter on the
+empty last line of an example, rule or tip leaves it; Backspace removes an emptied heading,
+quotation or caption; a press on the empty part of a page goes on writing there. The toolbar shows
+whether bold, italic, a subheading or a list is on at the caret.
 
 Paragraphs start at the left. *Details → Indent paragraphs* sets an article in book style: the
 first line of a paragraph that directly follows another one is indented. The choice is kept in

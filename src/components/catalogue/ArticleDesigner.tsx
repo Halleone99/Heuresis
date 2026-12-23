@@ -3,7 +3,7 @@ import { flushSync } from "react-dom";
 import {
   AlignCenter, AlignJustify, AlignLeft, ArrowDown, ArrowLeft, ArrowUp, Bold, BookOpenCheck, ChevronDown, ChevronsDown, ChevronsUp,
   Columns2, Copy, Crop, Eye, FileDown, Heading, ImagePlus, Info, Italic, List, ListOrdered, ListPlus, Minus, MoreHorizontal, PanelLeft,
-  Lightbulb, MessageSquare, Scale, Pencil, BookOpen, CheckCircle, Plus, Quote, Redo2, Rows3, Square, Trash2, Type, Undo2, X,
+  Lightbulb, MessageSquare, Scale, Pencil, Table as TableIcon, BookOpen, CheckCircle, Plus, Quote, Redo2, Rows3, Square, Trash2, Type, Undo2, X,
 } from "lucide-react";
 import {
   BLOCK_LABELS, COLOUR_PRESETS, LIMITS, PAGE_HEIGHT_PX, PAGE_WIDTH_PX, TYPOGRAPHY_PRESETS, articleTitle, continuesPage, deletePage, deletePagesPreservingContents, duplicatePage, findBlock,
@@ -12,9 +12,11 @@ import {
 } from "../../lib/catalogue/model";
 import { COMPOSITIONS, compositionBlocks, type CompositionId } from "../../lib/catalogue/compositions";
 import { coverFrameAspect } from "../../lib/catalogue/presets";
+import { blocksFromClipboard, blocksToClipboard, blocksToText, copySpan, deleteSpan, isFixed, kindOf, pasteBlocks, turnInto, withNewIds, type BlockKind, type WritingPlace } from "../../lib/catalogue/editBlocks";
+import { uploadCatalogueImage } from "../../lib/catalogue/media";
 import { canMoveBlock, continuationOf, gatherText, joinWithPrevious, keepContinuations, moveBlock, moveBlockToPage, withContinuation, type TextPlace } from "../../lib/catalogue/textFlow";
 import { ConflictError, catalogueError, createArticle, fetchArticle, updateArticle, type ArticlePatch } from "../../lib/catalogue/store";
-import { CALLOUTS, CALLOUT_VARIANTS, type CalloutVariant } from "../../lib/noteFormat";
+import { CALLOUTS, CALLOUT_VARIANTS, editorToMarkdown, inlinePlain, markdownToEditorHtml, type CalloutVariant } from "../../lib/noteFormat";
 import { Portal, useConfirm } from "../workspace/ui";
 import { useWorkspace } from "../workspace/WorkspaceContext";
 import { ArticlePageView, ContentsLinks, DesignerContext, type DesignerApi } from "./ArticlePage";
@@ -23,7 +25,10 @@ import { ArticleReader } from "./ArticleReader";
 import { useCatalogue } from "./CatalogueData";
 import { ExportDialog } from "./ExportDialog";
 import { ImageDialog } from "./ImageDialog";
-import { caretAfterChange, caretAtEdge, caretOffset, caretOnEdgeLine, caretRect, enterField, isBlankField, liveFields, placeCaret, placeCaretAtOffset, splitAtCaret, type CaretSplit } from "./editing";
+import { caretAfterChange, caretAtEdge, caretOffset, caretOnEdgeLine, caretRect, enterField, isBlankField, liveFields, placeCaret, placeCaretAtOffset, splitAroundSelection, splitAtCaret, type CaretSplit } from "./editing";
+import { imageRefFrom } from "./CreateArticleDialog";
+import { cellAtCaret, changeTable, insertTable, type TableAction } from "./tableTools";
+import { useSpan } from "./useSpan";
 import { clearDesignerNotice, peekDesignerNotice } from "./notices";
 import { Dialog, Field, Menu, PageThumb, Segmented, ZoomControl, formatDate, type MenuItem } from "./parts";
 import { fitOnePage, pageOverflowPx, prepareArticle } from "./stage";
@@ -41,6 +46,35 @@ const CONTENT_KEYS = ["title", "subtitle", "author", "subject_id", "folder_id", 
 /** How long to wait before a failed save is tried again. */
 const SAVE_RETRY_MS = [3000, 8000, 20000, 60000];
 const HISTORY_STEPS = 400;
+/** Copied text for other programs: without the signs of the Catalogue's own format. */
+function plainCopy(markdown: string) {
+  return markdown.split("\n").map((line) => inlinePlain(line).replace(/^\{table:\w+\}$/, "").replace(/^#{1,3} /, "").replace(/^([ \t]*(?:\d+|[-*•])?)\\(?=[.)#>|:_\s-])/, "$1")).filter((line) => !/^\|(?: --- \|)+$/.test(line)).join("\n");
+}
+/** A heading, quotation or caption without a word in it. */
+function holdsNothing(block: Block) {
+  if (block.type === "heading") return block.level !== "opening" && !block.kicker.trim() && !block.intro.trim();
+  return (block.type === "quote" && !block.attribution.trim()) || (block.type === "caption" && !block.source.trim());
+}
+function caretInEmptyLastLine(field: HTMLElement) {
+  const last = field.lastElementChild;
+  const node = window.getSelection()?.anchorNode;
+  return Boolean(last && node && last.tagName === "P" && !(last.textContent ?? "").trim() && !last.querySelector("img, table") && last.contains(node));
+}
+/** The text before and after the caret, divided within its line. */
+function splitWithinText(field: HTMLElement): { before: string; after: string } | null {
+  const selection = window.getSelection();
+  if (!selection?.rangeCount || !field.contains(selection.getRangeAt(0).startContainer)) return null;
+  const range = selection.getRangeAt(0);
+  const part = (which: "before" | "after") => {
+    const piece = document.createRange();
+    piece.selectNodeContents(field);
+    if (which === "before") piece.setEnd(range.startContainer, range.startOffset); else piece.setStart(range.endContainer, range.endOffset);
+    const holder = document.createElement("div");
+    holder.append(piece.cloneContents());
+    return editorToMarkdown(holder, true);
+  };
+  return { before: part("before"), after: part("after") };
+}
 /** The block that follows another one, on the same page or at the top of a page that continues it. */
 function nextBlockId(article: CatalogueArticle, blockId: string): string | null {
   const place = findBlock(article.pages, blockId);
@@ -89,7 +123,7 @@ const BLOCK_ICONS: Record<BlockType, ReactNode> = {
   contents: <ListOrdered size={15} />, quote: <Quote size={15} />, divider: <Minus size={15} />, caption: <Rows3 size={15} />, cover: <BookOpenCheck size={15} />,
   details: <Tags size={15} />, unknown: <Info size={15} />,
 };
-type AddableBlock = BlockType | "subheading" | "space" | "lines" | `callout-${CalloutVariant}`;
+type AddableBlock = BlockType | "table" | "subheading" | "space" | "lines" | `callout-${CalloutVariant}`;
 type PageAction = "before" | "after" | "duplicate" | "up" | "down" | "delete" | "rename" | "own" | "continue";
 /** How a page begins: on its own, as the continuation of the page before it, or as the first page. */
 type PageStart = "own" | "flow" | "first";
@@ -97,11 +131,13 @@ function pageStart(pages: CatalogueArticle["pages"], index: number): PageStart {
   return index < 1 || isCoverPage(pages[index]) || isCoverPage(pages[index - 1]) ? "first" : continuesPage(pages, index) ? "flow" : "own";
 }
 const CALLOUT_ICONS: Record<CalloutVariant, ReactNode> = { example: <BookOpen size={15} />, rule: <Scale size={15} />, comment: <MessageSquare size={15} />, correction: <CheckCircle size={15} />, tip: <Lightbulb size={15} /> };
-const ADDABLE: AddableBlock[] = ["text", "heading", "subheading", "contents", "image", "image-text", "quote", "divider", "space", "lines", "caption", "details", "cover"];
-const ADDABLE_NAMES: Partial<Record<AddableBlock, string>> = { space: "Space", subheading: "Subheading", lines: "Writing lines" };
+/** Three columns, the heading and two rows. */
+const EMPTY_TABLE = ["|  |  |  |", "| --- | --- | --- |", "|  |  |  |", "|  |  |  |"].join("\n");
+const ADDABLE: AddableBlock[] = ["text", "heading", "subheading", "table", "image", "image-text", "contents", "quote", "divider", "space", "lines", "caption", "details", "cover"];
+const ADDABLE_NAMES: Partial<Record<AddableBlock, string>> = { table: "Table", space: "Space", subheading: "Subheading", lines: "Writing lines" };
 function addableLabel(type: AddableBlock) { return ADDABLE_NAMES[type] ?? BLOCK_LABELS[type as BlockType]; }
 function addableIcon(type: AddableBlock) {
-  return type === "space" ? <Rows3 size={14} /> : type === "subheading" ? <Heading size={14} /> : type === "lines" ? <PenLine size={14} /> : BLOCK_ICONS[type as BlockType];
+  return type === "table" ? <TableIcon size={14} /> : type === "space" ? <Rows3 size={14} /> : type === "subheading" ? <Heading size={14} /> : type === "lines" ? <PenLine size={14} /> : BLOCK_ICONS[type as BlockType];
 }
 
 type ImageTarget = { kind: "block"; blockId: string } | { kind: "cover" };
@@ -164,6 +200,23 @@ function DesignerStudio({ articleId }: { articleId: string }) {
   // once its block is left.
   const [revealed, setRevealed] = useState<string[]>([]);
   useEffect(() => { setRevealed((keys) => keys.filter((key) => key.startsWith(`${selectedId}:`))); }, [selectedId]);
+  useEffect(() => {
+    const id = startedText.current;
+    if (!id || selectedId === id) return;
+    if (selectedId === null && document.activeElement?.closest("[data-block-id]")?.getAttribute("data-block-id") === id) return;
+    startedText.current = null;
+    const current = articleRef.current;
+    const block = current && findBlock(current.pages, id)?.block;
+    const before = history.current[history.current.length - 1];
+    if (!current || block?.type !== "text" || block.content.trim()) return;
+    // Nothing was written: it is as if the page had not been pressed.
+    if (before && !findBlock(before.pages, id) && future.current.length === 0) history.current.pop();
+    const pages = removeBlock(current.pages, id);
+    articleRef.current = { ...current, pages: before && JSON.stringify(before.pages) === JSON.stringify(pages) ? before.pages : pages };
+    setArticle(articleRef.current);
+    setHistoryVersion((value) => value + 1);
+    scheduleSaveRef.current();
+  }, [selectedId]);
   const fieldReveal = useMemo<FieldRevealApi>(() => ({ shown: (blockId, field) => revealed.includes(`${blockId}:${field}`) }), [revealed]);
   const revealField = (blockId: string, field: OptionalField) => {
     setRevealed((keys) => keys.includes(`${blockId}:${field}`) ? keys : [...keys, `${blockId}:${field}`]);
@@ -195,6 +248,9 @@ function DesignerStudio({ articleId }: { articleId: string }) {
   const retryTimer = useRef<number | null>(null);
   const failedSaves = useRef(0);
   const noteEditRef = useRef<() => void>(() => undefined);
+  const scheduleSaveRef = useRef<() => void>(() => undefined);
+  /** A text begun by pressing the empty part of a page; it goes away again when nothing is written. */
+  const startedText = useRef<string | null>(null);
   /** The message that offers to undo the latest change; it goes away with the next change. */
   const undoNote = useRef<number | null>(null);
   const deferred = useDeferredValue(article);
@@ -263,6 +319,8 @@ function DesignerStudio({ articleId }: { articleId: string }) {
       if (articleRef.current && serverRef.current) writeDraft(catalogue.userId, articleRef.current, serverRef.current.updated_at);
     }, 300);
   }, [catalogue.userId, saveNow]);
+
+  scheduleSaveRef.current = scheduleSave;
 
   // ------------------------------------------------------------------ changes and history
   const dismissToast = workspace.dismissToast;
@@ -545,6 +603,7 @@ function DesignerStudio({ articleId }: { articleId: string }) {
     apply((current) => ({ ...current, pages: updateBlock(current.pages, id, patch) }), kind, `block:${id}:${Object.keys(patch).join(",")}`), [apply]);
   const patchArticle = useCallback((patch: Partial<CatalogueArticle>, kind: "typing" | "change" = "change") =>
     apply((current) => ({ ...current, ...patch }), kind, `article:${Object.keys(patch).join(",")}`), [apply]);
+  const headingAtCaretRef = useRef<(blockId: string) => void>(() => undefined);
   const openEntry = useCallback((entry: { key: string; title: string }) => {
     showHeading(canvasRef.current, entry);
   }, []);
@@ -560,6 +619,7 @@ function DesignerStudio({ articleId }: { articleId: string }) {
     selectedId: batchMode ? null : selectedId, select: (id) => { if (!batchMode) setSelectedId(id); },
     patchBlock, patchArticle, requestImage, requestAddBelow: batchMode ? undefined : requestAddBelow, resetKey,
     endStep: () => { lastEdit.current = { key: "", at: 0 }; },
+    headingAtCaret: (blockId) => headingAtCaretRef.current(blockId),
   }), [patchArticle, patchBlock, requestImage, requestAddBelow, resetKey, selectedId, batchMode]);
 
   // Selection is a visual editor affordance only; it never changes printed layout or saved content.
@@ -667,6 +727,24 @@ function DesignerStudio({ articleId }: { articleId: string }) {
         : insertPage(current.pages, Math.max(0, pageIndex), newPage([cover]));
       apply((article) => ({ ...article, pages }));
       setSelectedId(cover.id);
+      return;
+    }
+    if (type === "table") {
+      // A table is part of a text: of the one at the caret, or of a new one.
+      setAddMenu(null);
+      flushEditing();
+      const latest = articleRef.current;
+      const own = split && latest ? findBlock(latest.pages, split.blockId)?.block : null;
+      const text = { ...newBlock("text"), content: `${EMPTY_TABLE}\n` } as Block;
+      const target = own?.type === "text" ? own.id : text.id;
+      if (!latest) return;
+      const pages = split && own?.type === "text"
+        ? updateBlock(latest.pages, own.id, { content: [...(split.before ? [split.before] : []), EMPTY_TABLE, split.after].join("\n") })
+        : insertBlock(latest.pages, pageId, index, text);
+      flushSync(() => replaceContent({ ...latest, pages }));
+      const field = canvasRef.current?.querySelector<HTMLElement>(`.ct-live-page [data-block-id="${target}"] .ap-text-body.ap-editable`);
+      const cell = field ? Array.from(field.querySelectorAll<HTMLElement>("table")).find((table) => Array.from(table.querySelectorAll("th")).every((item) => !(item.textContent ?? "").trim()))?.querySelector<HTMLElement>("th") : null;
+      if (field && cell) { field.focus({ preventScroll: true }); placeCaret(cell, false); showCaret(canvasRef.current); }
       return;
     }
     flushEditing();
@@ -860,6 +938,182 @@ function DesignerStudio({ articleId }: { articleId: string }) {
     pageFlow.returnCaret({ blockId: place.blockId, label: field.getAttribute("aria-label") ?? "", field, rich: true, lines: [{ line: 0, offset: 0 }, { line: 0, offset: 0 }], places: [{ ...place }, { ...place }] });
   };
 
+  /** Goes on writing at a place in a text or a heading. */
+  const writeIn = (place: WritingPlace | null) => {
+    const block = place && articleRef.current ? findBlock(articleRef.current.pages, place.blockId)?.block : null;
+    if (!place || !block) { canvasRef.current?.focus({ preventScroll: true }); return; }
+    if (block.type === "text") { writeAt(place); return; }
+    const lines: [{ line: number; offset: number }, { line: number; offset: number }] = [{ line: -1, offset: place.offset }, { line: -1, offset: place.offset }];
+    const label = block.type === "heading" ? (block.level === "subheading" ? "Subheading" : "Heading") : block.type === "quote" ? "Quotation" : "";
+    pageFlow.returnCaret({ blockId: place.blockId, label, field: document.createElement("div"), rich: false, lines, places: null });
+  };
+  /** A change of whole blocks: one step for Undo, drawn at once, with the caret where writing goes on. */
+  const changeBlocks = (next: { pages: CatalogueArticle["pages"]; place: WritingPlace | null } | null, record = true) => {
+    const current = articleRef.current;
+    if (!current || !next || next.pages === current.pages) return;
+    flushSync(() => replaceContent({ ...current, pages: keepContinuations(current.pages, next.pages) }, record));
+    writeIn(next.place);
+  };
+  const endTyping = () => { commitTyping(canvasRef.current); lastEdit.current = { key: "", at: 0 }; };
+
+  /** The paragraph at the caret becomes a heading or a quotation; those become text again. */
+  const convert = (blockId: string, kind: BlockKind, record = true) => {
+    commitTyping(canvasRef.current);
+    const field = canvasRef.current?.querySelector<HTMLElement>(`.ct-live-page [data-block-id="${blockId}"] .ap-text-body.ap-editable`) ?? null;
+    const latest = articleRef.current;
+    if (!latest) return;
+    const { pages, id } = gatherText(latest.pages, blockId);
+    const split = field && kind !== "text" ? splitAroundSelection(field) ?? undefined : undefined;
+    const further = split ? continuationOf(latest.pages, blockId) : null;
+    // A text that goes on on the next page: what follows the paragraph comes along.
+    const rest = split && further ? withContinuation({ before: split.lines, after: split.after }, further.block) : null;
+    changeBlocks(turnInto(split && !further ? latest.pages : pages, split ? blockId : id, kind, split ? { before: split.before, lines: rest?.before ?? split.lines, after: rest?.after ?? split.after } : undefined), record);
+  };
+  headingAtCaretRef.current = (blockId) => convert(blockId, "heading", false);
+
+  // ------------------------------------------------------------------ text over several blocks, and the clipboard
+  const contentOfBlock = useCallback((blockId: string) => textOf(articleRef.current)(blockId), []);
+  const span = useSpan({ canvasRef, contentOf: contentOfBlock, enabled: article !== null && !batchMode });
+  /** The blocks a copy takes: the selected stretch, the chosen blocks, or the one block that is selected. */
+  const blocksToCopy = (): Block[] => {
+    const current = articleRef.current;
+    if (!current) return [];
+    const edges = span.edges();
+    if (edges) return copySpan(current.pages, edges.start, edges.end);
+    const ids = new Set(batchIds ?? (selectedId ? [gatherText(current.pages, selectedId).id] : []));
+    const pages = !batchIds && selectedId ? gatherText(current.pages, selectedId).pages : current.pages;
+    return withNewIds(pages.flatMap((page) => page.blocks.filter((block) => ids.has(block.id) && !isFixed(block))));
+  };
+  const deleteSelection = (): WritingPlace | null => {
+    const edges = span.edges();
+    const current = articleRef.current;
+    if (!edges || !current) return null;
+    const next = deleteSpan(current.pages, edges.start, edges.end);
+    span.end();
+    changeBlocks(next);
+    return next.place;
+  };
+  const deleteBatch = () => {
+    if (!batchIds?.length) return;
+    const ids = new Set(batchIds);
+    apply((current) => ({ ...current, pages: current.pages.map((page) => page.blocks.some((block) => ids.has(block.id)) ? { ...page, blocks: page.blocks.filter((block) => !ids.has(block.id) || isFixed(block)) } : page) }));
+    setBatchIds([]);
+    undoableToast(`${ids.size} ${ids.size === 1 ? "block" : "blocks"} deleted.`);
+  };
+  /** Copies go right below the last of the chosen blocks, and are chosen then. */
+  const duplicateBatch = () => {
+    const current = articleRef.current;
+    if (!current || !batchIds?.length) return;
+    const ids = new Set(batchIds);
+    const page = current.pages.find((item) => item.blocks.some((block) => ids.has(block.id)));
+    const copies = withNewIds(page?.blocks.filter((block) => ids.has(block.id) && !isFixed(block)) ?? []);
+    if (!page || !copies.length) return;
+    const last = page.blocks.reduce((found, block, index) => (ids.has(block.id) ? index : found), -1);
+    apply((latest) => ({ ...latest, pages: latest.pages.map((item) => item.id === page.id ? { ...item, blocks: [...item.blocks.slice(0, last + 1), ...copies, ...item.blocks.slice(last + 1)] } : item) }));
+    setBatchIds(copies.map((block) => block.id));
+  };
+  const removeCopied = () => {
+    if (span.isSpanning()) deleteSelection();
+    else if (batchIds?.length) deleteBatch();
+    else if (selectedId) void removeSelected();
+  };
+  /** Puts blocks where writing or the selection is: at the caret, below the selected block, or at the end of the page in view. */
+  const placeBlocks = (blocks: Block[]) => {
+    const active = document.activeElement;
+    const field = active instanceof HTMLElement && active.matches(".ct-live-page .ap-text > .ap-text-body.ap-editable") ? active : null;
+    if (field) {
+      endTyping();
+      const blockId = field.closest<HTMLElement>("[data-block-id]")?.dataset.blockId ?? "";
+      const selection = window.getSelection();
+      if (selection && !selection.isCollapsed) { document.execCommand("delete"); commitTyping(canvasRef.current); }
+      const parts = splitWithinText(field);
+      const latest = articleRef.current;
+      if (!latest || !parts) return;
+      const further = continuationOf(latest.pages, blockId);
+      const pages = further ? latest.pages.map((page) => page.id === further.page.id ? { ...page, blocks: page.blocks.slice(1) } : page) : latest.pages;
+      changeBlocks(pasteBlocks(pages, blockId, further ? { ...parts, ...withContinuation({ before: parts.before, after: parts.after || " " }, further.block) } : parts, blocks));
+      return;
+    }
+    const current = articleRef.current;
+    if (!current) return;
+    const anchor = selectedId ?? active?.closest<HTMLElement>(".ct-live-page [data-block-id]")?.dataset.blockId;
+    const gathered = anchor ? gatherText(current.pages, anchor) : null;
+    const at = gathered ? findBlock(gathered.pages, gathered.id) : null;
+    const pages = gathered?.pages ?? current.pages;
+    const page = at && !isCoverPage(at.page) ? at.page : pages.find((item) => item.id === currentPage && !isCoverPage(item)) ?? [...pages].reverse().find((item) => !isCoverPage(item));
+    if (!page) return;
+    const index = at && page === at.page ? at.index + 1 : page.blocks.length;
+    changeBlocks({ pages: pages.map((item) => item.id === page.id ? { ...item, blocks: [...item.blocks.slice(0, index), ...blocks, ...item.blocks.slice(index)] } : item), place: null });
+    setSelectedId(blocks[blocks.length - 1].id);
+  };
+  /** Pictures from the clipboard or dropped on a page: stored first, then placed (or put into an empty frame). */
+  const placePictures = async (files: File[], frame: string | null) => {
+    const pictures = files.filter((file) => file.type.startsWith("image/"));
+    if (!pictures.length) { workspace.toast("Only pictures can be put on a page.", { tone: "error" }); return; }
+    const note = workspace.toast(pictures.length === 1 ? "Adding the picture…" : `Adding ${pictures.length} pictures…`);
+    try {
+      const refs: ImageRef[] = [];
+      for (const file of pictures) {
+        const stored = await uploadCatalogueImage(catalogue.userId, file);
+        const name = /^image\.\w+$/i.test(file.name) ? "" : file.name.replace(/\.[a-z0-9]+$/i, "").replace(/[-_]+/g, " ").slice(0, 120);
+        refs.push({ ...imageRefFrom(stored, name, { provider: "upload" }), aspect: "original" });
+      }
+      const target = frame && articleRef.current ? findBlock(articleRef.current.pages, frame)?.block : null;
+      const [first, ...others] = refs;
+      if (target && "image" in target && !target.image) { patchBlock(target.id, { image: first } as Partial<Block>); if (others.length) placeBlocks(others.map((image) => ({ ...newBlock("image"), image } as Block))); }
+      else placeBlocks(refs.map((image) => ({ ...newBlock("image"), image } as Block)));
+      setResetKey((value) => value + 1);
+    } catch (error) { workspace.toast(navigator.onLine ? catalogueError(error) : "Pictures can be added when you are online again.", { tone: "error" }); }
+    finally { workspace.dismissToast(note); }
+  };
+  const clipboard = useRef({ blocksToCopy, removeCopied, placeBlocks, placePictures, deleteSelection });
+  clipboard.current = { blocksToCopy, removeCopied, placeBlocks, placePictures, deleteSelection };
+  useEffect(() => {
+    const here = () => !previewingRef.current && !document.querySelector(".ws-dialog-backdrop");
+    /** Whether the browser copies text of its own accord: a selection within one field. */
+    const inField = () => { const active = document.activeElement; return active instanceof HTMLElement && (active.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName)); };
+    const onCopy = (event: ClipboardEvent) => {
+      if (!here() || inField() || !event.clipboardData) return;
+      const blocks = clipboard.current.blocksToCopy();
+      if (!blocks.length) return;
+      event.preventDefault();
+      const text = blocksToText(blocks);
+      event.clipboardData.setData("text/plain", plainCopy(text));
+      event.clipboardData.setData("text/html", blocksToClipboard(blocks, markdownToEditorHtml(text, true)));
+      if (event.type === "cut") clipboard.current.removeCopied();
+    };
+    const onPaste = (event: ClipboardEvent) => {
+      if (!here() || !event.clipboardData) return;
+      const target = event.target as HTMLElement | null;
+      if (target?.matches("input, textarea, select") || !document.querySelector(".ct-studio")) return;
+      const html = event.clipboardData.getData("text/html");
+      const text = event.clipboardData.getData("text/plain");
+      const files = Array.from(event.clipboardData.files);
+      const field = target?.closest<HTMLElement>(".ct-live-page .ap-editable");
+      if (files.some((file) => file.type.startsWith("image/")) && !text.trim()) {
+        event.preventDefault(); event.stopPropagation();
+        void clipboard.current.placePictures(files, null);
+        return;
+      }
+      const blocks = blocksFromClipboard(html);
+      // One piece of plain text goes into the line like any other text.
+      const simple = blocks?.length === 1 && blocks[0].type === "text" && !blocks[0].callout;
+      if (span.isSpanning()) {
+        event.preventDefault(); event.stopPropagation();
+        clipboard.current.deleteSelection();
+        if (blocks && !simple) clipboard.current.placeBlocks(blocks);
+        else document.execCommand("insertText", false, text);
+        return;
+      }
+      if (blocks && (!field || (!simple && field.matches(".ap-text > .ap-text-body")))) { event.preventDefault(); event.stopPropagation(); clipboard.current.placeBlocks(blocks); }
+    };
+    window.addEventListener("copy", onCopy, true);
+    window.addEventListener("cut", onCopy, true);
+    window.addEventListener("paste", onPaste, true);
+    return () => { window.removeEventListener("copy", onCopy, true); window.removeEventListener("cut", onCopy, true); window.removeEventListener("paste", onPaste, true); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // ------------------------------------------------------------------ keyboard
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -867,6 +1121,29 @@ function DesignerStudio({ articleId }: { articleId: string }) {
       const mod = event.ctrlKey || event.metaKey;
       const target = event.target as HTMLElement | null;
       const typing = Boolean(target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)));
+      if (span.isSpanning()) {
+        if (["Shift", "Control", "Meta", "Alt", "CapsLock"].includes(event.key)) return;
+        if (mod && ["KeyC", "KeyX", "KeyV", "KeyS"].includes(event.code)) { if (event.code === "KeyS") { event.preventDefault(); void saveNow(); } return; }
+        event.preventDefault();
+        event.stopPropagation();
+        if (mod && event.code === "KeyA") { span.selectAll(); return; }
+        if (event.key === "Delete" || event.key === "Backspace") { deleteSelection(); return; }
+        if (!mod && !event.altKey && event.key.length === 1) { if (deleteSelection()) document.execCommand("insertText", false, event.key); return; }
+        // Any other key leaves the selection, with the caret at its end (or its beginning).
+        const edges = span.edges();
+        span.end();
+        const edge = edges && (event.key === "ArrowLeft" || event.key === "ArrowUp" ? edges.start : edges.end);
+        if (edge && edge.offset !== null) writeIn({ blockId: edge.blockId, offset: edge.offset }); else canvasRef.current?.focus({ preventScroll: true });
+        if (mod && event.code === "KeyZ") { if (event.shiftKey) redo(); else undo(); }
+        return;
+      }
+      if (mod && !event.altKey && !event.shiftKey && event.code === "KeyA" && !batchMode) {
+        // The first time the text of the field, the second time the whole article.
+        const field = target?.closest<HTMLElement>(".ct-live-page .ap-editable");
+        const selection = window.getSelection();
+        const all = field ? isBlankField(field) || (selection?.rangeCount && selection.toString().replace(/\s/g, "").length >= (field.innerText ?? "").replace(/\s/g, "").length) : !typing && Boolean(target === document.body || canvasRef.current?.contains(target));
+        if (all) { event.preventDefault(); commitTyping(canvasRef.current); setSelectedId(null); span.selectAll(); return; }
+      }
       if (mod && !event.altKey && !event.shiftKey && event.code === "KeyZ" && target?.closest<HTMLElement>(".ap-editable")?.dataset.autolist === "true") {
         event.preventDefault();
         target.closest(".ap-editable")?.dispatchEvent(new Event("ap-revert-list"));
@@ -888,11 +1165,13 @@ function DesignerStudio({ articleId }: { articleId: string }) {
       const blockKeys = !typing && !menuOpen && Boolean(
         target === document.body || target === document.documentElement || target === canvasRef.current ||
         (target?.closest(".ct-live-page [data-block-id]") && !target.closest("button, a, [role=button]")) ||
-        (batchMode && target?.closest('[aria-label="Move selected blocks"], [aria-label="Select blocks"]'))
+        (batchMode && target?.closest('[aria-label="Selected blocks"], [aria-label="Select blocks"]'))
       );
       const plain = !mod && !event.altKey && !event.shiftKey;
       const altArrow = !typing && !menuOpen && !mod && event.altKey && arrow;
       if (batchMode) {
+        if (batchIds?.length && !typing && !menuOpen && plain && event.key === "Delete") { event.preventDefault(); deleteBatch(); return; }
+        if (batchIds?.length && !typing && !menuOpen && mod && !event.shiftKey && event.code === "KeyD") { event.preventDefault(); duplicateBatch(); return; }
         if (batchIds?.length && ((blockKeys && plain && arrow) || altArrow)) {
           event.preventDefault();
           moveBatch(event.key === "ArrowUp" ? -1 : 1, event.altKey && event.shiftKey);
@@ -967,6 +1246,33 @@ function DesignerStudio({ articleId }: { articleId: string }) {
           if (previous) window.requestAnimationFrame(() => { if (previous.isConnected) { previous.focus(); placeCaret(previous, true); showCaret(canvasRef.current); } });
           return;
         }
+        // An emptied heading, quotation or caption goes away as well.
+        if (event.key === "Backspace" && !event.shiftKey && plainField && isBlankField(editable) && !isCoverPage(location.page) && holdsNothing(location.block)) {
+          event.preventDefault();
+          const fields = liveFields(canvasRef.current);
+          const previous = fields[fields.indexOf(editable) - 1];
+          const removedId = location.block.id;
+          endTyping();
+          apply((current) => ({ ...current, pages: removeBlock(current.pages, removedId) }));
+          setSelectedId(null);
+          if (previous) window.requestAnimationFrame(() => { if (previous.isConnected) { previous.focus(); placeCaret(previous, true); showCaret(canvasRef.current); } });
+          return;
+        }
+        // Enter on an empty last line leaves an example, a rule or a tip: writing goes on below it.
+        if (event.key === "Enter" && !event.shiftKey && !event.repeat && location.block.type === "text" && location.block.callout && editable.matches(".ap-text-body")
+          && window.getSelection()?.isCollapsed && editable.children.length > 1 && caretInEmptyLastLine(editable)) {
+          event.preventDefault();
+          editable.lastElementChild?.remove();
+          editable.dispatchEvent(new InputEvent("input", { bubbles: true }));
+          endTyping();
+          const latest = articleRef.current;
+          const own = latest && findBlock(latest.pages, location.block.id);
+          if (!latest || !own) return;
+          const below = own.page.blocks[own.index + 1];
+          if (below?.type === "text" && !below.callout) changeBlocks({ pages: updateBlock(latest.pages, below.id, { content: `\n${below.content}` }), place: { blockId: below.id, offset: 0 } });
+          else { const text = newBlock("text"); changeBlocks({ pages: insertBlock(latest.pages, own.page.id, own.index + 1, text), place: { blockId: text.id, offset: 0 } }); }
+          return;
+        }
         // Backspace before the first word joins the text above, Delete after the last word the
         // text below, also from one page to the next.
         if ((event.key === "Backspace" || event.key === "Delete") && !event.shiftKey && editable.matches(".ap-text > .ap-text-body") && !isCoverPage(location.page)) {
@@ -1037,6 +1343,7 @@ function DesignerStudio({ articleId }: { articleId: string }) {
       // just after Escape, does nothing here.
       if (event.key === "Delete") { event.preventDefault(); void removeSelected(); return; }
       if (event.key === "Backspace") { event.preventDefault(); return; }
+      if (mod && !event.shiftKey && event.code === "KeyD" && selected && !isFixed(selected.block)) { event.preventDefault(); duplicateSelected(); return; }
       if (blockKeys && plain && event.key === "Enter") {
         const field = Array.from(canvasRef.current?.querySelectorAll<HTMLElement>(".ct-live-page [data-block-id]") ?? [])
           .find((element) => element.dataset.blockId === selectedId)?.querySelector<HTMLElement>(".ap-editable");
@@ -1112,7 +1419,7 @@ function DesignerStudio({ articleId }: { articleId: string }) {
       <button type="button" className="ws-icon-button" aria-label="Undo" title="Undo (Ctrl+Z)" disabled={!history.current.length} onClick={undo}><Undo2 size={16} /></button>
       <button type="button" className="ws-icon-button" aria-label="Redo" title="Redo (Ctrl+Shift+Z)" disabled={!future.current.length} onClick={redo}><Redo2 size={16} /></button>
     </span>
-    <button type="button" className={`ws-button is-small ct-bar-button ${batchMode ? "is-primary" : ""}`} aria-pressed={batchMode} aria-label="Select blocks" title="Select multiple blocks to move together" onClick={toggleBatchMode}><List size={14} /><span>Select blocks</span></button>
+    <button type="button" className={`ws-button is-small ct-bar-button ${batchMode ? "is-primary" : ""}`} aria-pressed={batchMode} aria-label="Select blocks" title="Select several blocks to move, copy or delete them together" onClick={toggleBatchMode}><List size={14} /><span>Select blocks</span></button>
     <span className="ct-bar-spacer" />
     {look ? <label className="ct-preset-select ct-look-select" title="Look of this one-page sheet">
       <span className="ct-sr">Look</span>
@@ -1147,6 +1454,15 @@ function DesignerStudio({ articleId }: { articleId: string }) {
   const blockToolbar = !batchMode && selected && toolbar ? <BlockToolbar block={selected.block} pageIndex={selected.pageIndex} pageCount={article.pages.length}
     position={toolbar}
     onPatch={(patch) => patchBlock(selected.block.id, patch)}
+    onConvert={(kind) => convert(selected.block.id, kind)}
+    onTable={(action) => {
+      const field = canvasRef.current?.querySelector<HTMLElement>(`.ct-live-page [data-block-id="${selected.block.id}"] .ap-text-body.ap-editable`);
+      if (!field) return;
+      if (document.activeElement !== field) { field.focus({ preventScroll: true }); placeCaret(field, true); }
+      endTyping();
+      if (action) changeTable(field, action); else insertTable(field);
+      endTyping();
+    }}
     canMove={{ up: !isCoverPage(selected.page) && canMoveBlock(article.pages, selected.block.id, -1), down: !isCoverPage(selected.page) && canMoveBlock(article.pages, selected.block.id, 1) }}
     onMove={(delta) => moveSelected(selected.block.id, delta)}
     onMovePage={(direction) => {
@@ -1175,13 +1491,15 @@ function DesignerStudio({ articleId }: { articleId: string }) {
             border-color: var(--ap-accent); border-width: 2px; background: color-mix(in srgb, var(--ap-accent) 7%, transparent);
           }
         `}</style>
-        <div className="ct-notice" role="toolbar" aria-label="Move selected blocks" style={{ flexWrap: "wrap", gap: 6 }}>
+        <div className="ct-notice" role="toolbar" aria-label="Selected blocks" style={{ flexWrap: "wrap", gap: 6 }}>
           <span role="status" style={{ flex: "1 1 140px" }}>{batchCount ? `${batchCount} selected · Page ${batchSourceIndex + 1}` : "Click blocks on a page to select them"}</span>
           <button type="button" className="ws-button is-small" disabled={!batchAllPage || isCoverPage(batchAllPage) || !batchAllPage.blocks.length} onClick={() => { if (batchAllPage) setBatchIds(batchAllPage.blocks.map((block) => block.id)); }}>Select all on page</button>
           <button type="button" className="ws-button is-small" disabled={!batchCount} aria-label="Move selected blocks up" title="Move up (↑ when selected)" onClick={() => moveBatch(-1, false)}><ArrowUp size={14} /></button>
           <button type="button" className="ws-button is-small" disabled={!batchCount} aria-label="Move selected blocks down" title="Move down (↓ when selected)" onClick={() => moveBatch(1, false)}><ArrowDown size={14} /></button>
           <button type="button" className="ws-button is-small" disabled={!batchCount || !previousPage || isCoverPage(previousPage)} title="Alt+Shift+↑" onClick={() => moveBatch(-1, true)}><ChevronsUp size={14} /> Previous page</button>
           <button type="button" className="ws-button is-small" disabled={!batchCount || (nextPage ? isCoverPage(nextPage) : article.pages.length >= LIMITS.pages)} title="Alt+Shift+↓" onClick={() => moveBatch(1, true)}><ChevronsDown size={14} /> {nextPage ? "Next page" : "New page"}</button>
+          <button type="button" className="ws-button is-small" disabled={!batchCount} title="Ctrl+D" onClick={duplicateBatch}><Copy size={14} /> Duplicate</button>
+          <button type="button" className="ws-button is-small" disabled={!batchCount} title="Delete" onClick={deleteBatch}><Trash2 size={14} /> Delete</button>
           <button type="button" className="ws-button is-small" disabled={!batchCount} onClick={() => setBatchIds([])}>Clear</button>
           <button type="button" className="ws-button is-small" onClick={toggleBatchMode}>Done</button>
         </div>
@@ -1245,7 +1563,18 @@ function DesignerStudio({ articleId }: { articleId: string }) {
           <button type="button" className="ct-rail-add" onClick={() => setLayoutMenu({ index: article.pages.length })}><Plus size={14} /> Add Page</button>
         </aside> : null}
         <div className="ct-format-bar">{toolbar && !toolbar.docked ? blockToolbar : batchMode ? null : <span className="ct-format-hint">Select a block to format it</span>}</div>
-        <div className={`ct-canvas ${batchMode ? "is-batch-select" : ""}`} ref={canvasRef} tabIndex={-1}
+        <div className={`ct-canvas ${batchMode ? "is-batch-select" : ""} ${span.spanning ? "is-spanning" : ""}`} ref={canvasRef} tabIndex={-1}
+          onDragOver={(event) => { if (event.dataTransfer.types.includes("Files")) { event.preventDefault(); event.dataTransfer.dropEffect = "copy"; } }}
+          onDrop={(event) => {
+            if (!event.dataTransfer.files.length) return;
+            event.preventDefault();
+            const block = (event.target as HTMLElement).closest<HTMLElement>(".ct-live-page [data-block-id]")?.dataset.blockId ?? null;
+            const slot = (event.target as HTMLElement).closest<HTMLElement>(".ct-page-slot")?.dataset.slot;
+            // Below the block it was dropped on, otherwise at the end of that page.
+            flushEditing();
+            flushSync(() => { setSelectedId(block); if (slot) setCurrentPage(slot); });
+            void clipboard.current.placePictures(Array.from(event.dataTransfer.files), block);
+          }}
           onMouseDownCapture={(event) => {
             if (batchMode && (event.target as HTMLElement).closest(".ct-live-page [data-block-id]")) { event.preventDefault(); event.stopPropagation(); }
           }}
@@ -1264,11 +1593,17 @@ function DesignerStudio({ articleId }: { articleId: string }) {
             if (batchMode || !(target.classList.contains("ap-content") || target.classList.contains("ct-live-page"))) return;
             const blocks = target.closest(".ct-live-page")?.querySelectorAll<HTMLElement>(".ap-content > [data-block-id]");
             const last = blocks?.[blocks.length - 1];
-            const field = last?.querySelector<HTMLElement>(".ap-text-body.ap-editable");
-            if (!last || !field || event.clientY <= last.getBoundingClientRect().bottom) return;
+            if (!last || event.clientY <= last.getBoundingClientRect().bottom) return;
+            const field = last.matches(".ap-text, .ap-image-text") ? last.querySelector<HTMLElement>(".ap-text-body.ap-editable") : null;
+            if (field && !last.dataset.callout) { event.preventDefault(); field.focus(); placeCaret(field, true); return; }
+            // After a picture, a quotation, a heading or a box, writing goes on in a new text.
+            const page = articleRef.current?.pages.find((item) => item.id === last.closest<HTMLElement>(".ct-page-slot")?.dataset.slot);
+            if (!page || isCoverPage(page) || look) return;
             event.preventDefault();
-            field.focus();
-            placeCaret(field, true);
+            commitTyping(canvasRef.current);
+            const text = newBlock("text");
+            startedText.current = text.id;
+            changeBlocks({ pages: insertBlock(articleRef.current!.pages, page.id, page.blocks.length, text), place: { blockId: text.id, offset: 0 } });
           }}>
           <div className="ct-page-column">
             {article.pages.map((page, index) => {
@@ -1479,20 +1814,55 @@ function optionalFields(block: Block, article: CatalogueArticle, pageIndex: numb
   return out;
 }
 
-function BlockToolbar({ block, pageIndex, pageCount, canMove, position, onPatch, onMove, onMovePage, onDelete, onDuplicate, onImage, onAdd, fields, onReveal, onClose }: {
+/** What the caret stands in, for the buttons of the toolbar. */
+type FormatState = { bold: boolean; italic: boolean; subheading: boolean; ul: boolean; ol: boolean; table: boolean };
+const NO_FORMAT: FormatState = { bold: false, italic: false, subheading: false, ul: false, ol: false, table: false };
+function useFormatState(blockId: string): FormatState {
+  const [state, setState] = useState(NO_FORMAT);
+  useEffect(() => {
+    const look = () => {
+      const active = document.activeElement;
+      const field = active instanceof HTMLElement && active.isContentEditable && active.matches(".ap-text-body, .ap-standfirst") && active.closest<HTMLElement>("[data-block-id]")?.dataset.blockId === blockId ? active : null;
+      const anchor = window.getSelection()?.anchorNode;
+      const element = anchor instanceof Element ? anchor : anchor?.parentElement;
+      const next = field && element && field.contains(element) ? {
+        bold: document.queryCommandState("bold") && !element.closest("h2, h3, h4, th"), italic: document.queryCommandState("italic"),
+        subheading: Boolean(element.closest("h2, h3, h4")), ul: element.closest("ul, ol")?.tagName === "UL", ol: element.closest("ul, ol")?.tagName === "OL", table: Boolean(cellAtCaret(field)),
+      } : NO_FORMAT;
+      setState((current) => (JSON.stringify(current) === JSON.stringify(next) ? current : next));
+    };
+    look();
+    document.addEventListener("selectionchange", look);
+    // Bold switched on before the next letter changes no selection.
+    const later = () => window.setTimeout(look, 0);
+    document.addEventListener("keyup", later);
+    document.addEventListener("click", later);
+    return () => { document.removeEventListener("selectionchange", look); document.removeEventListener("keyup", later); document.removeEventListener("click", later); };
+  }, [blockId]);
+  return state;
+}
+
+function BlockToolbar({ block, pageIndex, pageCount, canMove, position, onPatch, onConvert, onTable, onMove, onMovePage, onDelete, onDuplicate, onImage, onAdd, fields, onReveal, onClose }: {
   block: Block; pageIndex: number; pageCount: number; canMove: { up: boolean; down: boolean }; position: { top: number; left: number; docked: boolean };
-  onPatch: (patch: Partial<Block>) => void; onMove: (delta: -1 | 1) => void; onMovePage: (direction: -1 | 1) => void;
+  onPatch: (patch: Partial<Block>) => void; onConvert: (kind: BlockKind) => void; onTable: (action: TableAction | null) => void; onMove: (delta: -1 | 1) => void; onMovePage: (direction: -1 | 1) => void;
   onDelete: () => void; onDuplicate: () => void; onImage: () => void; onAdd: () => void;
   fields: { field: OptionalField; label: string }[]; onReveal: (field: OptionalField) => void; onClose: () => void;
 }) {
   const keep = (event: React.MouseEvent) => event.preventDefault();
   const format = (command: Parameters<typeof textCommand>[1]) => () => textCommand(block.id, command);
+  const state = useFormatState(block.id);
+  const tool = (on: boolean) => ({ className: on ? "is-on" : "", "aria-pressed": on });
+  const tableItem = (label: string, action: TableAction, danger = false) => ({ label, danger, run: () => onTable(action) });
   const textTools = <span className="ct-tool-group">
-    <button type="button" aria-label="Bold" title="Bold (Ctrl+B)" onClick={format("bold")}><Bold size={15} /></button>
-    <button type="button" aria-label="Italic" title="Italic (Ctrl+I)" onClick={format("italic")}><Italic size={15} /></button>
-    <button type="button" aria-label="Subheading" title="Subheading" onClick={format("subheading")}><Heading size={15} /></button>
-    <button type="button" aria-label="Bulleted list" title="Bulleted list" onClick={format("ul")}><List size={15} /></button>
-    <button type="button" aria-label="Numbered list" title="Numbered list" onClick={format("ol")}><ListOrdered size={15} /></button>
+    <button type="button" aria-label="Bold" title="Bold (Ctrl+B)" {...tool(state.bold)} onClick={format("bold")}><Bold size={15} /></button>
+    <button type="button" aria-label="Italic" title="Italic (Ctrl+I)" {...tool(state.italic)} onClick={format("italic")}><Italic size={15} /></button>
+    <button type="button" aria-label="Subheading" title="Subheading in the text (## )" {...tool(state.subheading)} onClick={format("subheading")}><Heading size={15} /></button>
+    <button type="button" aria-label="Bulleted list" title="Bulleted list (- )" {...tool(state.ul)} onClick={format("ul")}><List size={15} /></button>
+    <button type="button" aria-label="Numbered list" title="Numbered list (1. )" {...tool(state.ol)} onClick={format("ol")}><ListOrdered size={15} /></button>
+    {block.type !== "text" ? null : state.table ? <Menu label="Change the table" align="left" className="ct-table-menu" trigger={<TableIcon size={15} />} items={[
+      tableItem("Row above", "row-above"), tableItem("Row below", "row-below"), tableItem("Column left", "column-left"), tableItem("Column right", "column-right"), "divider",
+      tableItem("Delete row", "delete-row"), tableItem("Delete column", "delete-column"), tableItem("Delete table", "delete-table", true),
+    ]} /> : <button type="button" aria-label="Table" title="Insert a table" onClick={() => onTable(null)}><TableIcon size={15} /></button>}
   </span>;
   let specific: ReactNode = null;
   switch (block.type) {
@@ -1508,7 +1878,6 @@ function BlockToolbar({ block, pageIndex, pageCount, canMove, position, onPatch,
       break;
     case "heading":
       specific = <>
-        {block.level !== "opening" ? <Segmented label="Heading level" value={block.level} onChange={(level) => onPatch({ level })} options={[{ value: "section", label: "Heading" }, { value: "subheading", label: "Subheading" }]} /> : null}
         {/* No text formatting buttons here: they acted on the heading's introduction, not on the
             heading, and moved the caret into it. Ctrl+B and Ctrl+I still work in the introduction. */}
         <Segmented label="Alignment" value={block.align} onChange={(align) => onPatch({ align })} options={[
@@ -1570,15 +1939,20 @@ function BlockToolbar({ block, pageIndex, pageCount, canMove, position, onPatch,
     default: break;
   }
   const spacing = block.spaceBefore ?? "default";
+  const kind = kindOf(block);
   return <div className={`ct-block-toolbar ${position.docked ? "is-docked" : "is-in-bar"}`}
     role="toolbar" aria-label={`${BLOCK_LABELS[block.type]} options`} onMouseDown={(event) => { if ((event.target as HTMLElement).tagName !== "SELECT") event.preventDefault(); }}>
-    {block.type === "text" ? <label className="ct-preset-select ct-block-style" title="Block style">
-      <select aria-label="Block style" value={block.callout ?? ""} onChange={(event) => {
-        const callout = event.target.value as CalloutVariant | "";
-        onPatch({ callout: callout || undefined, calloutLabel: undefined });
+    {kind ? <label className="ct-preset-select ct-block-style" title="Block style">
+      <select aria-label="Block style" value={block.type === "text" && block.callout ? block.callout : kind} onChange={(event) => {
+        const value = event.target.value;
+        const callout = CALLOUT_VARIANTS.find((variant) => variant === value);
+        if (callout) onPatch({ callout, calloutLabel: undefined }); else onConvert(value as BlockKind);
       }}>
-        <option value="">Text</option>
-        {CALLOUT_VARIANTS.map((variant) => <option key={variant} value={variant}>{CALLOUTS[variant]}</option>)}
+        <option value="text">Text</option>
+        <option value="heading">Heading</option>
+        <option value="subheading">Subheading</option>
+        <option value="quote">Quotation</option>
+        {block.type === "text" ? CALLOUT_VARIANTS.map((variant) => <option key={variant} value={variant}>{CALLOUTS[variant]}</option>) : null}
       </select>
       <ChevronDown size={13} aria-hidden="true" />
     </label> : <span className="ct-tool-label">{BLOCK_LABELS[block.type]}</span>}

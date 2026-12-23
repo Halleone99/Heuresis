@@ -14,7 +14,7 @@ import "./sheets.css";
 import { coverFrameAspect, lookStyle, pageStyle } from "../../lib/catalogue/presets";
 import { attributionLine } from "../../lib/catalogue/wikimedia";
 import { looksLikeMarkdown, markdownToArticleText } from "../../lib/catalogue/pastedMarkdown";
-import { TypingSteps, insertMarkdown, isBlankField, pastedHtmlToMarkdown, rememberField, tableKey } from "./editing";
+import { TypingSteps, insertMarkdown, isBlankField, pastedHtmlToMarkdown, placeCaret, rememberField, tableKey } from "./editing";
 
 /**
  * One A4 page. The same component draws a page in the Article Designer
@@ -30,6 +30,8 @@ export type DesignerApi = {
   patchArticle: (patch: Partial<Pick<CatalogueArticle, "title" | "subtitle" | "author">>, kind?: "typing" | "change") => void;
   requestImage: (blockId: string) => void;
   requestAddBelow?: (blockId: string) => void;
+  /** The paragraph at the caret becomes a heading ("# " at its beginning). */
+  headingAtCaret?: (blockId: string) => void;
   /** What is typed next begins a new undo step. */
   endStep?: () => void;
   /** Changes when content is replaced from outside (undo, redo, reload): editable fields re-read their value. */
@@ -260,7 +262,41 @@ function RichField({ value, className, onChange, placeholder, label, toHtml = ar
       if (!node || !selection.isCollapsed || node.nodeType !== Node.TEXT_NODE || selection.anchorOffset !== node.textContent?.length) return;
       const line = node.parentElement?.closest("p") ?? root;
       if (line !== root ? line.parentElement !== root : node.parentElement !== root || root.childElementCount > 0) return;
-      const marker = line.textContent;
+      const marker = line.textContent ?? "";
+      // "2. " goes on with the numbered list right above it; other numbers may be dates or quantities.
+      const above = line !== root ? line.previousElementSibling : null;
+      const number = /^(\d{1,3})\.$/.exec(marker);
+      const count = above?.tagName === "OL" ? (Number(above.getAttribute("start")) || 1) + Array.from(above.children).filter((child) => child.tagName === "LI").length - 1 : 0;
+      if (number && count && Number(number[1]) === count + 1) {
+        event.preventDefault();
+        endStep();
+        const item = document.createElement("li");
+        item.append(document.createElement("br"));
+        above!.append(item);
+        line.remove();
+        placeCaret(item, false);
+        endStep();
+        return;
+      }
+      // "## " is a subheading in the text, "# " a heading of the page.
+      if (marker === "##" || marker === "###" || (marker === "#" && designer?.headingAtCaret && root.matches(".ap-text > .ap-text-body"))) {
+        event.preventDefault();
+        endStep();
+        if (marker === "#") {
+          const blockId = root.closest<HTMLElement>("[data-block-id]")?.dataset.blockId;
+          line.replaceChildren(document.createElement("br"));
+          placeCaret(line === root ? root : line, false);
+          flush();
+          if (blockId) designer?.headingAtCaret?.(blockId);
+          return;
+        }
+        const title = document.createElement(marker === "##" ? "h3" : "h4");
+        title.append(document.createElement("br"));
+        if (line === root) root.replaceChildren(title); else line.replaceWith(title);
+        placeCaret(title, false);
+        endStep();
+        return;
+      }
       if (marker !== "1." && marker !== "-" && marker !== "*") return;
       event.preventDefault();
       const list = document.createElement(marker === "1." ? "ol" : "ul");

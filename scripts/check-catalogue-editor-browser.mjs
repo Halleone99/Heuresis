@@ -163,7 +163,7 @@ try {
   await page.getByRole("button", { name: "Done", exact: true }).click();
   await field.click();
   const style = page.getByRole("combobox", { name: "Block style" });
-  assert.deepEqual(await style.locator("option").allTextContents(), ["Text", "Example", "Rule", "Comment", "Correction", "Tip"]);
+  assert.deepEqual(await style.locator("option").allTextContents(), ["Text", "Heading", "Subheading", "Quotation", "Example", "Rule", "Comment", "Correction", "Tip"]);
   await style.selectOption("example");
   await saved();
   assert.equal(await block.locator(".ap-callout-label").textContent(), "Example");
@@ -190,7 +190,7 @@ try {
   await page.locator(".ct-block-toolbar.is-docked").getByRole("combobox", { name: "Block style" }).selectOption("rule");
   await saved();
   assert.equal(await block.locator(".ap-callout-label").textContent(), "Rule");
-  await style.selectOption("");
+  await style.selectOption("text");
   await saved();
   assert.equal(await block.getAttribute("data-callout"), null);
   assert.equal(article.pages[0].blocks[0].content, original.content);

@@ -190,6 +190,39 @@ assert.equal(model.findBlock(pages, text.id), null);
   assert.deepEqual([place.page, place.blockId, place.before, place.match], [1, "Trade law-1", "To impose an ", "anti-dumping"], "the sentence and its place");
 }
 {
+  // Text over several blocks: copied, deleted and joined; paragraphs that become headings and back.
+  const edit = await loadTs("src/lib/catalogue/editBlocks.ts");
+  const part = (id, content, more = {}) => ({ ...model.newBlock("text"), id, content, ...more });
+  const title = (id, text, level = "section") => ({ ...model.newBlock("heading"), id, text, level });
+  const pages = () => [
+    { id: "p1", blocks: [title("o", "", "opening"), part("a", "Eins **zwei drei** vier.\n- Punkt"), title("h", "Mitte"), part("b", "Fünf sechs")] },
+    { id: "p2", flow: true, blocks: [part("b2", "sieben acht.\nEnde.", { continued: true, seam: " " })] }, { id: "p3", blocks: [title("i", "Drei"), part("c", "Letzter.")] },
+  ];
+  const texts = (list) => list.map((page) => page.blocks.map((block) => block.content ?? block.text));
+  assert.deepEqual(edit.divideText("Eins **zwei drei** vier.\n- Punkt", 12), ["Eins **zwei** ", "**drei** vier.\n- Punkt"], "bold is closed and opened again");
+  assert.deepEqual(edit.divideText("a\n- Punkt zwei", 10), ["a\n- Punkt ", "zwei"], "the rest of an item is no item");
+  assert.deepEqual(edit.divideText("| A | B |\n| --- | --- |\n| 1 | 2 |\n| 3 | 4 |", 40), ["| A | B |\n| --- | --- |\n| 1 | 2 |", "| A | B |\n| --- | --- |\n| 3 | 4 |"], "both parts of a table have its heading");
+  assert.deepEqual(edit.copySpan(pages(), { blockId: "a", offset: 12 }, { blockId: "b2", offset: 6 }).map((block) => block.content ?? block.text), ["**drei** vier.\n- Punkt", "Mitte", "Fünf sechs sieben"], "a text divided over pages is copied as one");
+  const cut = edit.deleteSpan(pages(), { blockId: "a", offset: 5 }, { blockId: "b", offset: 5 });
+  assert.deepEqual([texts(cut.pages), cut.place], [[["", "Eins sechs sieben acht.\nEnde."], ["Drei", "Letzter."]], { blockId: "a", offset: 5 }], "what is left is one text, with its part on the next page");
+  assert.deepEqual(texts(edit.deleteSpan(pages(), { blockId: "h", offset: 2 }, { blockId: "c", offset: 4 }).pages), [["", "Eins **zwei drei** vier.\n- Punkt", "Mi"], ["ter."]]);
+  assert.deepEqual(texts(edit.deleteSpan(pages(), { blockId: "o", offset: null }, { blockId: "c", offset: 8 }).pages), [["", ""]], "everything but the title");
+  const split = { before: "Davor.", lines: "- Der **neue** Teil", after: "Danach." };
+  const turned = edit.turnInto([{ id: "p", blocks: [part("t", "Davor.\n- Der **neue** Teil\nDanach.")] }], "t", "heading", split);
+  assert.deepEqual(texts(turned.pages), [["Davor.", "Der neue Teil", "Danach."]]);
+  assert.deepEqual(texts(edit.turnInto(turned.pages, turned.place.blockId, "text").pages), [["Davor.\nDer neue Teil\nDanach."]]);
+  const literal = edit.turnInto([{ id: "p", blocks: [title("h", "# 5 *Sterne* {u}")] }], "h", "text").pages[0].blocks[0].content;
+  assert.equal(model.plainText(literal), "# 5 *Sterne* {u}", "a heading's signs stay what they are");
+  const html = edit.blocksToClipboard(edit.copySpan(pages(), { blockId: "a", offset: 0 }, { blockId: "h", offset: 5 }), "<p>x</p>");
+  assert.deepEqual(edit.blocksFromClipboard(html).map((block) => block.type), ["text", "heading"]);
+  assert.deepEqual([edit.blocksFromClipboard("<p>x</p>"), edit.blocksFromClipboard('<div data-heuresis-blocks="AAAA">')], [null, null], "anything else is not a copy of blocks");
+  // Dates are not list items; numbered lists still are.
+  const format = await loadTs("src/lib/noteFormat.ts");
+  const kinds = (value) => format.parseBlocks(value, true).map((block) => block.type);
+  assert.deepEqual([kinds("13. Dezember 2026"), kinds("3. März 2026 war kalt"), kinds("13. Dezember"), kinds("1. eins\n2. zwei"), kinds("12. Dezember 2026\n13. Dezember 2026")], [["p"], ["p"], ["ol"], ["ol"], ["p", "p"]]);
+  assert.deepEqual(["13. Dezember 2026", "13. Punkt"].map(format.protectLine), ["13. Dezember 2026", "13\\. Punkt"], "and a date is stored as it is written");
+}
+{
   // The contents stand in page order; a planned entry without a page stays behind the one it followed.
   const heading = (id, text) => ({ ...model.newBlock("heading"), id, text });
   const page = (...blocks) => model.newPage(blocks);
