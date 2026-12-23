@@ -13,7 +13,8 @@ import "./didactica.css";
 import "./sheets.css";
 import { coverFrameAspect, lookStyle, pageStyle } from "../../lib/catalogue/presets";
 import { attributionLine } from "../../lib/catalogue/wikimedia";
-import { insertMarkdown, isBlankField, pastedHtmlToMarkdown, wordTableKey } from "./editing";
+import { looksLikeMarkdown, markdownToArticleText } from "../../lib/catalogue/pastedMarkdown";
+import { TypingSteps, insertMarkdown, isBlankField, pastedHtmlToMarkdown, rememberField, tableKey } from "./editing";
 
 /**
  * One A4 page. The same component draws a page in the Article Designer
@@ -29,6 +30,8 @@ export type DesignerApi = {
   patchArticle: (patch: Partial<Pick<CatalogueArticle, "title" | "subtitle" | "author">>, kind?: "typing" | "change") => void;
   requestImage: (blockId: string) => void;
   requestAddBelow?: (blockId: string) => void;
+  /** What is typed next begins a new undo step. */
+  endStep?: () => void;
   /** Changes when content is replaced from outside (undo, redo, reload): editable fields re-read their value. */
   resetKey: number;
 };
@@ -85,6 +88,49 @@ function wordsHtml(markdown: string) {
 // ---------------------------------------------------------------------------
 // Editable fields
 // ---------------------------------------------------------------------------
+/**
+ * Ends the undo step where a person would expect it (see TypingSteps): what was typed so
+ * far is committed just before the change that begins the next step.
+ */
+function useTypingSteps(ref: { readonly current: HTMLElement | null }, commit: () => void) {
+  const designer = useDesigner();
+  const steps = useRef<TypingSteps | null>(null);
+  steps.current ??= new TypingSteps();
+  const latest = useRef({ commit, designer });
+  latest.current = { commit, designer };
+  const endStep = () => { steps.current?.end(); latest.current.commit(); latest.current.designer?.endStep?.(); };
+  const editable = Boolean(designer);
+  useEffect(() => {
+    const field = ref.current;
+    const typing = steps.current;
+    if (!field || !typing || !editable) return;
+    let composing = false;
+    const ask = (inputType: string, data: string | null) => {
+      if (!typing.begins(inputType, data, field)) return;
+      latest.current.commit();
+      latest.current.designer?.endStep?.();
+    };
+    const onBefore = (event: InputEvent) => { if (!composing && !event.isComposing && !event.inputType.startsWith("history")) ask(event.inputType, event.data); };
+    const onStart = () => { ask("insertText", null); composing = true; };
+    const onEnd = () => { composing = false; };
+    const onKey = (event: globalThis.KeyboardEvent) => { if (/^(Arrow|Home$|End$|Page)/.test(event.key)) typing.end(); };
+    const onPointer = () => typing.end();
+    field.addEventListener("beforeinput", onBefore);
+    field.addEventListener("compositionstart", onStart);
+    field.addEventListener("compositionend", onEnd);
+    field.addEventListener("keydown", onKey);
+    field.addEventListener("mousedown", onPointer);
+    return () => {
+      field.removeEventListener("beforeinput", onBefore);
+      field.removeEventListener("compositionstart", onStart);
+      field.removeEventListener("compositionend", onEnd);
+      field.removeEventListener("keydown", onKey);
+      field.removeEventListener("mousedown", onPointer);
+    };
+  }, [editable, ref]);
+  return endStep;
+}
+
 function RichField({ value, className, onChange, placeholder, label, toHtml = articleTextHtml }: {
   value: string; className: string; onChange: (value: string) => void; placeholder: string; label: string;
   /** How the stored text is shown (the Literature look sets the opening words of a summary in small capitals). */
@@ -101,6 +147,7 @@ function RichField({ value, className, onChange, placeholder, label, toHtml = ar
     const next = editorToMarkdown(root, true);
     if (next !== latest.current) { latest.current = next; onChange(next); }
   };
+  const endStep = useTypingSteps(ref, flush);
   // "1. ", "- " or "* " at the start of a line becomes a list. Straight afterwards,
   // Backspace or Ctrl+Z gives back the characters as typed (e.g. "1. Person Singular").
   const autoList = useRef<{ marker: string; list: HTMLElement; item: HTMLElement } | null>(null);
@@ -131,12 +178,19 @@ function RichField({ value, className, onChange, placeholder, label, toHtml = ar
     root.addEventListener("ap-revert-list", onRevert);
     return () => root.removeEventListener("ap-revert-list", onRevert);
   });
+  const drawnWith = useRef<unknown>(null);
+  const plainPaste = useRef(false);
   useLayoutEffect(() => {
     if (!ref.current) return;
+    const pending = timer.current !== null;
     if (timer.current !== null) {
       window.clearTimeout(timer.current);
       timer.current = null;
     }
+    // Undo, redo and new page breaks replace the article, but most fields keep their text:
+    // those are left alone, so a long article stays quick and the caret is not disturbed.
+    if (!pending && drawnWith.current === toHtml && latest.current === value) return;
+    drawnWith.current = toHtml;
     latest.current = value;
     ref.current.innerHTML = toHtml(value);
     try { document.execCommand("defaultParagraphSeparator", false, "p"); } catch { /* optional */ }
@@ -167,6 +221,7 @@ function RichField({ value, className, onChange, placeholder, label, toHtml = ar
     }}
     onKeyDown={(event) => {
       if ((event.ctrlKey || event.metaKey) && event.code === "KeyS" && !event.nativeEvent.isComposing) { flush(); return; }
+      plainPaste.current = (event.ctrlKey || event.metaKey) && event.shiftKey && event.code === "KeyV";
       if (autoList.current && !event.nativeEvent.isComposing && !["Shift", "Control", "Meta", "Alt"].includes(event.key)) {
         const { item } = autoList.current;
         const selection = window.getSelection();
@@ -178,9 +233,19 @@ function RichField({ value, className, onChange, placeholder, label, toHtml = ar
         }
         forgetAutoList();
       }
-      if (!event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229 && wordTableKey(event.nativeEvent, event.currentTarget)) {
+      if (!event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229 && tableKey(event.nativeEvent, event.currentTarget)) {
         event.preventDefault();
         flush();
+        return;
+      }
+      // Tab never leaves the text (Escape does): in a list it moves the item in or out.
+      if (event.key === "Tab" && !event.ctrlKey && !event.metaKey && !event.altKey && !event.nativeEvent.isComposing) {
+        event.preventDefault();
+        const anchor = window.getSelection()?.anchorNode;
+        if (!(anchor instanceof Element ? anchor : anchor?.parentElement)?.closest("li")) return;
+        endStep();
+        document.execCommand(event.shiftKey ? "outdent" : "indent");
+        endStep();
         return;
       }
       if (event.key !== " " || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229
@@ -215,10 +280,21 @@ function RichField({ value, className, onChange, placeholder, label, toHtml = ar
       // headings, lists, bold and italic; plain text is inserted exactly as it is.
       const formatted = pastedHtmlToMarkdown(event.clipboardData.getData("text/html"));
       const text = event.clipboardData.getData("text/plain").replace(/\r\n?/g, "\n");
+      if (!formatted && !text) return;
+      endStep();
+      const root = event.currentTarget;
+      // Text written in Markdown (an answer copied from Claude or ChatGPT) becomes headings,
+      // lists, tables and bold at once. It is pasted as it is first, as an undo step of its
+      // own, so one Ctrl+Z gives back the plain text. Ctrl+Shift+V always pastes plain text.
       if (formatted) insertMarkdown(formatted);
-      else if (text) document.execCommand("insertText", false, text);
-      else return;
-      flush();
+      else if (!plainPaste.current && looksLikeMarkdown(text)) {
+        const giveBack = rememberField(root);
+        document.execCommand("insertText", false, text);
+        endStep();
+        giveBack();
+        insertMarkdown(markdownToArticleText(text));
+      } else document.execCommand("insertText", false, text);
+      endStep();
     }} />;
 }
 
@@ -237,12 +313,13 @@ function PlainField({ value, className, onChange, placeholder, label, multiline 
     element.dataset.empty = value.trim() ? "" : "true";
   }, [value, designer?.resetKey]);
   useEffect(() => () => { if (timer.current) window.clearTimeout(timer.current); }, []);
-  const Tag = as;
-  if (!designer) return <Tag className={className}>{value}</Tag>;
   const flush = () => {
     if (timer.current) { window.clearTimeout(timer.current); timer.current = null; }
     if (pending.current !== null) { const next = pending.current; pending.current = null; onChange(next); }
   };
+  useTypingSteps(ref, flush);
+  const Tag = as;
+  if (!designer) return <Tag className={className}>{value}</Tag>;
   const emit = () => {
     const element = ref.current;
     if (!element) return;

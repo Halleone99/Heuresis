@@ -667,7 +667,7 @@ export function plainText(markdown: string) {
   return markdown.replace(/^<!-- -->$/gm, "").replace(/^\\(?=<!-- -->$)/gm, "")
     .replace(/^\s{0,3}#{1,6}\s+/gm, "").replace(/^\s*>\s?(\[![a-z]+\]\s*)?/gim, "")
     .replace(/^\s*([-*•]|\d+[.)])\s+/gm, "").replace(/\*\*|==|~~|\[\[|\]\]|\{\/?(?:color|bg)(?::[a-z]+)?\}/g, "")
-    .replace(/^([ \t]*(?:\d+|[-*•]))\\([.) \t])/gm, "$1$2")
+    .replace(/^([ \t]*(?:\d+|[-*•]))\\([.) \t])/gm, "$1$2").replace(/^([ \t]*)\\(?=[#>|:_-])/gm, "$1")
     .replace(/(^|\s)\*(\S)/g, "$1$2").replace(/\s+/g, " ").trim();
 }
 /** Derive the contents from the current page order, never from cached page numbers. */

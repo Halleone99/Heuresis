@@ -67,7 +67,7 @@ export function PolysemyProvider({ userId, children }: { userId: string; childre
   const chains = useRef(new Map<string, Promise<void>>());
   const busy = useRef(0);
   const track = useCallback((delta: number) => { busy.current = Math.max(0, busy.current + delta); setPending(busy.current); }, []);
-  const fail = useCallback((cause: unknown) => toastRef.current(store.polysemyError(cause), { tone: "error" }), []);
+  const fail = useCallback((cause: unknown) => { toastRef.current(store.polysemyError(cause), { tone: "error" }); }, []);
 
   const replaceEntry = useCallback((entry: PolyEntry) => setData((current) => {
     if (!current.entries.has(entry.id)) return current;

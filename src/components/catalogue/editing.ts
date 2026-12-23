@@ -122,18 +122,18 @@ export function enterField(field: HTMLElement, direction: -1 | 1, x: number | nu
 }
 
 /**
- * Keys inside a vocabulary table (the "study" tables of lesson documents), as in a list:
- * Tab goes to the next cell and, after the last one, starts a new row; Enter starts a new
- * row below, or leaves the table from an empty last row; Backspace removes an empty row.
- * Returns true when the key was used. Other tables keep the browser's behaviour.
+ * Keys inside a table, as in a list: Tab goes to the next cell and, after the last one,
+ * starts a new row; Enter starts a new row below, or leaves the table from an empty last
+ * row; Backspace removes an empty row. In a vocabulary table (the "study" tables of lesson
+ * documents) Tab skips the heading row. Returns true when the key was used.
  */
-export function wordTableKey(event: KeyboardEvent, field: HTMLElement): boolean {
+export function tableKey(event: KeyboardEvent, field: HTMLElement): boolean {
   if (!["Tab", "Enter", "Backspace"].includes(event.key) || event.ctrlKey || event.metaKey || event.altKey) return false;
   const selection = window.getSelection();
   const anchor = selection?.anchorNode;
   const cell = (anchor instanceof Element ? anchor : anchor?.parentElement)?.closest<HTMLTableCellElement>("td, th");
   const row = cell?.closest("tr");
-  const table = cell?.closest<HTMLTableElement>('table[data-table-style="study"]');
+  const table = cell?.closest<HTMLTableElement>("table");
   const body = table?.tBodies[0];
   if (!selection || !cell || !row || !table || !body || !field.contains(table)) return false;
   const blank = (item: HTMLTableRowElement) => !(item.textContent ?? "").trim();
@@ -146,7 +146,7 @@ export function wordTableKey(event: KeyboardEvent, field: HTMLElement): boolean 
     return made;
   };
   if (event.key === "Tab") {
-    const cells = Array.from(body.querySelectorAll<HTMLElement>("td"));
+    const cells = Array.from((table.dataset.tableStyle === "study" ? body : table).querySelectorAll<HTMLElement>("th, td"));
     const at = cells.indexOf(cell) + (event.shiftKey ? -1 : 1);
     if (at < 0) return false;
     if (at < cells.length) { enter(cells[at]); return true; }
@@ -206,6 +206,65 @@ export function splitAtCaret(field: HTMLElement, blockId: string, mode: "at" | "
   if (empty) { cutBefore = index; cutAfter = index + 1; }
   else if (mode === "at" && !prefix.toString().trim()) { cutBefore = index; cutAfter = index; }
   return { blockId, before: markdown(children.slice(0, cutBefore)), after: markdown(children.slice(cutAfter)) };
+}
+
+// ---------------------------------------------------------------------------
+// Undo steps while typing
+// ---------------------------------------------------------------------------
+/** Longest stretch of typing taken back by one Undo; it then ends at the next word. */
+const STEP_MS = 5000;
+const PAUSE_MS = 1600;
+const SENTENCE_END = /(?:[.!?…:;]["'”“»«)\]]*\s+|[。！？；]["”」』）]*)$/u;
+
+/** The last characters before the caret on its own line ("" at the start of a line). */
+function beforeCaret(field: HTMLElement) {
+  const selection = window.getSelection();
+  if (!selection?.rangeCount || !field.contains(selection.anchorNode)) return "";
+  const range = selection.getRangeAt(0);
+  const start = range.startContainer;
+  if (start instanceof Text && range.startOffset > 6) return start.data.slice(range.startOffset - 6, range.startOffset);
+  const line = (start instanceof Element ? start : start.parentElement)?.closest("p, li, h2, h3, h4, td, th, blockquote, div") ?? field;
+  const prefix = range.cloneRange();
+  prefix.selectNodeContents(field.contains(line) ? line : field);
+  prefix.setEnd(range.startContainer, range.startOffset);
+  return prefix.toString().slice(-6);
+}
+
+/**
+ * Divides typing into undo steps the way a document editor does: a step ends with a
+ * sentence, with a line, when typing turns into deleting, after a pause, when the caret
+ * is moved, and otherwise after a few seconds, always between two words.
+ */
+export class TypingSteps {
+  private started = 0;
+  private last = 0;
+  private kind = "";
+  /** Asked just before the field changes: does this change begin a new step? */
+  begins(inputType: string, data: string | null, field: HTMLElement): boolean {
+    const now = Date.now();
+    const kind = inputType.startsWith("delete") ? "delete" : "insert";
+    const before = beforeCaret(field);
+    const fresh = !this.started || kind !== this.kind || now - this.last > PAUSE_MS
+      || (kind === "insert" ? !before || (SENTENCE_END.test(before) && !/^\s/.test(data ?? "")) || (now - this.started > STEP_MS && /\s$/.test(before))
+        : now - this.started > STEP_MS);
+    if (fresh) this.started = now;
+    this.last = now;
+    this.kind = kind;
+    return fresh;
+  }
+  /** The caret moved, or something else than typing changed the field. */
+  end() { this.started = 0; }
+}
+
+/** Where the caret belongs after a text was replaced by an earlier or later version of itself. */
+export function caretAfterChange(before: string, after: string, offset: number): number {
+  if (before === after) return offset;
+  const most = Math.min(before.length, after.length);
+  let start = 0;
+  while (start < most && before[start] === after[start]) start += 1;
+  let end = 0;
+  while (end < most - start && before[before.length - 1 - end] === after[after.length - 1 - end]) end += 1;
+  return after.length - end;
 }
 
 // ---------------------------------------------------------------------------
@@ -270,6 +329,36 @@ export function pastedHtmlToMarkdown(html: string): string | null {
   }
   const markdown = editorToMarkdown(body, true).replace(/^\n+|\n+$/g, "");
   return markdown.trim() ? markdown : null;
+}
+
+/** Keeps a field's content and selection as they are now; the returned function puts them back. */
+export function rememberField(field: HTMLElement): () => void {
+  const path = (node: Node) => {
+    const steps: number[] = [];
+    for (let current: Node = node; current !== field && current.parentNode; current = current.parentNode) {
+      steps.unshift(Array.prototype.indexOf.call(current.parentNode.childNodes, current));
+    }
+    return steps;
+  };
+  const selection = window.getSelection();
+  const range = selection?.rangeCount && field.contains(selection.getRangeAt(0).commonAncestorContainer) ? selection.getRangeAt(0) : null;
+  const start = range ? { path: path(range.startContainer), offset: range.startOffset } : null;
+  const end = range ? { path: path(range.endContainer), offset: range.endOffset } : null;
+  const nodes = Array.from(field.childNodes).map((node) => node.cloneNode(true));
+  return () => {
+    field.replaceChildren(...nodes);
+    if (!start || !end) return;
+    const find = (steps: number[]) => steps.reduce<Node | null>((node, index) => node?.childNodes[index] ?? null, field);
+    const from = find(start.path);
+    const to = find(end.path);
+    if (!from || !to) return;
+    const back = document.createRange();
+    back.setStart(from, start.offset);
+    back.setEnd(to, end.offset);
+    const current = window.getSelection();
+    current?.removeAllRanges();
+    current?.addRange(back);
+  };
 }
 
 /** Inserts article text (Markdown) at the caret of a rich field, as one paste. */

@@ -21,10 +21,11 @@ import { ArticleReader } from "./ArticleReader";
 import { useCatalogue } from "./CatalogueData";
 import { ExportDialog } from "./ExportDialog";
 import { ImageDialog } from "./ImageDialog";
-import { caretOffset, caretOnEdgeLine, caretRect, enterField, isBlankField, liveFields, placeCaret, placeCaretAtOffset, splitAtCaret, type CaretSplit } from "./editing";
+import { caretAfterChange, caretOffset, caretOnEdgeLine, caretRect, enterField, isBlankField, liveFields, placeCaret, placeCaretAtOffset, splitAtCaret, type CaretSplit } from "./editing";
 import { clearDesignerNotice, peekDesignerNotice } from "./notices";
 import { Dialog, Field, Menu, PageThumb, Segmented, formatDate, type MenuItem } from "./parts";
 import { fitOnePage, flowOverflow, pageOverflowPx } from "./stage";
+import { useFullScreenSurface } from "./surface";
 import { VolumeDialog } from "./VolumeView";
 import { PenLine, Tags } from "lucide-react";
 import { LINES_RANGE, PAGES_FORMAT, SHEET_LOOKS, pagesFormat, sheetLook, withSheetLook, type DetailItem, type SheetLook } from "../../lib/catalogue/model";
@@ -33,6 +34,15 @@ import { SaveTemplateButton } from "./DidacticaCreate";
 type SaveState = "saved" | "unsaved" | "saving" | "offline" | "error" | "conflict";
 const CONTENT_KEYS = ["title", "subtitle", "author", "subject_id", "folder_id", "volume_id", "volume_order", "status", "published_at",
   "typography_preset", "colour_preset", "page_numbers", "running_header", "cover", "pages"] as const;
+/** How long to wait before a failed save is tried again. */
+const SAVE_RETRY_MS = [3000, 8000, 20000, 60000];
+const HISTORY_STEPS = 400;
+/** The first block that differs between two versions of an article (blocks are replaced, never changed in place). */
+function changedBlock(from: CatalogueArticle, to: CatalogueArticle): string | null {
+  const before = new Map(from.pages.flatMap((page) => page.blocks.map((block) => [block.id, block] as const)));
+  for (const page of to.pages) for (const block of page.blocks) if (before.get(block.id) !== block) return block.id;
+  return null;
+}
 const draftKey = (userId: string, id: string) => `heuresis.catalogue.draft.v1:${userId}:${id}`;
 /** format: the page format of the version that wrote the draft (absent before Didactica). */
 type LocalDraft = { article: CatalogueArticle; base: string; savedAt: string; format?: number };
@@ -177,6 +187,10 @@ function DesignerStudio({ articleId }: { articleId: string }) {
   const [olderDraft, setOlderDraft] = useState<LocalDraft | null>(null);
   const saving = useRef(false);
   const again = useRef(false);
+  const retryTimer = useRef<number | null>(null);
+  const failedSaves = useRef(0);
+  /** The message that offers to undo the latest change; it goes away with the next change. */
+  const undoNote = useRef<number | null>(null);
   const deferred = useDeferredValue(article);
   const scale = zoom === "fit" ? fitScale : zoom;
   const labels = article ? catalogue.labelFor(article) : { kicker: "", runningTitle: "" };
@@ -190,7 +204,9 @@ function DesignerStudio({ articleId }: { articleId: string }) {
     const patch = contentPatch(base, current);
     if (!Object.keys(patch).length) { setSaveState(navigator.onLine ? "saved" : "offline"); clearDraft(catalogueRef.current.userId, current.id); return; }
     saving.current = true;
-    setSaveState("saving");
+    if (retryTimer.current) { window.clearTimeout(retryTimer.current); retryTimer.current = null; }
+    // While a failed save is tried again, the message about it stays where it is.
+    setSaveState((state) => state === "error" ? state : "saving");
     const job = (async () => { try {
       const saved = await updateArticle(base, patch);
       serverRef.current = saved;
@@ -202,9 +218,16 @@ function DesignerStudio({ articleId }: { articleId: string }) {
       if (clean) clearDraft(catalogueRef.current.userId, current.id);
       setSaveState(clean ? (navigator.onLine ? "saved" : "offline") : "unsaved");
       setSaveError("");
+      failedSaves.current = 0;
     } catch (error) {
       if (error instanceof ConflictError) setSaveState("conflict");
-      else { setSaveState("error"); setSaveError(catalogueError(error)); }
+      else {
+        setSaveState("error"); setSaveError(catalogueError(error));
+        // Try again without being asked: soon at first, then less often.
+        const wait = SAVE_RETRY_MS[Math.min(failedSaves.current, SAVE_RETRY_MS.length - 1)];
+        failedSaves.current += 1;
+        retryTimer.current = window.setTimeout(() => { retryTimer.current = null; void saveNow(); }, wait);
+      }
     } })();
     const tracked: Promise<void> = job.finally(() => { if (pendingSaves.get(current.id) === tracked) pendingSaves.delete(current.id); });
     pendingSaves.set(current.id, tracked);
@@ -216,8 +239,14 @@ function DesignerStudio({ articleId }: { articleId: string }) {
     }
   }, []);
 
+  useEffect(() => {
+    const onOnline = () => { if (retryTimer.current) void saveNow(); };
+    window.addEventListener("online", onOnline);
+    return () => { window.removeEventListener("online", onOnline); if (retryTimer.current) window.clearTimeout(retryTimer.current); };
+  }, [saveNow]);
+
   const scheduleSave = useCallback(() => {
-    setSaveState((state) => state === "conflict" ? state : "unsaved");
+    setSaveState((state) => state === "conflict" || state === "error" ? state : "unsaved");
     if (saveTimer.current) window.clearTimeout(saveTimer.current);
     saveTimer.current = window.setTimeout(() => { saveTimer.current = null; void saveNow(); }, 900);
     if (draftTimer.current) window.clearTimeout(draftTimer.current);
@@ -228,16 +257,23 @@ function DesignerStudio({ articleId }: { articleId: string }) {
   }, [catalogue.userId, saveNow]);
 
   // ------------------------------------------------------------------ changes and history
+  const dismissToast = workspace.dismissToast;
+  const forgetUndoNote = useCallback(() => {
+    if (undoNote.current !== null) dismissToast(undoNote.current);
+    undoNote.current = null;
+  }, [dismissToast]);
   const apply = useCallback((update: (current: CatalogueArticle) => CatalogueArticle, kind: "typing" | "change" = "change", key = "") => {
     const current = articleRef.current;
     if (!current) return;
     const next = update(current);
     if (next === current) return;
+    forgetUndoNote();
+    // The text fields decide where a step ends (see TypingSteps); a pause always ends it.
     const now = Date.now();
     const coalesce = kind === "typing" && lastEdit.current.key === key && now - lastEdit.current.at < 1600;
     if (!coalesce) {
       history.current.push(current);
-      if (history.current.length > 120) history.current.shift();
+      if (history.current.length > HISTORY_STEPS) history.current.shift();
       future.current = [];
       setHistoryVersion((value) => value + 1);
     }
@@ -245,12 +281,13 @@ function DesignerStudio({ articleId }: { articleId: string }) {
     articleRef.current = next;
     setArticle(next);
     scheduleSave();
-  }, [scheduleSave]);
+  }, [forgetUndoNote, scheduleSave]);
 
   /** Replace the content wholesale (undo, redo, flow, reload) and let every field re-read it. */
   const replaceContent = useCallback((next: CatalogueArticle, record = true) => {
     const current = articleRef.current;
     if (!current) return;
+    forgetUndoNote();
     if (record) { history.current.push(current); future.current = []; }
     articleRef.current = { ...next, updated_at: current.updated_at };
     setArticle(articleRef.current);
@@ -258,7 +295,7 @@ function DesignerStudio({ articleId }: { articleId: string }) {
     setHistoryVersion((value) => value + 1);
     lastEdit.current = { key: "", at: 0 };
     scheduleSave();
-  }, [scheduleSave]);
+  }, [forgetUndoNote, scheduleSave]);
 
   const flushEditing = () => {
     const active = document.activeElement;
@@ -274,15 +311,22 @@ function DesignerStudio({ articleId }: { articleId: string }) {
     const blockId = field?.closest<HTMLElement>("[data-block-id]")?.dataset.blockId;
     const label = field?.getAttribute("aria-label");
     const offset = field ? caretOffset(field) : null;
+    const text = field?.textContent ?? "";
     flushEditing();
+    const from = articleRef.current;
     change();
+    // Taking back something out of view shows where it happened.
+    const changed = from && articleRef.current ? changedBlock(from, articleRef.current) : null;
+    if (changed && changed !== blockId) window.requestAnimationFrame(() => {
+      canvasRef.current?.querySelector(`.ct-live-page [data-block-id="${changed}"]`)?.scrollIntoView({ block: "nearest" });
+    });
     if (!blockId || !label) return;
     window.requestAnimationFrame(() => {
       const again = Array.from(canvasRef.current?.querySelectorAll<HTMLElement>(`.ct-live-page [data-block-id] .ap-editable`) ?? [])
         .find((element) => element.closest<HTMLElement>("[data-block-id]")?.dataset.blockId === blockId && element.getAttribute("aria-label") === label);
       if (!again) return;
       again.focus({ preventScroll: true });
-      if (offset === null) placeCaret(again, true); else placeCaretAtOffset(again, offset);
+      if (offset === null) placeCaret(again, true); else placeCaretAtOffset(again, caretAfterChange(text, again.textContent ?? "", offset));
     });
   };
   const undo = useCallback(() => keepCaretThrough(() => {
@@ -297,6 +341,20 @@ function DesignerStudio({ articleId }: { articleId: string }) {
     history.current.push(articleRef.current);
     replaceContent(next, false);
   }), [replaceContent]);
+
+  /** A message about the latest change, with an Undo that takes back exactly that change. */
+  const undoableToast = (message: string) => {
+    forgetUndoNote();
+    undoNote.current = workspace.toast(message, { action: { label: "Undo", run: undo } });
+  };
+  // The keyboard belongs to the designer from the first moment: a new article is ready for
+  // its title, an existing one for reading with the arrows, Space and Page Down.
+  useFullScreenSurface(article !== null, () => {
+    const title = initial && !initial.title.trim() && window.innerWidth >= 700
+      ? canvasRef.current?.querySelector<HTMLElement>(".ct-live-page .ap-title.ap-editable") : null;
+    if (title) { title.focus({ preventScroll: true }); placeCaret(title, true); }
+    else canvasRef.current?.focus({ preventScroll: true });
+  });
 
   // ------------------------------------------------------------------ opening
   useEffect(() => {
@@ -472,6 +530,7 @@ function DesignerStudio({ articleId }: { articleId: string }) {
   const api = useMemo<DesignerApi>(() => ({
     selectedId: batchMode ? null : selectedId, select: (id) => { if (!batchMode) setSelectedId(id); },
     patchBlock, patchArticle, requestImage, requestAddBelow: batchMode ? undefined : requestAddBelow, resetKey,
+    endStep: () => { lastEdit.current = { key: "", at: 0 }; },
   }), [patchArticle, patchBlock, requestImage, requestAddBelow, resetKey, selectedId, batchMode]);
 
   // Selection is a visual editor affordance only; it never changes printed layout or saved content.
@@ -560,7 +619,7 @@ function DesignerStudio({ articleId }: { articleId: string }) {
         if (element) element.scrollIntoView({ block: "center", behavior: "smooth" });
         else scrollToPage(destinationId);
       });
-      workspace.toast(`${moving.length} ${moving.length === 1 ? "block" : "blocks"} moved to the ${direction < 0 ? "previous" : "next"} page.`, { action: { label: "Undo", run: undo } });
+      undoableToast(`${moving.length} ${moving.length === 1 ? "block" : "blocks"} moved to the ${direction < 0 ? "previous" : "next"} page.`);
     }
   }
 
@@ -616,7 +675,7 @@ function DesignerStudio({ articleId }: { articleId: string }) {
     flushEditing();
     apply((current) => ({ ...current, pages: removeBlock(current.pages, selected.block.id) }));
     setSelectedId(null);
-    workspace.toast(`${BLOCK_LABELS[selected.block.type]} removed.`, { action: { label: "Undo", run: undo } });
+    undoableToast(`${BLOCK_LABELS[selected.block.type]} removed.`);
   }
 
   function duplicateSelected() {
@@ -642,7 +701,7 @@ function DesignerStudio({ articleId }: { articleId: string }) {
       if (asked && !await confirm({ title: `Delete page ${index + 1}?`, body: "Its body content is removed, but your table of contents and outline are kept. You can undo this.", confirmLabel: "Delete page", danger: true })) return;
       flushEditing();
       apply((article) => ({ ...article, pages: deletePage(article.pages, pageId) }));
-      if (!asked) workspace.toast(`Page ${index + 1} deleted.`, { action: { label: "Undo", run: undo } });
+      if (!asked) undoableToast(`Page ${index + 1} deleted.`);
       return;
     }
     if (action === "before" || action === "after") {
@@ -692,7 +751,7 @@ function DesignerStudio({ articleId }: { articleId: string }) {
       if (result.changed) {
         replaceContent({ ...(articleRef.current ?? current), pages: result.pages });
         const added = result.pages.length - current.pages.length;
-        workspace.toast(relaidMessage ?? (added > 0 ? `Content moved onward; ${added} ${added === 1 ? "page was" : "pages were"} added.` : "Content moved to the following page."), { action: { label: "Undo", run: undo } });
+        undoableToast(relaidMessage ?? (added > 0 ? `Content moved onward; ${added} ${added === 1 ? "page was" : "pages were"} added.` : "Content moved to the following page."));
       }
       if (result.unresolved.length) workspace.toast(`Page ${result.unresolved.map((index) => index + 1).join(", ")} still has a block taller than the page. Make that image smaller or choose another proportion.`, { tone: "error" });
       return !result.unresolved.length;
@@ -789,7 +848,7 @@ function DesignerStudio({ articleId }: { articleId: string }) {
       if (mod && !event.altKey && event.code === "KeyY") { event.preventDefault(); redo(); return; }
       if (mod && event.code === "KeyS") { event.preventDefault(); void saveNow(); return; }
       if (event.key === "Escape") {
-        if (typing && target) { target.blur(); event.preventDefault(); return; }
+        if (typing && target) { target.blur(); canvasRef.current?.focus({ preventScroll: true }); event.preventDefault(); return; }
         if (batchMode) { setBatchIds(null); setSelectedId(null); event.preventDefault(); return; }
         if (selectedId) { setSelectedId(null); event.preventDefault(); }
         return;
@@ -799,7 +858,7 @@ function DesignerStudio({ articleId }: { articleId: string }) {
       const arrow = event.key === "ArrowUp" || event.key === "ArrowDown";
       const menuOpen = Boolean(addMenu || layoutMenu || pageContext || target?.closest('[role="menu"], [role="dialog"]:not(.ct-studio)'));
       const blockKeys = !typing && !menuOpen && Boolean(
-        target === document.body || target === document.documentElement ||
+        target === document.body || target === document.documentElement || target === canvasRef.current ||
         (target?.closest(".ct-live-page [data-block-id]") && !target.closest("button, a, [role=button]")) ||
         (batchMode && target?.closest('[aria-label="Move selected blocks"], [aria-label="Select blocks"]'))
       );
@@ -828,7 +887,16 @@ function DesignerStudio({ articleId }: { articleId: string }) {
             if (next) { event.preventDefault(); enterField(next, direction, caretRect()?.left ?? null); return; }
           }
         }
-        const singleLine = editable.getAttribute("contenteditable") === "plaintext-only" && editable.getAttribute("aria-multiline") !== "true";
+        const plainField = editable.getAttribute("contenteditable") === "plaintext-only";
+        const singleLine = plainField && editable.getAttribute("aria-multiline") !== "true";
+        // From a title, a heading or a caption, Tab goes on to the next field of the pages.
+        if (event.key === "Tab" && plainField) {
+          event.preventDefault();
+          const fields = liveFields(canvasRef.current);
+          const next = fields[fields.indexOf(editable) + (event.shiftKey ? -1 : 1)];
+          if (next) { next.focus(); placeCaret(next, event.shiftKey); }
+          return;
+        }
         if (event.key === "Enter" && !event.shiftKey && singleLine && !event.repeat) {
           event.preventDefault();
           const following = location.page.blocks[location.index + 1];
@@ -964,8 +1032,8 @@ function DesignerStudio({ articleId }: { articleId: string }) {
     catalogue.returnTo(from ?? { view: "library" });
   };
   // Preview shows exactly what is on screen (saved or not) and closes back into the designer.
-  const preview = () => { flushEditing(); setSelectedId(null); setBatchIds(null); setPreviewing(true); };
-  const saveLabel = { saved: "Saved", unsaved: "Unsaved changes", saving: "Saving…", offline: "Saved on this device", error: "Not saved", conflict: "Changed elsewhere" }[saveState];
+  const preview = () => { flushEditing(); canvasRef.current?.focus({ preventScroll: true }); setSelectedId(null); setBatchIds(null); setPreviewing(true); };
+  const saveLabel = { saved: "Saved", unsaved: "Unsaved changes", saving: "Saving…", offline: "Saved on this device", error: "Not saved yet", conflict: "Changed elsewhere" }[saveState];
   const overflowPages = article.pages.map((page, index) => ({ page, index, px: overflow[page.id] ?? 0 })).filter((item) => item.px > 0);
   const selectedPages = article.pages.filter((page) => selectedPageIds.includes(page.id));
   const blockForImage = imageTarget?.kind === "block" ? findBlock(article.pages, imageTarget.blockId)?.block ?? null : null;
@@ -1040,7 +1108,7 @@ function DesignerStudio({ articleId }: { articleId: string }) {
     onClose={() => setSelectedId(null)} /> : null;
 
   return <DesignerContext.Provider value={api}><FieldReveal.Provider value={fieldReveal}><Portal>
-    <div className={`ct-studio ${railOpen ? "has-rail" : ""} ${detailsOpen ? "has-details" : ""}`} role="dialog" aria-modal="true" aria-label="Article Designer">
+    <div className={`ct-studio ${railOpen ? "has-rail" : ""} ${detailsOpen ? "has-details" : ""}`} role="dialog" aria-modal="true" aria-label="Article Designer" {...(previewing ? { inert: "" } as object : {})}>
       {confirmElement}
       {topBar}
       {batchMode ? <>
@@ -1094,8 +1162,8 @@ function DesignerStudio({ articleId }: { articleId: string }) {
         const latest = await fetchArticle(catalogue.userId, article.id);
         if (latest) { serverRef.current = latest; articleRef.current = latest; setArticle(latest); setResetKey((value) => value + 1); setSaveState("saved"); clearDraft(catalogue.userId, latest.id); catalogue.articleSaved(latest); }
       }} /> : null}
-      {saveState === "error" ? <div className="ct-notice is-error" role="alert"><p>{saveError || "The article could not be saved."} Your changes are kept on this device.</p>
-        <button type="button" className="ws-button is-small" onClick={() => void saveNow()}>Try again</button></div> : null}
+      {saveState === "error" ? <div className="ct-notice is-error" role="alert"><p>{saveError || "The article could not be saved."} Your changes are kept on this device, and saving is tried again by itself.</p>
+        <button type="button" className="ws-button is-small" onClick={() => void saveNow()}>Try now</button></div> : null}
       <div className="ct-studio-body">
         {railOpen ? <aside className="ct-rail" aria-label="Pages" onKeyDown={(event) => { if (event.key === "Escape") setSelectedPageIds([]); }}>
           {selectedPages.length > 1 ? <div className="ct-row" style={{ flexWrap: "wrap", justifyContent: "center", marginBottom: 10 }}>
@@ -1121,7 +1189,7 @@ function DesignerStudio({ articleId }: { articleId: string }) {
           <button type="button" className="ct-rail-add" onClick={() => setLayoutMenu({ index: article.pages.length })}><Plus size={14} /> Add Page</button>
         </aside> : null}
         <div className="ct-format-bar">{toolbar && !toolbar.docked ? blockToolbar : batchMode ? null : <span className="ct-format-hint">Select a block to format it</span>}</div>
-        <div className={`ct-canvas ${batchMode ? "is-batch-select" : ""}`} ref={canvasRef}
+        <div className={`ct-canvas ${batchMode ? "is-batch-select" : ""}`} ref={canvasRef} tabIndex={-1}
           onMouseDownCapture={(event) => {
             if (batchMode && (event.target as HTMLElement).closest(".ct-live-page [data-block-id]")) { event.preventDefault(); event.stopPropagation(); }
           }}

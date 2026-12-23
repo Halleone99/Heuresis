@@ -57,7 +57,9 @@ rest of the app works as before.
 Saving is compare-and-swap on `updated_at`: if the same article was changed elsewhere,
 the designer keeps the local edits and offers to save them as a separate draft or to open
 the other version; nothing is overwritten silently. Edits made offline are queued by the existing offline layer and saved on
-reconnecting. An unsaved draft is also kept on the device until it reaches the server.
+reconnecting. An unsaved draft is also kept on the device until it reaches the server. A save
+the server could not do is tried again by itself after 3, 8, 20 and then every 60 seconds, and
+at once when the device is back online.
 
 ## Creating an article
 
@@ -98,9 +100,22 @@ starts a paragraph in the text below; the arrows continue into the next or previ
 block's last or first line; `/` at the start of a line (or Ctrl+/) offers a block for the
 caret's line, and Ctrl+Enter adds a text block just below it, dividing the text between whole
 lines; Backspace in an empty text block removes it; a click under the last block continues its
-text. Undo keeps the caret where it was. Pasting formatted text keeps its paragraphs, headings,
-lists, quotations, tables, bold and italic (the clipboard is parsed inertly and nothing is
-inserted as HTML); plain text is pasted exactly as it is. Empty lines are content: they keep
+text. Tab moves a list item in or out, goes to the next cell of a table and to the next field from
+a title; it never leaves the text (Escape does). While the designer or the reader is open the page
+behind it is inert (`surface.ts`): a new article starts with the caret in its title, any other with
+the pages holding the keyboard, so Space, the arrows and Page Down scroll at once.
+
+**Undo** takes back one step: a sentence, a line, a stretch of deleting, or a few seconds of typing,
+always between words (`TypingSteps` in `editing.ts`). The caret goes to the place of the change. A
+message such as "Page 2 deleted · Undo" goes away with the next change, so its button can only undo
+the change it names.
+
+Pasting formatted text keeps its paragraphs, headings, lists, quotations, tables, bold and italic
+(the clipboard is parsed inertly and nothing is inserted as HTML). Plain text written in Markdown,
+such as an answer copied from Claude or ChatGPT, is formatted at once (`pastedMarkdown.ts`); one
+Ctrl+Z gives back the plain text and Ctrl+Shift+V always pastes plain text. Other plain text is
+pasted exactly as it is, and typed text that looks like Markdown ("# 5", "> 3 kg", "---") stays the
+same text: it is stored with a backslash in front. Empty lines are content: they keep
 their space on the printed page. The words being typed are committed before the page is
 refreshed, closed or hidden.
 
