@@ -65,8 +65,8 @@ function CropEditor({ image, aspect, onChange }: { image: ImageRef; aspect: numb
         event.preventDefault();
         onChange({ focalX: Math.min(1, Math.max(0, view.x + view.w / 2 + delta[0])), focalY: Math.min(1, Math.max(0, view.y + view.h / 2 + delta[1])) });
       }}
-      tabIndex={0} role="application" aria-label="Visible part of the image. Drag the frame or use the arrow keys to choose what is shown.">
-      {url ? <img src={url} alt="" draggable={false} /> : <span className="ct-quiet">Loading image…</span>}
+      tabIndex={0} role="application" aria-label="Visible part of the picture. Drag the frame or use the arrow keys to choose what is shown.">
+      {url ? <img src={url} alt="" draggable={false} /> : <span className="ct-quiet">Loading picture…</span>}
       {image.fit === "fill" ? <div className="ct-crop-window" style={{ left: `${view.x * 100}%`, top: `${view.y * 100}%`, width: `${view.w * 100}%`, height: `${view.h * 100}%` }} /> : null}
     </div>
   </div>;
@@ -93,7 +93,7 @@ export function ImageDialog({ initial, lockedAspect, defaultAspect, caption = ""
   const aspect = lockedAspect ?? (image ? aspectValue(image.aspect, image) : 1.5);
 
   async function upload(file: File) {
-    setError(""); setBusy("Uploading the image…");
+    setError(""); setBusy("Uploading the picture…");
     try {
       const stored = await uploadCatalogueImage(catalogue.userId, file);
       setImage({ ...imageRefFrom(stored, file.name.replace(/\.[a-z0-9]+$/i, "").replace(/[-_]+/g, " ").slice(0, 120), { provider: "upload" }), aspect: defaultAspect ?? "original" });
@@ -119,7 +119,7 @@ export function ImageDialog({ initial, lockedAspect, defaultAspect, caption = ""
   }
 
   async function useResult(result: CommonsResult) {
-    setError(""); setBusy("Downloading the image from Wikimedia Commons…");
+    setError(""); setBusy("Downloading the picture from Wikimedia Commons…");
     try {
       const blob = await downloadCommonsImage(result);
       setBusy("Saving a copy to your Catalogue…");
@@ -134,24 +134,24 @@ export function ImageDialog({ initial, lockedAspect, defaultAspect, caption = ""
   const attribution = image?.attribution ?? null;
   const setAttribution = (value: Partial<Attribution>) => patch({ attribution: { provider: attribution?.provider ?? "upload", ...attribution, ...value } });
 
-  return <Dialog title={title ?? (step === "adjust" ? "Image" : "Add Image")} onClose={() => { if (!busy) onClose(); }} wide="xl" label={title ?? "Image"}
+  return <Dialog title={title ?? (step === "adjust" ? "Picture" : "Add picture")} onClose={() => { if (!busy) onClose(); }} wide="xl" label={title ?? "Picture"}
     actions={step === "adjust" && image ? <>
       {!initial || initial.path !== image.path ? <button type="button" className="ws-button is-quiet ct-actions-left" onClick={() => { setStep("source"); }}><ArrowLeft size={14} /> Choose another</button>
-        : <button type="button" className="ws-button is-quiet ct-actions-left" onClick={() => { setStep("source"); }}>Replace image</button>}
+        : <button type="button" className="ws-button is-quiet ct-actions-left" onClick={() => { setStep("source"); }}>Replace picture</button>}
       <button type="button" className="ws-button" onClick={onClose}>Cancel</button>
       <button type="button" className="ws-button is-primary" onClick={() => onApply(image, showCaption ? text : undefined)}>{initial ? "Apply" : "Insert"}</button>
     </> : undefined}>
     {busy ? <div className="ct-busy" role="status"><span className="ws-spinner" /> {busy}</div> : null}
     {step === "source" && !busy ? <>
-      <Segmented label="Image source" value={tab} onChange={setTab} options={[{ value: "upload", label: "Upload image" }, { value: "search", label: "Search images" }]} />
+      <Segmented label="Picture source" value={tab} onChange={setTab} options={[{ value: "upload", label: "Upload" }, { value: "search", label: "Search" }]} />
       {tab === "upload" ? <div className={`ct-dropzone ${dragging ? "is-over" : ""}`}
         onDragOver={(event) => { event.preventDefault(); setDragging(true); }} onDragLeave={() => setDragging(false)}
         onDrop={(event) => { event.preventDefault(); setDragging(false); const file = event.dataTransfer.files?.[0]; if (file) void upload(file); }}>
         <ImageUp size={26} strokeWidth={1.3} />
-        <p>Drop an image here, or</p>
+        <p>Drop a picture here, or</p>
         <button type="button" className="ws-button is-primary" onClick={() => fileInput.current?.click()}>Choose a file</button>
         <small>JPEG, PNG, WebP, GIF or AVIF · up to 20 MB</small>
-        <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif" hidden aria-label="Image file"
+        <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif" hidden aria-label="Picture file"
           onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void upload(file); }} />
       </div> : <div className="ct-commons">
         <form className="ct-commons-search" onSubmit={(event) => { event.preventDefault(); void runSearch(); }}>
@@ -159,7 +159,7 @@ export function ImageDialog({ initial, lockedAspect, defaultAspect, caption = ""
             <input autoFocus type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Teutoburg Forest, Magna Carta, Baltic coast…" aria-label="Search Wikimedia Commons" /></label>
           <button type="submit" className="ws-button is-primary" disabled={!query.trim()}>Search</button>
         </form>
-        <p className="ct-quiet ct-commons-note">Openly licensed images from Wikimedia Commons. The licence and author are kept with the image and can be printed under it.</p>
+        <p className="ct-quiet ct-commons-note">Openly licensed pictures from Wikimedia Commons. The licence and author are kept with the picture and can be printed under it.</p>
         {chosen ? <div className="ct-commons-chosen">
           <img src={chosen.thumbUrl} alt="" />
           <div>
@@ -173,7 +173,7 @@ export function ImageDialog({ initial, lockedAspect, defaultAspect, caption = ""
             <div className="ct-row">
               <button type="button" className="ws-button" onClick={() => setChosen(null)}><ArrowLeft size={14} /> Results</button>
               <a className="ws-button" href={chosen.pageUrl} target="_blank" rel="noreferrer"><ExternalLink size={14} /> Source page</a>
-              <button type="button" className="ws-button is-primary" onClick={() => void useResult(chosen)}>Use this image</button>
+              <button type="button" className="ws-button is-primary" onClick={() => void useResult(chosen)}>Use this picture</button>
             </div>
           </div>
         </div> : results ? results.length ? <>
@@ -184,7 +184,7 @@ export function ImageDialog({ initial, lockedAspect, defaultAspect, caption = ""
             </button></li>)}
           </ul>
           {nextOffset !== null ? <button type="button" className="ws-button ct-more" onClick={() => void runSearch(nextOffset)}>More results</button> : null}
-        </> : <p className="ct-quiet">No openly licensed images found. Try other words.</p> : null}
+        </> : <p className="ct-quiet">No openly licensed pictures found. Try other words.</p> : null}
       </div>}
     </> : null}
     {step === "adjust" && image && !busy ? <div className="ct-adjust">
@@ -199,7 +199,7 @@ export function ImageDialog({ initial, lockedAspect, defaultAspect, caption = ""
           </Field> : null}
           <Field label="Framing">
             <Segmented label="Framing" value={image.fit} onChange={(fit) => patch({ fit })} options={[
-              { value: "fill", label: "Fill the frame" }, { value: "fit", label: "Show whole image" },
+              { value: "fill", label: "Fill the frame" }, { value: "fit", label: "Show whole picture" },
             ]} />
           </Field>
           <Field label={`Zoom · ${Math.round(image.zoom * 100)}%`}>
@@ -211,7 +211,7 @@ export function ImageDialog({ initial, lockedAspect, defaultAspect, caption = ""
       </div>
       <div className="ct-adjust-side">
         <div className={`ct-adjust-preview ap-colour-warm`}><ImageFrame image={image} aspect={aspect} /></div>
-        {showCaption ? <Field label="Caption"><textarea rows={2} maxLength={600} value={text} onChange={(event) => setText(event.target.value)} placeholder="Shown under the image" /></Field> : null}
+        {showCaption ? <Field label="Caption"><textarea rows={2} maxLength={600} value={text} onChange={(event) => setText(event.target.value)} placeholder="Shown under the picture" /></Field> : null}
         <Field label="Description" hint="Read aloud by screen readers; not printed."><input maxLength={300} value={image.alt} onChange={(event) => patch({ alt: event.target.value })} /></Field>
         <fieldset className="ct-attribution">
           <legend>Credit</legend>

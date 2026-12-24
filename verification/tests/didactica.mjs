@@ -136,7 +136,8 @@ const scenarios = [
       await page.keyboard.type(" Mein Ziel: drei Vorschläge machen.");
       await page.locator(".ct-block-toolbar [aria-label='More block actions']").click();
       await page.getByRole("menuitem", { name: "Add block below" }).click();
-      await page.locator(".ct-add-menu button", { hasText: "Writing lines" }).click();
+      await page.locator(".ct-add-menu button", { hasText: "Divider" }).click();
+      await page.locator(".ct-versions button", { hasText: "Writing lines" }).click();
       await page.waitForTimeout(500);
       await shot(page, "04-german-preparation-edited");
       // The added lines are more than page 1 holds: what follows goes on on the next page by itself.

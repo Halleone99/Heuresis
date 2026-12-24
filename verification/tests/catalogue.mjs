@@ -270,8 +270,8 @@ const scenarios = {
       await page.getByRole("menuitem", { name: "Edit collection" }).click();
       await page.getByRole("button", { name: index ? "Edit illustration" : "Choose illustration" }).click();
       const imageDialog = page.getByRole("dialog", { name: "Collection illustration" });
-      if (index) await imageDialog.getByRole("button", { name: "Replace image" }).click();
-      await imageDialog.getByLabel("Image file").setInputFiles({ name: `illustration-${index}.png`, mimeType: "image/png", buffer: file });
+      if (index) await imageDialog.getByRole("button", { name: "Replace picture" }).click();
+      await imageDialog.getByLabel("Picture file").setInputFiles({ name: `illustration-${index}.png`, mimeType: "image/png", buffer: file });
       await imageDialog.locator(".ct-crop-image img").waitFor();
       await imageDialog.getByRole("button", { name: /^(Insert|Apply)$/ }).click();
       await page.getByRole("button", { name: "Save collection" }).click();
@@ -410,11 +410,10 @@ const scenarios = {
     await page.locator(".ct-bar-title").fill("Page Management");
     await typeInto(page, ".ct-page-slot .ap-text .ap-text-body", "Page one text.");
     await page.waitForTimeout(300);
-    await page.click(".ct-add-page");
-    check(await page.locator(".ct-layout-menu button").count() === 8, "Add Page offers eight page layouts (contents and section included)");
-    await page.locator('.ct-layout-menu button:has(strong:text-is("Text"))').click();
+    check(await page.locator(".ct-next-page button").count() === 4, "the next page is one of four: text, picture, contents, cover");
+    await page.locator('.ct-next-page button:has(span:text-is("Text"))').click();
     await page.waitForTimeout(300);
-    check(await page.locator(".ct-page-slot").count() === 2, "Add Page adds a second A4 page");
+    check(await page.locator(".ct-page-slot").count() === 2, "it adds a second A4 page");
     const menu = async (index, item) => {
       await page.locator(".ct-page-tools").nth(index).locator(".ct-menu-trigger").click();
       await page.locator(`.ct-menu-list button:has-text("${item}")`).click();
@@ -543,8 +542,8 @@ const scenarios = {
     await createBlank(page);
     await page.locator(".ct-bar-title").fill("Illustrated");
     await page.locator(".ct-page-tools .ct-add-block").first().click();
-    await page.locator('.ct-add-menu button:has-text("Image")').first().click();
-    await page.locator('input[aria-label="Image file"]').setInputFiles({ name: "forest.png", mimeType: "image/png", buffer: PICTURE });
+    await page.locator('.ct-add-menu button:has-text("Picture")').first().click();
+    await page.locator('input[aria-label="Picture file"]').setInputFiles({ name: "forest.png", mimeType: "image/png", buffer: PICTURE });
     await page.waitForSelector(".ct-crop-image img", { timeout: 20000 });
     await page.locator('.ct-chips button:has-text("Square")').click();
     await page.locator('input[aria-label="Zoom"]').fill("2");
@@ -573,8 +572,8 @@ const scenarios = {
     check(true, "after reloading, the designer reopens with the image");
     // Adjust again later: the crop is editable, not baked in.
     await page.locator(".ct-page-slot .ap-image").click();
-    await page.locator('.ct-block-toolbar button:has-text("Adjust image")').click();
-    await page.locator('.ct-segmented button:has-text("Show whole image")').click();
+    await page.locator('.ct-block-toolbar button:has-text("Adjust picture")').click();
+    await page.locator('.ct-segmented button:has-text("Show whole picture")').click();
     await page.locator('.ct-dialog button:has-text("Apply")').click();
     await waitSaved(page);
     [row] = await articles();
@@ -592,8 +591,8 @@ const scenarios = {
     await openCatalogue(page);
     await createBlank(page);
     await page.locator(".ct-page-tools .ct-add-block").first().click();
-    await page.locator('.ct-add-menu button:has-text("Image")').first().click();
-    await page.locator('.ct-segmented button:has-text("Search images")').click();
+    await page.locator('.ct-add-menu button:has-text("Picture")').first().click();
+    await page.locator('.ct-segmented button:has-text("Search")').click();
     await page.fill('input[aria-label="Search Wikimedia Commons"]', "Kalkriese");
     await page.keyboard.press("Enter");
     await page.waitForSelector(".ct-commons-grid li");
@@ -603,7 +602,7 @@ const scenarios = {
     check(/CC BY-SA 4\.0/.test(await page.locator(".ct-commons-grid").innerText()), "each result shows its licence");
     await page.locator(".ct-commons-grid button").first().click();
     check(/A\. Photographer/.test(await page.locator(".ct-commons-chosen").innerText()), "the author is shown before choosing");
-    await page.locator('button:has-text("Use this image")').click();
+    await page.locator('button:has-text("Use this picture")').click();
     await page.waitForSelector(".ct-crop-image img", { timeout: 20000 });
     await page.locator('.ct-dialog button:has-text("Insert")').click();
     await page.waitForTimeout(600);
@@ -716,8 +715,7 @@ const scenarios = {
     await createBlank(page);
     await page.locator(".ct-bar-title").fill("Reading Comfort");
     await typeInto(page, ".ct-page-slot .ap-text .ap-text-body", "A paragraph meant to be read slowly, in a quiet place.");
-    await page.click(".ct-add-page");
-    await page.locator('.ct-layout-menu button:has(strong:text-is("Text"))').click();
+    await page.locator('.ct-next-page button:has(span:text-is("Text"))').click();
     await waitSaved(page);
     await page.locator(".ct-bar-back").click();
     await openIndependent(page);
@@ -1097,8 +1095,8 @@ scenarios["a page that was too full is pointed out; empty picture frames are lef
   const long = ["An opening paragraph.", "The road went on. " + Array.from({ length: 110 }, (_, i) => `Mile ${i + 1} along the coast, with the tide coming in.`).join(" ")].join("\n");
   await overfill(page, long);
   // A page layout with an empty picture frame
-  await page.click(".ct-add-page");
-  await page.locator('.ct-layout-menu button:has(strong:text-is("Picture beside text"))').click();
+  await page.locator('.ct-next-page button:has(span:text-is("Picture"))').click();
+  await page.locator('.ct-versions button:text-is("Beside text")').click();
   await page.waitForTimeout(500);
   const ratio = await page.locator(".ct-page-slot .ap-image-text .ap-frame.is-empty").last().evaluate((el) => { const r = el.getBoundingClientRect(); return r.width / r.height; });
   check(Math.abs(ratio - 0.8) < 0.02, `the layout proposes a tall 4:5 frame (${ratio.toFixed(2)})`);
@@ -1178,7 +1176,7 @@ scenarios["acceptance: an essay from Word becomes an illustrated four-page artic
     const frame = page.locator(".ct-page-slot .ap-add-image").first();
     await frame.scrollIntoViewIfNeeded();
     await frame.click();
-    await page.locator('input[aria-label="Image file"]').setInputFiles({ name: picture.name, mimeType: "image/png", buffer: picture.bytes });
+    await page.locator('input[aria-label="Picture file"]').setInputFiles({ name: picture.name, mimeType: "image/png", buffer: picture.bytes });
     await page.waitForSelector(".ct-crop-image img", { timeout: 20000 });
     if (picture.caption) await page.locator(".ct-dialog textarea").first().fill(picture.caption);
     await page.locator('.ct-dialog button:has-text("Insert"), .ct-dialog button:has-text("Apply")').first().click();

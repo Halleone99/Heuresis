@@ -13,15 +13,12 @@ import {
  */
 export type CompositionId = "text" | "section" | "picture-text" | "picture-beside" | "full-picture" | "quotation" | "cover" | "contents";
 
-export const COMPOSITIONS: Array<{ id: CompositionId; label: string; description: string }> = [
-  { id: "text", label: "Text", description: "Running text, ready to write in." },
-  { id: "contents", label: "Table of contents", description: "An automatically generated contents page; choose from three styles." },
-  { id: "section", label: "New section", description: "A section heading and introduction, then text with a drop initial." },
-  { id: "picture-text", label: "Picture above text", description: "A wide picture with its caption, then two columns of text." },
-  { id: "picture-beside", label: "Picture beside text", description: "A tall picture with the text running beside it." },
-  { id: "full-picture", label: "Full-page picture", description: "One large picture and its caption." },
-  { id: "quotation", label: "Quotation and text", description: "A pull quotation, then two columns of text." },
-  { id: "cover", label: "Cover", description: "The title with a framed picture." },
+/** The four kinds of page, each with its layouts; the first layout is the one a new page starts with. */
+export const PAGE_KINDS: ReadonlyArray<{ id: "text" | "picture" | "contents" | "cover"; label: string; layouts: ReadonlyArray<{ id: CompositionId; label: string }> }> = [
+  { id: "text", label: "Text", layouts: [{ id: "text", label: "Plain" }, { id: "section", label: "New section" }, { id: "quotation", label: "With quotation" }] },
+  { id: "picture", label: "Picture", layouts: [{ id: "picture-text", label: "Above text" }, { id: "picture-beside", label: "Beside text" }, { id: "full-picture", label: "Full page" }] },
+  { id: "contents", label: "Contents", layouts: [{ id: "contents", label: "Contents" }] },
+  { id: "cover", label: "Cover", layouts: [{ id: "cover", label: "Cover" }] },
 ];
 
 const text = (extra: Partial<TextBlock> = {}): TextBlock => ({ ...(newBlock("text") as TextBlock), ...extra });

@@ -1,16 +1,17 @@
 import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import {
-  AlignCenter, AlignJustify, AlignLeft, ArrowDown, ArrowLeft, ArrowUp, Bold, BookOpenCheck, ChevronDown, ChevronsDown, ChevronsUp,
-  Columns2, Copy, Crop, Eye, FileDown, Heading, ImagePlus, Info, Italic, List, ListOrdered, ListPlus, Minus, MoreHorizontal, PanelLeft,
-  Lightbulb, MessageSquare, Scale, Pencil, Table as TableIcon, BookOpen, CheckCircle, Plus, Quote, Redo2, Rows3, Square, Trash2, Type, Undo2, X,
+  AlignCenter, AlignJustify, AlignLeft, ArrowDown, ArrowLeft, ArrowUp, Bold, ChevronDown, ChevronsDown, ChevronsUp,
+  Columns2, Copy, Crop, Eye, FileDown, Heading, ImagePlus, Info, Italic, List, ListOrdered, ListPlus, MoreHorizontal, PanelLeft,
+  Pencil, Table as TableIcon, Plus, Redo2, Square, Trash2, Undo2, X,
 } from "lucide-react";
 import {
   BLOCK_LABELS, COLOUR_PRESETS, LIMITS, PAGE_HEIGHT_PX, PAGE_WIDTH_PX, TYPOGRAPHY_PRESETS, articleTitle, continuesPage, deletePage, deletePagesPreservingContents, duplicatePage, findBlock,
   insertBlock, insertPage, isCoverPage, pageHasContent, movePage, newBlock, newPage, pageNavigationName, removeBlock, stableJson, uid, updateBlock, withPageFlow,
   type Block, type BlockType, type CatalogueArticle, type ImageRef, type Spacing,
 } from "../../lib/catalogue/model";
-import { COMPOSITIONS, compositionBlocks, type CompositionId } from "../../lib/catalogue/compositions";
+import { CONTENTS_STYLES, COVER_STYLES, blockInVersion, blockVersions, pageInVersion, pageVersions, type AddableBlock } from "../../lib/catalogue/adding";
+import { compositionBlocks, type CompositionId } from "../../lib/catalogue/compositions";
 import { coverFrameAspect } from "../../lib/catalogue/presets";
 import { blocksFromClipboard, blocksToClipboard, blocksToText, copySpan, deleteSpan, isFixed, kindOf, pasteBlocks, turnInto, withNewIds, type BlockKind, type WritingPlace } from "../../lib/catalogue/editBlocks";
 import { uploadCatalogueImage } from "../../lib/catalogue/media";
@@ -19,6 +20,7 @@ import { ConflictError, catalogueError, createArticle, fetchArticle, updateArtic
 import { CALLOUTS, CALLOUT_VARIANTS, editorToMarkdown, inlinePlain, markdownToEditorHtml, type CalloutVariant } from "../../lib/noteFormat";
 import { Portal, useConfirm } from "../workspace/ui";
 import { useWorkspace } from "../workspace/WorkspaceContext";
+import { AddBlockMenu, AddPageMenu, FindBlockMenu, NextPage, VersionBar } from "./AddMenus";
 import { ArticlePageView, ContentsLinks, DesignerContext, type DesignerApi } from "./ArticlePage";
 import { FieldReveal, type FieldRevealApi, type OptionalField } from "./ArticlePage";
 import { ArticleReader } from "./ArticleReader";
@@ -36,7 +38,6 @@ import { useFullScreenSurface } from "./surface";
 import { commitTyping, measuringAsPrinted, showCaret, textOf, usePageFlow } from "./usePageFlow";
 import { showHeading, usePlace, useZoom, type Spot } from "./usePlace";
 import { VolumeDialog } from "./VolumeView";
-import { PenLine, Tags } from "lucide-react";
 import { LINES_RANGE, PAGES_FORMAT, SHEET_LOOKS, articleIndents, pagesFormat, sheetLook, withParagraphIndent, withSheetLook, type DetailItem, type SheetLook } from "../../lib/catalogue/model";
 import { SaveTemplateButton } from "./DidacticaCreate";
 
@@ -118,27 +119,14 @@ function clearDraft(userId: string, id: string) {
   try { localStorage.removeItem(draftKey(userId, id)); } catch { /* optional */ }
 }
 
-const BLOCK_ICONS: Record<BlockType, ReactNode> = {
-  text: <Type size={15} />, heading: <Heading size={15} />, image: <ImagePlus size={15} />, "image-text": <Columns2 size={15} />,
-  contents: <ListOrdered size={15} />, quote: <Quote size={15} />, divider: <Minus size={15} />, caption: <Rows3 size={15} />, cover: <BookOpenCheck size={15} />,
-  details: <Tags size={15} />, unknown: <Info size={15} />,
-};
-type AddableBlock = BlockType | "table" | "subheading" | "space" | "lines" | `callout-${CalloutVariant}`;
 type PageAction = "before" | "after" | "duplicate" | "up" | "down" | "delete" | "rename" | "own" | "continue";
 /** How a page begins: on its own, as the continuation of the page before it, or as the first page. */
 type PageStart = "own" | "flow" | "first";
 function pageStart(pages: CatalogueArticle["pages"], index: number): PageStart {
   return index < 1 || isCoverPage(pages[index]) || isCoverPage(pages[index - 1]) ? "first" : continuesPage(pages, index) ? "flow" : "own";
 }
-const CALLOUT_ICONS: Record<CalloutVariant, ReactNode> = { example: <BookOpen size={15} />, rule: <Scale size={15} />, comment: <MessageSquare size={15} />, correction: <CheckCircle size={15} />, tip: <Lightbulb size={15} /> };
 /** Three columns, the heading and two rows. */
 const EMPTY_TABLE = ["|  |  |  |", "| --- | --- | --- |", "|  |  |  |", "|  |  |  |"].join("\n");
-const ADDABLE: AddableBlock[] = ["text", "heading", "subheading", "table", "image", "image-text", "contents", "quote", "divider", "space", "lines", "caption", "details", "cover"];
-const ADDABLE_NAMES: Partial<Record<AddableBlock, string>> = { table: "Table", space: "Space", subheading: "Subheading", lines: "Writing lines" };
-function addableLabel(type: AddableBlock) { return ADDABLE_NAMES[type] ?? BLOCK_LABELS[type as BlockType]; }
-function addableIcon(type: AddableBlock) {
-  return type === "table" ? <TableIcon size={14} /> : type === "space" ? <Rows3 size={14} /> : type === "subheading" ? <Heading size={14} /> : type === "lines" ? <PenLine size={14} /> : BLOCK_ICONS[type as BlockType];
-}
 
 type ImageTarget = { kind: "block"; blockId: string } | { kind: "cover" };
 
@@ -201,6 +189,12 @@ function DesignerStudio({ articleId }: { articleId: string }) {
   const [revealed, setRevealed] = useState<string[]>([]);
   useEffect(() => { setRevealed((keys) => keys.filter((key) => key.startsWith(`${selectedId}:`))); }, [selectedId]);
   useEffect(() => {
+    setFresh((current) => {
+      if (!current || ("blockId" in current ? current.blockId === selectedId : !selectedId)) return current;
+      return "pageId" in current && articleRef.current && findBlock(articleRef.current.pages, selectedId!)?.page.id === current.pageId ? current : null;
+    });
+  }, [selectedId]);
+  useEffect(() => {
     const id = startedText.current;
     if (!id || selectedId === id) return;
     if (selectedId === null && document.activeElement?.closest("[data-block-id]")?.getAttribute("data-block-id") === id) return;
@@ -226,9 +220,11 @@ function DesignerStudio({ articleId }: { articleId: string }) {
       if (target) { target.focus(); placeCaret(target, true); }
     });
   };
-  const [addMenu, setAddMenu] = useState<{ pageId: string; index: number; quick?: { x: number; y: number; source: HTMLElement }; split?: CaretSplit } | null>(null);
+  const [addMenu, setAddMenu] = useState<{ pageId: string; index: number; anchor?: HTMLElement | null; quick?: { x: number; y: number; source: HTMLElement }; split?: CaretSplit } | null>(null);
+  /** The block or page just added: its versions are offered on the page until something else is selected. */
+  const [fresh, setFresh] = useState<{ blockId: string } | { pageId: string; layout: CompositionId } | null>(null);
   const [volumeDialog, setVolumeDialog] = useState(false);
-  const [layoutMenu, setLayoutMenu] = useState<{ index: number } | null>(null);
+  const [layoutMenu, setLayoutMenu] = useState<{ anchor: HTMLElement } | null>(null);
   const [pageContext, setPageContext] = useState<{ pageId: string; x: number; y: number } | null>(null);
   const [pageRename, setPageRename] = useState<{ pageId: string; name: string } | null>(null);
   const [previewing, setPreviewing] = useState(false);
@@ -609,10 +605,10 @@ function DesignerStudio({ articleId }: { articleId: string }) {
   }, []);
   const requestImage = useCallback((blockId: string) => setImageTarget({ kind: "block", blockId }), []);
 
-  const requestAddBelow = useCallback((blockId: string) => {
+  const requestAddBelow = useCallback((blockId: string, anchor: HTMLElement | null) => {
     const current = articleRef.current;
     const location = current && findBlock(current.pages, blockId);
-    if (location && !isCoverPage(location.page)) setAddMenu({ pageId: location.page.id, index: location.index + 1 });
+    if (location && !isCoverPage(location.page)) setAddMenu({ pageId: location.page.id, index: location.index + 1, anchor });
   }, []);
 
   const api = useMemo<DesignerApi>(() => ({
@@ -715,8 +711,10 @@ function DesignerStudio({ articleId }: { articleId: string }) {
     }
   }
 
-  const addBlock = (type: AddableBlock, pageId: string, index: number, split?: CaretSplit) => {
+  /** fromMenu: chosen with the mouse in the Add block menu, where the version is chosen next. */
+  const addBlock = (type: AddableBlock, pageId: string, index: number, split?: CaretSplit, fromMenu = false) => {
     setAddMenu(null);
+    setFresh(null);
     let current = articleRef.current;
     if (!current) return;
     if (type === "cover") {
@@ -731,7 +729,6 @@ function DesignerStudio({ articleId }: { articleId: string }) {
     }
     if (type === "table") {
       // A table is part of a text: of the one at the caret, or of a new one.
-      setAddMenu(null);
       flushEditing();
       const latest = articleRef.current;
       const own = split && latest ? findBlock(latest.pages, split.blockId)?.block : null;
@@ -773,11 +770,14 @@ function DesignerStudio({ articleId }: { articleId: string }) {
         : { ...page, blocks: [...page.blocks.slice(0, at.index), ...replacement, ...page.blocks.slice(at.index + 1)] }) });
     } else apply((article) => ({ ...article, pages: insertBlock(article.pages, pageId, index, block) }));
     setSelectedId(block.id);
+    // A divider has nothing to type in. From the menu it stays selected, with its versions;
+    // from the keyboard writing goes on in the text after it.
+    const stays = block.type === "divider" && fromMenu;
+    if (blockVersions(block) && (block.type !== "divider" || stays)) setFresh({ blockId: block.id });
     if (type === "image" || type === "image-text") setImageTarget({ kind: "block", blockId: block.id });
-    else window.requestAnimationFrame(() => {
+    else if (!stays) window.requestAnimationFrame(() => {
       const target = canvasRef.current?.querySelector<HTMLElement>(`[data-block-id="${block.id}"] ${type.startsWith("callout-") || type === "text" ? ".ap-text-body.ap-editable" : type === "heading" || type === "subheading" ? ".ap-section-title.ap-editable" : ".ap-editable"}`);
       if (target) { target.focus(); return; }
-      // A divider or a space has nothing to type in: writing continues in the text after it.
       const element = canvasRef.current?.querySelector<HTMLElement>(`.ct-live-page [data-block-id="${block.id}"]`);
       const next = element ? liveFields(canvasRef.current).find((field) => !element.contains(field) && Boolean(element.compareDocumentPosition(field) & Node.DOCUMENT_POSITION_FOLLOWING)) : null;
       if (next) { next.focus(); placeCaret(next, false); }
@@ -890,7 +890,7 @@ function DesignerStudio({ articleId }: { articleId: string }) {
         const added = (articleRef.current?.pages.length ?? before) - before;
         undoableToast(options.message ?? (added > 0 ? `Content moved onward; ${added} ${added === 1 ? "page was" : "pages were"} added.` : "Content moved to the following page."));
       }
-      if (result.unresolved.length) workspace.toast(`Page ${result.unresolved.map((index) => index + 1).join(", ")} still has a block taller than the page. Make that image smaller or choose another proportion.`, { tone: "error" });
+      if (result.unresolved.length) workspace.toast(`Page ${result.unresolved.map((index) => index + 1).join(", ")} still has a block taller than the page. Make that picture smaller or choose another proportion.`, { tone: "error" });
       return result.ok;
     } catch (error) {
       workspace.toast(catalogueError(error), { tone: "error" });
@@ -922,13 +922,24 @@ function DesignerStudio({ articleId }: { articleId: string }) {
     if (!sheetLook(current) || current.pages.length > 1) await flow(fromIndex); else await refit((article) => article);
   };
 
-  function addPageWithLayout(id: CompositionId, index: number) {
+  /** A page that begins with words is ready for them at once; any other shows its first block. */
+  function beginPage(pageId: string) {
+    const first = articleRef.current?.pages.find((page) => page.id === pageId)?.blocks[0];
+    if (!first) return;
+    setSelectedId(first.id);
+    window.requestAnimationFrame(() => {
+      scrollToPage(pageId);
+      if (first.type !== "text" && first.type !== "heading" && first.type !== "quote") return;
+      canvasRef.current?.querySelector<HTMLElement>(`.ct-live-page [data-block-id="${first.id}"] ${first.type === "heading" ? ".ap-section-title" : ""}.ap-editable`)?.focus({ preventScroll: true });
+    });
+  }
+  function addPageWithLayout(layout: CompositionId) {
     setLayoutMenu(null);
-    const blocks = compositionBlocks(id);
-    const page = newPage(blocks);
-    apply((current) => ({ ...current, pages: insertPage(current.pages, index, page) }));
-    setSelectedId(blocks[0]?.id ?? null);
-    window.requestAnimationFrame(() => scrollToPage(page.id));
+    flushEditing();
+    const page = newPage(compositionBlocks(layout));
+    apply((current) => ({ ...current, pages: insertPage(current.pages, current.pages.length, page) }));
+    setFresh({ pageId: page.id, layout });
+    beginPage(page.id);
   }
 
   /** Puts the caret at a place in a text block and goes on writing there. */
@@ -970,6 +981,38 @@ function DesignerStudio({ articleId }: { articleId: string }) {
     changeBlocks(turnInto(split && !further ? latest.pages : pages, split ? blockId : id, kind, split ? { before: split.before, lines: rest?.before ?? split.lines, after: rest?.after ?? split.after } : undefined), record);
   };
   headingAtCaretRef.current = (blockId) => convert(blockId, "heading", false);
+
+  /** Another version of the block or the page that was just added; what is written in it stays. */
+  const changeVersion = (value: string) => {
+    commitTyping(canvasRef.current);
+    const latest = articleRef.current;
+    if (!latest || !fresh) return;
+    if ("pageId" in fresh) {
+      const page = latest.pages.find((item) => item.id === fresh.pageId);
+      if (!page || !pageVersions(page, fresh.layout)) return;
+      const next = pageInVersion(page, value);
+      apply((current) => ({ ...current, pages: current.pages.map((item) => item.id === page.id ? next : item) }));
+      if (next.blocks[0]?.id === page.blocks[0]?.id) return;
+      setFresh({ pageId: page.id, layout: value as CompositionId });
+      beginPage(page.id);
+      return;
+    }
+    const block = findBlock(latest.pages, fresh.blockId)?.block;
+    if (!block) return;
+    if (block.type === "heading") { convert(block.id, value as "heading" | "subheading"); return; }
+    const next = blockInVersion(block, value);
+    apply((current) => ({ ...current, pages: current.pages.map((page) => page.blocks.some((item) => item.id === block.id)
+      ? { ...page, blocks: page.blocks.flatMap((item) => item.id === block.id ? next : [item]) } : page) }));
+    if (next[0].type !== block.type) setResetKey((current) => current + 1);
+  };
+  const removeFreshPage = (pageId: string) => {
+    setFresh(null);
+    setSelectedId(null);
+    flushEditing();
+    // Nothing is written on it, so it simply goes (deletePage would keep a table of contents).
+    apply((current) => { const pages = current.pages.filter((page) => page.id !== pageId); return { ...current, pages: pages.length ? pages : [newPage()] }; });
+    undoableToast("Page removed.");
+  };
 
   // ------------------------------------------------------------------ text over several blocks, and the clipboard
   const contentOfBlock = useCallback((blockId: string) => textOf(articleRef.current)(blockId), []);
@@ -1409,6 +1452,17 @@ function DesignerStudio({ articleId }: { articleId: string }) {
   const nextPage = article.pages[batchSourceIndex + 1];
   const batchAllPage = batchSource ?? article.pages.find((page) => page.id === currentPage);
   const look = sheetLook(article);
+  const freshBlock = fresh && "blockId" in fresh && !batchMode ? findBlock(article.pages, fresh.blockId) : null;
+  /** The versions of what was just added, on the page it stands on. */
+  const versionsOn = (page: CatalogueArticle["pages"][number], index: number) => {
+    if (freshBlock?.page.id === page.id) {
+      const versions = blockVersions(freshBlock.block);
+      return versions ? <VersionBar versions={versions} blockId={freshBlock.block.id} removeLabel="Remove this block" onPick={changeVersion} onRemove={() => void removeSelected()} /> : null;
+    }
+    if (batchMode || !fresh || !("pageId" in fresh) || fresh.pageId !== page.id) return null;
+    const versions = pageVersions(page, fresh.layout);
+    return versions ? <VersionBar versions={versions} removeLabel={`Remove page ${index + 1}`} onPick={changeVersion} onRemove={() => removeFreshPage(page.id)} /> : null;
+  };
   const topBar = <header className="ct-studio-bar">
     <button type="button" className="ct-bar-back" onClick={back} aria-label="Back to Catalogue"><ArrowLeft size={17} /><span>Catalogue</span></button>
     <button type="button" className={`ws-icon-button ct-rail-toggle ${railOpen ? "is-on" : ""}`} aria-label={railOpen ? "Hide pages" : "Show pages"} aria-pressed={railOpen} onClick={() => setRailOpen((value) => !value)}><PanelLeft size={16} /></button>
@@ -1474,7 +1528,7 @@ function DesignerStudio({ articleId }: { articleId: string }) {
     onDelete={() => void removeSelected()}
     onDuplicate={duplicateSelected}
     onImage={() => setImageTarget({ kind: "block", blockId: selected.block.id })}
-    onAdd={() => setAddMenu({ pageId: selected.page.id, index: selected.index + 1 })}
+    onAdd={() => requestAddBelow(selected.block.id, canvasRef.current?.querySelector<HTMLElement>(`.ct-live-page [data-block-id="${selected.block.id}"] .ap-inline-add`) ?? null)}
     fields={optionalFields(selected.block, article, selected.pageIndex).filter(({ field }) => !fieldReveal.shown(selected.block.id, field))}
     onReveal={(field) => revealField(selected.block.id, field)}
     onClose={() => setSelectedId(null)} /> : null;
@@ -1560,7 +1614,7 @@ function DesignerStudio({ articleId }: { articleId: string }) {
               <div className="ct-menu"><button type="button" className="ws-icon-button ct-menu-trigger" aria-label={`Page ${index + 1} actions`} aria-haspopup="menu" aria-expanded={pageContext?.pageId === page.id} onClick={(event) => { event.stopPropagation(); const row = event.currentTarget.closest("li")?.getBoundingClientRect() ?? event.currentTarget.getBoundingClientRect(); setPageContext({ pageId: page.id, x: row.right + 8, y: event.currentTarget.getBoundingClientRect().top }); }}><MoreHorizontal size={16} /></button></div>
             </li>)}
           </ol>
-          <button type="button" className="ct-rail-add" onClick={() => setLayoutMenu({ index: article.pages.length })}><Plus size={14} /> Add Page</button>
+          <button type="button" className="ct-rail-add" onClick={(event) => setLayoutMenu({ anchor: event.currentTarget })}><Plus size={14} /> Add page</button>
         </aside> : null}
         <div className="ct-format-bar">{toolbar && !toolbar.docked ? blockToolbar : batchMode ? null : <span className="ct-format-hint">Select a block to format it</span>}</div>
         <div className={`ct-canvas ${batchMode ? "is-batch-select" : ""} ${span.spanning ? "is-spanning" : ""}`} ref={canvasRef} tabIndex={-1}
@@ -1574,6 +1628,11 @@ function DesignerStudio({ articleId }: { articleId: string }) {
             flushEditing();
             flushSync(() => { setSelectedId(block); if (slot) setCurrentPage(slot); });
             void clipboard.current.placePictures(Array.from(event.dataTransfer.files), block);
+          }}
+          onInput={() => {
+            // Where other blocks follow, the versions make way as soon as one writes.
+            const place = fresh && "blockId" in fresh && articleRef.current ? findBlock(articleRef.current.pages, fresh.blockId) : null;
+            if (place && place.index < place.page.blocks.length - 1) setFresh(null);
           }}
           onMouseDownCapture={(event) => {
             if (batchMode && (event.target as HTMLElement).closest(".ct-live-page [data-block-id]")) { event.preventDefault(); event.stopPropagation(); }
@@ -1615,6 +1674,7 @@ function DesignerStudio({ articleId }: { articleId: string }) {
                     kicker={labels.kicker} runningTitle={labels.runningTitle} mode="edit"
                     className="ct-live-page" scale={scale} />
                   {extra ? <div className="ct-overflow-band" style={{ top: PAGE_HEIGHT_PX * scale, height: (extra + 24) * scale }} aria-hidden="true" /> : null}
+                  {versionsOn(page, index)}
                 </div>
                 {extra ? <div className="ct-overflow-note" role="alert">
                   <span>The content of page {index + 1} runs {(extra / (96 / 2.54)).toFixed(1)} cm past the bottom margin.</span>
@@ -1622,13 +1682,13 @@ function DesignerStudio({ articleId }: { articleId: string }) {
                     {flowing ? "Moving…" : look && article.pages.length === 1 ? "Fit on one page" : "Move overflow to next page"}</button>
                 </div> : null}
                 <div className="ct-page-tools" style={{ width: PAGE_WIDTH_PX * scale }}>
-                  <button type="button" className="ct-add-block" onClick={() => setAddMenu({ pageId: page.id, index: page.blocks.length })}><Plus size={14} /> Add block</button>
+                  <button type="button" className="ct-add-block" onClick={(event) => setAddMenu({ pageId: page.id, index: page.blocks.length, anchor: event.currentTarget })}><Plus size={14} /> Add block</button>
                   <span>Page {index + 1}{isCoverPage(page) ? " · cover" : ""}</span>
                   <PageMenu index={index} count={article.pages.length} start={pageStart(article.pages, index)} onAction={(action) => void pageAction(action, page.id)} />
                 </div>
               </div>;
             })}
-            <button type="button" className="ct-add-page" onClick={() => setLayoutMenu({ index: article.pages.length })}><Plus size={15} /> Add Page</button>
+            {batchMode ? null : <NextPage width={PAGE_WIDTH_PX * scale} onPick={addPageWithLayout} />}
           </div>
         </div>
         {detailsOpen ? <DetailsPanel article={article} onPatch={(patch) => patchArticle(patch)} onClose={() => setDetailsOpen(false)}
@@ -1657,12 +1717,12 @@ function DesignerStudio({ articleId }: { articleId: string }) {
           <Field label="Page name" hint="Leave blank to use the first heading or contents title. This name is for navigation only."><input autoFocus value={pageRename.name} maxLength={LIMITS.name} onChange={(event) => setPageRename({ ...pageRename, name: event.target.value })} /></Field>
         </form>
       </Dialog> : null}
-      {addMenu ? <AddBlockMenu quick={addMenu.quick} onPick={(type) => addBlock(type, addMenu.pageId, addMenu.index, addMenu.split)} onClose={() => {
+      {addMenu?.quick ? <FindBlockMenu at={addMenu.quick} onPick={(type) => addBlock(type, addMenu.pageId, addMenu.index, addMenu.split)} onClose={() => {
         const source = addMenu.quick?.source;
         setAddMenu(null);
         if (source?.isConnected) window.requestAnimationFrame(() => source.focus());
-      }} /> : null}
-      {layoutMenu ? <PageLayoutMenu onPick={(id) => addPageWithLayout(id, layoutMenu.index)} onClose={() => setLayoutMenu(null)} /> : null}
+      }} /> : addMenu ? <AddBlockMenu anchor={addMenu.anchor ?? null} onPick={(type) => addBlock(type, addMenu.pageId, addMenu.index, addMenu.split, true)} onClose={() => setAddMenu(null)} /> : null}
+      {layoutMenu ? <AddPageMenu anchor={layoutMenu.anchor} onPick={addPageWithLayout} onClose={() => setLayoutMenu(null)} /> : null}
       {imageTarget ? <ImageDialog
         initial={imageTarget.kind === "cover" ? article.cover : blockForImage && "image" in blockForImage ? blockForImage.image : null}
         lockedAspect={blockForImage?.type === "cover" ? coverFrameAspect(article.typography_preset, blockForImage.style) : imageTarget.kind === "cover" ? 1 / 1.414 : undefined}
@@ -1689,19 +1749,6 @@ function DesignerStudio({ articleId }: { articleId: string }) {
 }
 
 // ---------------------------------------------------------------------------
-/** Page layouts: a new page that already holds a good composition (picture frames stay empty until filled). */
-function PageLayoutMenu({ onPick, onClose }: { onPick: (id: CompositionId) => void; onClose: () => void }) {
-  return <div className="ws-dialog-backdrop ct-add-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-    <div className="ct-add-menu ct-layout-menu" role="dialog" aria-modal="true" aria-label="New page" onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); onClose(); } }}>
-      <h2>New page</h2>
-      <div>{COMPOSITIONS.map((item, index) => <button key={item.id} type="button" autoFocus={index === 0} onClick={() => onPick(item.id)}>
-        <span className={`ct-layout-sketch is-${item.id}`} aria-hidden="true"><i /><i /><i /></span>
-        <span><strong>{item.label}</strong><small>{item.description}</small></span>
-      </button>)}</div>
-    </div>
-  </div>;
-}
-
 function ConflictBar({ onLoadTheirs, onKeepCopy }: { article: CatalogueArticle; onLoadTheirs: () => Promise<void>; onKeepCopy: () => Promise<void> }) {
   const [busy, setBusy] = useState(false);
   const run = (job: () => Promise<void>) => { setBusy(true); void job().finally(() => setBusy(false)); };
@@ -1731,41 +1778,6 @@ function pageMenuItems(index: number, count: number, start: PageStart, onAction:
 }
 function PageMenu({ index, count, start, onAction }: { index: number; count: number; start: PageStart; onAction: (action: PageAction) => void }) {
   return <Menu label={`Page ${index + 1} actions`} items={pageMenuItems(index, count, start, onAction)} />;
-}
-
-function AddBlockMenu({ onPick, onClose, quick }: { onPick: (type: AddableBlock) => void; onClose: () => void; quick?: { x: number; y: number } }) {
-  const [query, setQuery] = useState("");
-  const [active, setActive] = useState(0);
-  const quickList = useRef<HTMLDivElement>(null);
-  useEffect(() => { if (quick) quickList.current?.querySelector(".is-active")?.scrollIntoView({ block: "nearest" }); }, [active, query, quick]);
-  const items = [
-    ...ADDABLE.map((type) => ({ type, label: addableLabel(type), icon: addableIcon(type) })),
-    ...CALLOUT_VARIANTS.map((variant) => ({ type: `callout-${variant}` as AddableBlock, label: CALLOUTS[variant], icon: CALLOUT_ICONS[variant] })),
-  ].filter((item) => item.label.toLowerCase().includes(query.trim().toLowerCase()));
-  if (quick) return <div className="ws-dialog-backdrop ct-quick-block-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-    <div className="ct-quick-block" role="dialog" aria-modal="true" aria-label="Quick add block" style={{ left: Math.max(8, Math.min(quick.x, window.innerWidth - 250)), top: Math.max(8, Math.min(quick.y + 6, window.innerHeight - 320)) }}
-      onKeyDown={(event) => {
-        if (event.nativeEvent.isComposing) return;
-        if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); onClose(); }
-        else if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); setActive((value) => items.length ? (value + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length : 0); }
-        else if (event.key === "Enter" && items[active]) { event.preventDefault(); onPick(items[active].type); }
-      }}>
-      <input autoFocus aria-label="Find a block" placeholder="Find a block…" value={query} onChange={(event) => { setQuery(event.target.value); setActive(0); }} />
-      <div ref={quickList} className="ct-quick-block-items">
-        {items.map((item, index) => <button key={item.type} type="button" className={index === active ? "is-active" : ""} onMouseEnter={() => setActive(index)} onClick={() => onPick(item.type)}>{item.icon}<span>{item.label}</span></button>)}
-        {!items.length ? <span className="ct-quiet">No matching blocks</span> : null}
-      </div>
-    </div>
-  </div>;
-  return <div className="ws-dialog-backdrop ct-add-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-    <div className="ct-add-menu" role="dialog" aria-modal="true" aria-label="Add block" onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); onClose(); } }}>
-      <h2>Add block</h2>
-      <div>{ADDABLE.map((type, index) => <button key={type} type="button" autoFocus={index === 0} onClick={() => onPick(type)}>
-        {addableIcon(type)}<span>{addableLabel(type)}</span></button>)}</div>
-      <h3 className="ct-callout-menu-title">Callouts</h3>
-      <div>{CALLOUT_VARIANTS.map((variant) => <button key={variant} type="button" onClick={() => onPick(`callout-${variant}`)}>{CALLOUT_ICONS[variant]}<span>{CALLOUTS[variant]}</span></button>)}</div>
-    </div>
-  </div>;
 }
 
 function textCommand(blockId: string, command: "bold" | "italic" | "subheading" | "ul" | "ol") {
@@ -1886,7 +1898,7 @@ function BlockToolbar({ block, pageIndex, pageCount, canMove, position, onPatch,
       break;
     case "image":
       specific = <>
-        <button type="button" className="ct-tool-text" onClick={onImage}><Crop size={14} /> {block.image ? "Adjust image" : "Add image"}</button>
+        <button type="button" className="ct-tool-text" onClick={onImage}><Crop size={14} /> {block.image ? "Adjust picture" : "Add picture"}</button>
         <Segmented label="Size" value={block.size} onChange={(size) => onPatch({ size, bleed: size === "full" ? block.bleed : false })} options={[
           { value: "full", label: "Full" }, { value: "wide", label: "¾" }, { value: "half", label: "½" }, { value: "third", label: "⅓" }]} />
         {block.size !== "full" ? <Segmented label="Placement" value={block.placement} onChange={(placement) => onPatch({ placement })} options={[
@@ -1897,14 +1909,14 @@ function BlockToolbar({ block, pageIndex, pageCount, canMove, position, onPatch,
       break;
     case "image-text":
       specific = <>
-        <button type="button" className="ct-tool-text" onClick={onImage}><Crop size={14} /> {block.image ? "Adjust image" : "Add image"}</button>
-        <Segmented label="Image side" value={block.side} onChange={(side) => onPatch({ side })} options={[{ value: "left", label: "Image left" }, { value: "right", label: "Image right" }]} />
-        <Segmented label="Image share" value={block.ratio} onChange={(ratio) => onPatch({ ratio })} options={[{ value: 33, label: "⅓" }, { value: 40, label: "⅖" }, { value: 50, label: "½" }]} />
+        <button type="button" className="ct-tool-text" onClick={onImage}><Crop size={14} /> {block.image ? "Adjust picture" : "Add picture"}</button>
+        <Segmented label="Picture side" value={block.side} onChange={(side) => onPatch({ side })} options={[{ value: "left", label: "Picture left" }, { value: "right", label: "Picture right" }]} />
+        <Segmented label="Picture share" value={block.ratio} onChange={(ratio) => onPatch({ ratio })} options={[{ value: 33, label: "⅓" }, { value: 40, label: "⅖" }, { value: 50, label: "½" }]} />
         {textTools}
       </>;
       break;
     case "contents":
-      specific = <><Segmented label="Contents style" value={block.style} onChange={(style) => onPatch({ style })} options={[{ value: "classical", label: "Classical" }, { value: "editorial", label: "Editorial" }, { value: "minimal", label: "Minimal" }]} />{block.outline?.length ? <button type="button" className="ct-tool-text" title="Remove retained entries which have no matching heading" onClick={() => onPatch({ outline: undefined })}>Live headings only</button> : null}</>;
+      specific = <><Segmented label="Contents style" value={block.style} onChange={(style) => onPatch({ style })} options={[...CONTENTS_STYLES]} />{block.outline?.length ? <button type="button" className="ct-tool-text" title="Remove retained entries which have no matching heading" onClick={() => onPatch({ outline: undefined })}>Live headings only</button> : null}</>;
       break;
     case "quote":
       specific = <Segmented label="Quotation style" value={block.style} onChange={(style) => onPatch({ style })} options={[{ value: "centred", label: "Centred" }, { value: "pull", label: "Pull quote" }]} />;
@@ -1912,7 +1924,7 @@ function BlockToolbar({ block, pageIndex, pageCount, canMove, position, onPatch,
     case "divider":
       specific = <>
         <Segmented label="Divider style" value={block.style} onChange={(style) => onPatch(style === "lines" ? { style, lines: block.lines ?? LINES_RANGE.default } : { style, lines: undefined })}
-          options={[{ value: "ornament", label: "Ornament" }, { value: "rule", label: "Rule" }, { value: "space", label: "Space" }, { value: "lines", label: "Lines" }]} />
+          options={[{ value: "ornament", label: "Ornament" }, { value: "rule", label: "Line" }, { value: "space", label: "Space" }, { value: "lines", label: "Writing lines" }]} />
         {block.style === "lines" ? <Segmented label="Number of lines" value={block.lines ?? LINES_RANGE.default} onChange={(lines) => onPatch({ lines })}
           options={[4, 6, 8, 12, 18].map((count) => ({ value: count, label: String(count), title: `${count} lines` }))} /> : null}
       </>;
@@ -1932,8 +1944,8 @@ function BlockToolbar({ block, pageIndex, pageCount, canMove, position, onPatch,
     }
     case "cover":
       specific = <>
-        <Segmented label="Cover style" value={block.style} onChange={(style) => onPatch({ style })} options={[{ value: "framed", label: "Framed" }, { value: "full-bleed", label: "Full image" }, { value: "plain", label: "Type only" }]} />
-        {block.style !== "plain" ? <button type="button" className="ct-tool-text" onClick={onImage}><Crop size={14} /> {block.image ? "Adjust image" : "Add image"}</button> : null}
+        <Segmented label="Cover style" value={block.style} onChange={(style) => onPatch({ style })} options={[...COVER_STYLES]} />
+        {block.style !== "plain" ? <button type="button" className="ct-tool-text" onClick={onImage}><Crop size={14} /> {block.image ? "Adjust picture" : "Add picture"}</button> : null}
       </>;
       break;
     default: break;
@@ -2039,7 +2051,7 @@ function DetailsPanel({ article, onPatch, onClose, onCover, onNewVolume, onDelet
       onChange={(event) => onPatch({ pages: withParagraphIndent(article.pages, event.target.checked) })} /> Indent paragraphs</label>}
     <Field label="Library cover">
       <div className="ct-row">
-        <button type="button" className="ws-button is-small" onClick={onCover}><ImagePlus size={14} /> {article.cover ? "Change image" : "Choose image"}</button>
+        <button type="button" className="ws-button is-small" onClick={onCover}><ImagePlus size={14} /> {article.cover ? "Change picture" : "Choose picture"}</button>
         {article.cover ? <button type="button" className="ws-button is-small is-quiet" onClick={() => onPatch({ cover: null })}>Use the first page</button> : null}
       </div>
     </Field>

@@ -29,7 +29,7 @@ export type DesignerApi = {
   patchBlock: (id: string, patch: Partial<Block>, kind?: "typing" | "change") => void;
   patchArticle: (patch: Partial<Pick<CatalogueArticle, "title" | "subtitle" | "author">>, kind?: "typing" | "change") => void;
   requestImage: (blockId: string) => void;
-  requestAddBelow?: (blockId: string) => void;
+  requestAddBelow?: (blockId: string, anchor: HTMLElement | null) => void;
   /** The paragraph at the caret becomes a heading ("# " at its beginning). */
   headingAtCaret?: (blockId: string) => void;
   /** What is typed next begins a new undo step. */
@@ -388,7 +388,7 @@ function PlainField({ value, className, onChange, placeholder, label, multiline 
 // ---------------------------------------------------------------------------
 // Images
 // ---------------------------------------------------------------------------
-export function ImageFrame({ image, aspect, className = "", blockId, emptyLabel = "Add image" }: {
+export function ImageFrame({ image, aspect, className = "", blockId, emptyLabel = "Add picture" }: {
   image: ImageRef | null; aspect?: number; className?: string; blockId?: string; emptyLabel?: string;
 }) {
   const designer = useDesigner();
@@ -409,7 +409,7 @@ export function ImageFrame({ image, aspect, className = "", blockId, emptyLabel 
   return <div className={`ap-frame ${className}`} style={style} data-fit={image.fit}>
     {url ? <img src={url} alt={image.alt} draggable={false} style={{
       left: `${geometry.left}%`, top: `${geometry.top}%`, width: `${geometry.width}%`, height: `${geometry.height}%`,
-    }} /> : <span className="ap-frame-wait ap-no-print">{error || "Loading image…"}</span>}
+    }} /> : <span className="ap-frame-wait ap-no-print">{error || "Loading picture…"}</span>}
   </div>;
 }
 
@@ -485,9 +485,9 @@ function Cover({ block, article, kicker }: { block: CoverBlock; article: Catalog
   </div>;
   if (block.style === "plain") return <div className="ap-cover-plain"><div className="ap-cover-ornament" aria-hidden="true" />{text}<div className="ap-cover-ornament" aria-hidden="true" /></div>;
   return <>
-    {block.style === "full-bleed" && (block.image || designer || placeholders) ? <ImageFrame image={block.image} aspect={aspect} className="ap-cover-bleed" blockId={block.id} emptyLabel="Add cover image" /> : null}
+    {block.style === "full-bleed" && (block.image || designer || placeholders) ? <ImageFrame image={block.image} aspect={aspect} className="ap-cover-bleed" blockId={block.id} emptyLabel="Add cover picture" /> : null}
     {text}
-    {block.style === "framed" && (block.image || designer || placeholders) ? <div className="ap-cover-figure"><ImageFrame image={block.image} aspect={aspect} className="ap-cover-image" blockId={block.id} emptyLabel="Add cover image" /></div> : null}
+    {block.style === "framed" && (block.image || designer || placeholders) ? <div className="ap-cover-figure"><ImageFrame image={block.image} aspect={aspect} className="ap-cover-image" blockId={block.id} emptyLabel="Add cover picture" /></div> : null}
   </>;
 }
 
@@ -595,7 +595,7 @@ function BlockBody({ block, article, kicker, titleOnCover, folioOffset, look, pa
               <Credit image={block.image} show={block.showCredit} />
             </figcaption> : null}
         </figure>
-        <RichField className="ap-text-body" value={block.content} label="Text beside the image" placeholder="Text beside the image…" onChange={(content) => patch({ content })} />
+        <RichField className="ap-text-body" value={block.content} label="Text beside the picture" placeholder="Text beside the picture…" onChange={(content) => patch({ content })} />
       </div>;
     case "quote":
       return <blockquote className="ap-quote-inner">
@@ -624,8 +624,10 @@ function BlockBody({ block, article, kicker, titleOnCover, folioOffset, look, pa
   }
 }
 
-const BlockView = memo(function BlockView({ block, article, kicker, selected, titleOnCover, folioOffset, runsOn = false, look = null, placeKey = "" }: {
+const BlockView = memo(function BlockView({ block, article, kicker, selected, addBelow, titleOnCover, folioOffset, runsOn = false, look = null, placeKey = "" }: {
   block: Block; article: CatalogueArticle; kicker: string; selected: boolean; titleOnCover: boolean; folioOffset: number;
+  /** The + of the page stands below this block. */
+  addBelow: boolean;
   /** The paragraph continues on the next page: its last line here is set full width. */
   runsOn?: boolean;
   /** One-page sheets: the look, and where it puts this block. */
@@ -651,7 +653,7 @@ const BlockView = memo(function BlockView({ block, article, kicker, selected, ti
     onMouseDown={designer ? (event) => { if (!(event.target as HTMLElement).closest(".ap-no-print")) designer.select(block.id); } : undefined}
     onFocusCapture={designer ? () => designer.select(block.id) : undefined}>
     <BlockBody block={block} article={article} kicker={kicker} titleOnCover={titleOnCover} folioOffset={folioOffset} look={look} part={place?.part ?? null} />
-    {selected && designer?.requestAddBelow && block.type !== "cover" && <button type="button" className="ap-no-print ap-inline-add" aria-label="Add block below current block" title="Add block below" onMouseDown={(event) => event.preventDefault()} onClick={(event) => { event.stopPropagation(); designer.requestAddBelow?.(block.id); }}><Plus size={16} aria-hidden="true" /></button>}
+    {addBelow && designer?.requestAddBelow && block.type !== "cover" && <button type="button" className="ap-no-print ap-inline-add" aria-label="Add block below current block" title="Add a block here" onMouseDown={(event) => event.preventDefault()} onClick={(event) => { event.stopPropagation(); designer.requestAddBelow?.(block.id, event.currentTarget); }}><Plus size={20} aria-hidden="true" /></button>}
   </section>;
 });
 const GRID_COLUMNS: Record<BlockPlace["column"], string> = { full: "1 / -1", left: "1", right: "2", aside: "1 / -1" };
@@ -685,6 +687,8 @@ export const ArticlePageView = memo(function ArticlePageView({ article, page, pa
   const showRunning = article.running_header && !cover && pageIndex > 0;
   const coverIndex = article.pages.findIndex(isCoverPage);
   const titleOnCover = coverIndex >= 0 && coverIndex < pageIndex;
+  // One + on every page: below the block being worked on, otherwise where the page ends.
+  const addBelowId = designer ? page.blocks.find((block) => block.id === designer.selectedId)?.id ?? page.blocks[page.blocks.length - 1]?.id : null;
   const nextFirst = article.pages[pageIndex + 1]?.blocks[0];
   const lastBlock = page.blocks[page.blocks.length - 1];
   const runsOnId = lastBlock?.type === "text" && nextFirst?.type === "text" && nextFirst.continued === true
@@ -696,15 +700,16 @@ export const ArticlePageView = memo(function ArticlePageView({ article, page, pa
     ? `ap-sheet ap-look-${look}${studyDetails?.tone === "mono" ? " ap-sheet-mono" : ""}${studyDetails?.density ? " ap-sheet-compact" : ""}${studyDetails?.density === "tight" ? " ap-sheet-tight" : ""}`
     : `ap-type-${article.typography_preset} ap-colour-${article.colour_preset} ${articleIndents(article) ? "has-indent" : ""} ${study}`;
   const margins = look ? lookStyle(look) : pageStyle(article.typography_preset);
+  const zoomed = scale && scale !== 1 ? { transform: `scale(${scale})`, transformOrigin: "0 0", "--ap-scale": scale } as CSSProperties : null;
   return <div className={`ap-page ${typeClasses} ${cover ? "is-cover" : ""} ${mode === "edit" ? "is-editing" : "is-reading"} ${className}`}
-    style={scale && scale !== 1 ? { ...margins, transform: `scale(${scale})`, transformOrigin: "0 0" } : margins}
+    style={zoomed ? { ...margins, ...zoomed } : margins}
     data-page-id={page.id} data-page-index={pageIndex}>
     {showRunning ? <div className="ap-running">{runningTitle || articleTitle(article)}</div> : null}
     <div className="ap-content" style={plan ? { gridTemplateRows: plan.open && plan.rows > 1 ? `repeat(${plan.rows - 1}, auto) 1fr` : `repeat(${Math.max(1, plan.rows)}, auto)` } : undefined}>
       {page.blocks.map((block) => {
         const place = plan?.places.get(block.id) ?? null;
         return <BlockView key={block.id} block={block} article={article} kicker={kicker}
-          selected={designer?.selectedId === block.id} titleOnCover={titleOnCover} folioOffset={folioOffset} runsOn={block.id === runsOnId}
+          selected={designer?.selectedId === block.id} addBelow={block.id === addBelowId} titleOnCover={titleOnCover} folioOffset={folioOffset} runsOn={block.id === runsOnId}
           look={look} placeKey={place ? JSON.stringify(place) : ""} />;
       })}
     </div>

@@ -229,14 +229,16 @@ try {
   assert.deepEqual(flowed.pages.flatMap((page) => page.blocks.flatMap((block) => block.content.split("\n"))), entries);
   // Exercise the new menu items themselves, not just the page renderer.
   await page.getByRole("button", { name: "Add block", exact: true }).first().click();
-  await page.getByRole("dialog", { name: "Add block" }).getByRole("button", { name: "Subheading", exact: true }).click();
+  await page.getByRole("dialog", { name: "Add block" }).getByRole("button", { name: "Heading", exact: true }).click();
+  await page.getByRole("radio", { name: "Small", exact: true }).click();
   const sub = stage.locator(".ap-heading.is-subheading");
   await sub.locator("h3").fill("Practical application");
   await page.keyboard.press("Control+s");
   await saved();
   assert.ok(article.pages[0].blocks.some((block) => block.type === "heading" && block.level === "subheading" && block.text === "Practical application"));
-  await page.getByRole("button", { name: "Add block", exact: true }).first().click();
-  await page.getByRole("dialog", { name: "Add block" }).getByRole("button", { name: "Table of contents", exact: true }).click();
+  await sub.locator("h3").press("Control+/");
+  await page.getByRole("textbox", { name: "Find a block" }).fill("contents");
+  await page.getByRole("textbox", { name: "Find a block" }).press("Enter");
   const toc = stage.locator(".ap-toc");
   await toc.waitFor();
   assert.equal(await toc.locator(".ap-toc-sub .ap-toc-name").textContent(), "Practical application");
@@ -246,7 +248,8 @@ try {
   assert.equal(await toc.locator(".ap-toc-sub .ap-toc-name").textContent(), "Practical application");
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.getByRole("button", { name: "Add block", exact: true }).first().click();
-  await page.getByRole("dialog", { name: "Add block" }).getByRole("button", { name: "Rule", exact: true }).click();
+  await page.getByRole("dialog", { name: "Add block" }).getByRole("button", { name: "Note", exact: true }).click();
+  await page.getByRole("radio", { name: "Rule", exact: true }).click();
   const rule = stage.locator('.ap-text[data-callout="rule"]');
   await rule.locator(".ap-text-body").fill("Test principle.");
   await rule.getByRole("textbox", { name: "Callout label" }).fill("First principle");
@@ -284,8 +287,8 @@ try {
     const pages = pageRail.locator(".ct-rail-page");
     while (await pages.count() < 3) {
       const expected = await pages.count() + 1;
-      await pageRail.getByRole("button", { name: "Add Page", exact: true }).click();
-      await page.getByRole("dialog", { name: "New page" }).getByRole("button", { name: /^Text Running text/ }).click();
+      await pageRail.getByRole("button", { name: "Add page", exact: true }).click();
+      await page.getByRole("dialog", { name: "Add page" }).getByRole("button", { name: "Text", exact: true }).click();
       await page.waitForFunction((count) => document.querySelectorAll(".ct-rail-page").length === count, expected);
     }
     await pages.nth(0).click();

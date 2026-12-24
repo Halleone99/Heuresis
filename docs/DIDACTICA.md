@@ -177,7 +177,8 @@ and it refuses to clip (overflow is moved in one click first).
 ## 7. Shared Catalogue changes (affect every article)
 
 - **Details block** (`type: "details"`) and **Writing lines** (`divider` style `lines`,
-  2–30 lines) in the model, the page, the designer toolbar and *Add block*.
+  2–30 lines) in the model, the page and the designer toolbar; added with `/details` and as a
+  version of *Divider*.
 - **Blocks from newer versions are kept** (section 8), and every save marks its pages
   with the format it needs.
 - **Tables across pages** (`stage.tsx`): a table now divides only between rows, keeps its

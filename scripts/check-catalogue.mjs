@@ -274,13 +274,48 @@ assert.ok(arranged.body.find((block) => block.type === "text").dropCap, "the fir
 assert.equal(model.emptyPictureFrames({ pages: [{ blocks: [arranged.cover, ...arranged.body] }] }), arranged.frames, "empty frames are counted before publishing");
 const short = compositions.illustratedLayout(convert.noteToBlocks("Short", "", "Only a few words here.").blocks);
 assert.equal(short.frames, 1, "a short note gets only the cover frame");
-assert.equal(compositions.COMPOSITIONS.length, 8, "eight page layouts");
-for (const item of compositions.COMPOSITIONS) {
+const layouts = compositions.PAGE_KINDS.flatMap((kind) => kind.layouts);
+assert.equal(compositions.PAGE_KINDS.length, 4, "four kinds of page");
+assert.equal(layouts.length, 8, "with eight layouts between them");
+for (const item of layouts) {
   const blocks = compositions.compositionBlocks(item.id);
   assert.ok(blocks.length && blocks.every((block) => !("image" in block) || block.image === null), `${item.label} starts without a picture`);
 }
 assert.equal(model.pageHasContent({ blocks: compositions.compositionBlocks("picture-text") }), false, "an untouched layout page can be deleted without a question");
 assert.equal(model.pageHasContent({ blocks: [{ ...model.newBlock("text"), content: "Words" }] }), true);
+
+// ---------------------------------------------------------------- adding: seven blocks, then their versions
+const adding = loadTs("src/lib/catalogue/adding.ts");
+const names = (query) => adding.findBlocks(query).map((item) => item.label);
+assert.deepEqual(names(""), ["Text", "Heading", "Picture", "Table", "Quotation", "Note", "Divider"], "the menu offers seven blocks");
+for (const [typed, found] of [["table", "Table"], ["sub", "Subheading"], ["regle", "Rule"], ["Règle", "Rule"], ["zitat", "Quotation"], ["image", "Picture"], ["contents", "Table of contents"], ["caption", "Caption and source"], ["details", "Details"], ["cover", "Cover page"], ["note", "Example"]]) {
+  assert.equal(names(typed)[0], found, `"/${typed}" finds ${found}`);
+}
+assert.deepEqual(names("xyz"), []);
+const every = (block) => adding.blockVersions(block)?.options.map((option) => option.label) ?? null;
+assert.deepEqual(every({ ...model.newBlock("text"), callout: "example" }), ["Example", "Rule", "Comment", "Correction", "Tip"]);
+assert.deepEqual(every(model.newBlock("heading")), ["Large", "Small"]);
+assert.deepEqual(every(model.newBlock("image")), ["Full width", "Beside text"]);
+assert.deepEqual(every(model.newBlock("divider")), ["Ornament", "Line", "Space", "Writing lines"]);
+for (const block of [model.newBlock("text"), model.newBlock("quote"), model.newBlock("details"), model.openingBlock()]) assert.equal(every(block), null, `${block.type} has one version`);
+{
+  // Nothing written or chosen is lost when the version changes.
+  const beside = { ...model.newBlock("image-text"), image: { path: "u/i.png" }, caption: "The Rhine", content: "Words beside it." };
+  const [picture, below] = adding.blockInVersion(beside, "image");
+  assert.deepEqual([picture.id, picture.type, picture.image.path, picture.caption, below.type, below.content], [beside.id, "image", "u/i.png", "The Rhine", "text", "Words beside it."]);
+  assert.equal(adding.blockInVersion({ ...beside, content: "" }, "image").length, 1, "no empty text is left behind");
+  const [note] = adding.blockInVersion({ ...model.newBlock("text"), callout: "example", calloutLabel: "Own label", content: "Kept." }, "rule");
+  assert.deepEqual([note.callout, note.content, "calloutLabel" in note], ["rule", "Kept.", false]);
+  const [lines] = adding.blockInVersion(model.newBlock("divider"), "lines");
+  assert.equal(lines.lines, model.LINES_RANGE.default);
+  assert.equal("lines" in adding.blockInVersion(lines, "rule")[0], false);
+  const page = model.newPage(compositions.compositionBlocks("text"));
+  assert.equal(adding.pageVersions(page, "text").options.length, 3);
+  assert.equal(adding.pageInVersion(page, "section").id, page.id);
+  const empty = [page, model.newPage([model.newBlock("contents")])];
+  assert.equal("outline" in model.deletePage(empty, page.id)[0].blocks[0], false, "a contents page without entries is stored as it was, so the article counts as saved");
+  assert.equal(adding.pageVersions({ ...page, blocks: [{ ...page.blocks[0], content: "Written" }] }, "text"), null, "a page with words keeps its layout");
+}
 
 // ---------------------------------------------------------------- non-destructive framing
 const { frameGeometry, focalFromFramePoint } = loadTs("src/lib/catalogue/crop.ts");

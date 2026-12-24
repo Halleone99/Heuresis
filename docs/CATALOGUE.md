@@ -99,18 +99,29 @@ collection, the folder and the volume.
 ## The designer
 
 Fixed A4 pages (210 × 297 mm, drawn at 96 CSS px per inch and only scaled for display).
-**Add Page** offers seven page layouts: Text, New section, Picture above text, Picture
-beside text, Full-page picture, Quotation and text, Cover. Pages can also be inserted
-blank, duplicated, deleted (with confirmation when they hold words or pictures) and
-reordered (rail drag or menu). Undo/redo covers typing and structure; saving is automatic.
+Pages can be inserted blank, duplicated, deleted (with confirmation when they hold words or
+pictures) and reordered (rail drag or menu). Undo/redo covers typing and structure; saving is automatic.
+
+**Adding** takes two small steps: first the thing itself, then, on the page, which version of it
+(`src/lib/catalogue/adding.ts`, `AddMenus.tsx`). The + stands beside the selected block, or where
+the page ends, and opens seven words at that place: Text, Heading, Picture, Table, Quotation, Note,
+Divider. What was added offers its versions in a small bar below it, with a cross to take it away:
+a note is an example, rule, comment, correction or tip; a heading large or small; a picture full
+width or beside text; a divider an ornament, a line, a space or writing lines. No word or picture is
+lost when the version changes. The bar goes with the selection, or once one writes where other
+blocks follow. The end of the article shows the **next page** as four miniatures: Text, Picture,
+Contents, Cover (*Add page* in the page list has the same four). Its layout (plain, new section,
+with quotation; above text, beside text, full page; the styles of a contents page and a cover) is
+chosen at the top of the new page until something is written on it.
 
 Empty picture frames are placeholders in the designer only: they are left out when
 reading and in the PDF (the text of an empty "picture beside text" is still shown).
 
 Writing moves through the blocks as in a document. Enter at the end of a title or heading
 starts a paragraph in the text below; the arrows continue into the next or previous block at a
-block's last or first line; `/` at the start of a line (or Ctrl+/) offers a block for the
-caret's line, and Ctrl+Enter adds a text block just below it, dividing the text between whole
+block's last or first line; `/` at the start of a line (or Ctrl+/) offers the same seven blocks for
+the caret's line and finds every other one by name, also in French and German (caption and source,
+details, a table of contents and a cover page are found only there), and Ctrl+Enter adds a text block just below it, dividing the text between whole
 lines; Backspace in an empty text block removes it; a click under the last block continues its
 text. Tab moves a list item in or out, goes to the next cell of a table and to the next field from
 a title; it never leaves the text (Escape does). While the designer or the reader is open the page

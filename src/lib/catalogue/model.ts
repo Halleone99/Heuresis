@@ -210,8 +210,8 @@ export type Block = ContentsBlock | CoverBlock | HeadingBlock | TextBlock | Imag
 export type BlockType = Block["type"];
 
 export const BLOCK_LABELS: Record<BlockType, string> = {
-  contents: "Table of contents", cover: "Cover page", heading: "Heading", text: "Text", image: "Image",
-  "image-text": "Image beside text", quote: "Quotation", divider: "Divider", caption: "Caption and source",
+  contents: "Table of contents", cover: "Cover page", heading: "Heading", text: "Text", image: "Picture",
+  "image-text": "Picture beside text", quote: "Quotation", divider: "Divider", caption: "Caption and source",
   details: "Details", unknown: "Block from a newer version",
 };
 
@@ -604,9 +604,11 @@ export function deletePage(pages: ArticlePage[], pageId: string): ArticlePage[] 
  * contents itself, delete its block explicitly. Unplaced headings have no folio. */
 export function deletePagesPreservingContents(pages: ArticlePage[], ids: ReadonlySet<string>): ArticlePage[] {
   const contents = pages.flatMap((page) => page.blocks.filter((block): block is ContentsBlock => block.type === "contents"));
-  const retained = new Map(contents.map((block) => [block.id, {
-    ...block, outline: contentsEntries(pages, block).map(({ key, title, level }) => ({ key, title, level })),
-  }]));
+  const retained = new Map(contents.map((block) => {
+    const outline = contentsEntries(pages, block).map(({ key, title, level }) => ({ key, title, level }));
+    // An empty plan is not stored, so it must not count as a change that still has to be saved.
+    return [block.id, outline.length ? { ...block, outline } : block];
+  }));
   const next = pages.filter((page) => !ids.has(page.id)).map((page) => ({
     ...page, blocks: page.blocks.map((block) => retained.get(block.id) ?? block),
   }));
