@@ -19,8 +19,7 @@ const css = [
   ...imports,
 ].map(file => readFileSync(file, "utf8")).join("\n");
 const palettes = ["slate", "neutral"];
-// Classic's palettes are light only since 2026-12-31: Nocturne (below) is the one dark mode.
-const modes = ["light"];
+const modes = ["light", "dark"];
 // Designs with their own colours: [design, palette, mode, card radius, Study panel radius].
 const ownColourDesigns = [["nocturne", "nocturne", "dark", "18px", "24px"], ["ledger", "ledger", "light", "0px", "0px"]];
 const answerBadges = ["violet", "cinnabar", "indigo", "sage", "amber", "burgundy", "slate"].map(tone =>
@@ -206,7 +205,9 @@ try {
   }
   for (const palette of palettes) for (const mode of modes) {
     await page.setContent(`<!doctype html><html data-theme="${mode}" data-palette="${palette}"><head><style>${css}</style></head><body>${studyFixtures}</body></html>`);
-    const expected = parse(await page.locator("html").evaluate(root => getComputedStyle(root).getPropertyValue("--ws-card")));
+    const expected = palette === "slate" && mode === "dark"
+      ? [0, 0, 0, 0]
+      : parse(await page.locator("html").evaluate(root => getComputedStyle(root).getPropertyValue("--ws-card")));
     for (const card of ["#new-card", "#review-card"]) {
       const background = await page.locator(card).evaluate(el => getComputedStyle(el).backgroundColor);
       assert.deepEqual(parse(background), expected, `${palette}/${mode} ${card} uses its theme surface`);
@@ -242,7 +243,7 @@ try {
     assert.equal(wallpaper.size, 1, `${mode} theme changes leave the photo and its veil alone`);
   }
 
-  await page.setContent(`<!doctype html><html data-theme="light" data-palette="neutral"><head><style>${css}</style></head><body>${interfaceFixtures}</body></html>`);
+  await page.setContent(`<!doctype html><html data-theme="dark" data-palette="neutral"><head><style>${css}</style></head><body>${interfaceFixtures}</body></html>`);
   const faces = await page.locator(".study-home, .study-desk-feature, .study-desk-mini")
     .evaluateAll(elements => elements.map(el => getComputedStyle(el).backgroundColor));
   assert.equal(new Set(faces).size, 3, "Neutral has distinct dashboard, lead card and tile surfaces");
@@ -257,13 +258,13 @@ try {
       contentTop: content.top, chartRight: chart.right, deskLeft: desk.left, deskWidth: desk.width, leadWidth: lead.width };
   });
   // Every design keeps the Classic structure: sidebar on the left, Study panel above the collections.
-  for (const [design, palette, mode] of [["classic", "slate", "light"], ["refined", "slate", "light"], ...ownColourDesigns]) {
+  for (const [design, palette, mode] of [["classic", "slate", "dark"], ["refined", "slate", "dark"], ...ownColourDesigns]) {
     await page.setContent(`<!doctype html><html data-theme="${mode}" data-palette="${palette}" data-design="${design}"><head><style>${css}</style></head><body>${interfaceFixtures}</body></html>`);
     const metrics = await shell();
     assert.ok(metrics.sidebarLeft < metrics.contentLeft, `${design} keeps navigation on the left`);
     assert.ok(metrics.sidebarTop >= metrics.contentTop - 1, `${design} keeps navigation beside the content`);
   }
-  await page.setContent(`<!doctype html><html data-theme="light" data-palette="slate"><head><style>${css}</style></head><body>${classicDetailsFixture}</body></html>`);
+  await page.setContent(`<!doctype html><html data-theme="dark" data-palette="slate"><head><style>${css}</style></head><body>${classicDetailsFixture}</body></html>`);
   for (const width of [1768, 1440, 1261, 1180, 981, 980, 760, 480]) {
     await page.setViewportSize({ width, height: 880 });
     const [language, card, knowledge] = await Promise.all(
@@ -278,7 +279,7 @@ try {
       await page.getByRole("button", { name }).click({ trial: true, timeout: 3000 });
     }
   }
-  await page.setContent(`<!doctype html><html data-theme="light" data-palette="slate"><head><meta charset="UTF-8"><style>${css}</style></head><body>${study21UndoFixture}</body></html>`);
+  await page.setContent(`<!doctype html><html data-theme="dark" data-palette="slate"><head><meta charset="UTF-8"><style>${css}</style></head><body>${study21UndoFixture}</body></html>`);
   for (const [width, height] of [[1440, 880], [780, 600], [779, 600], [390, 700], [320, 480]]) {
     await page.setViewportSize({ width, height });
     const [header, notice, stage] = await Promise.all(
@@ -291,7 +292,7 @@ try {
       await page.getByRole("button", { name }).click({ trial: true, timeout: 3000 });
     }
   }
-  console.log("Rendered Chrome: Slate and Neutral, Nocturne and Ledger, Learn language badge contrast, Study 2.1 card surfaces and Undo layout, Classic Details layout, wallpaper fidelity and workspace layouts passed. Screenshots saved.");
+  console.log("Rendered Chrome: 4 palette/mode combinations, Nocturne and Ledger, Learn language badge contrast, Study 2.1 card surfaces and Undo layout, Classic Details layout, wallpaper fidelity and workspace layouts passed. Screenshots saved.");
 } finally {
   await browser.close();
 }

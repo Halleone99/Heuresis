@@ -1,3 +1,4 @@
+import { useLook } from "../lib/theme";
 import type { Wallpaper } from "./PageWallpaper";
 import { ArrowLeft, ArrowRight, BookOpen, ChevronRight, Link2, Pencil, Plus } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -65,6 +66,7 @@ function newestOpen(packs: PackWithType[]) {
 }
 
 export default function LibraryView({ collections, packs, newCardsWallpaper, onOpen, onOpenCaptureInbox, onNewTopic, onEditPack, onOpenNewWords, onNewCollection }: Props) {
+  const look = useLook();
   const [collectionId, setCollectionId] = useState<string | null>(null);
   const [knowledgeMode, setKnowledgeMode] = useState<KnowledgeMode>(readKnowledgeMode);
   const [reviewsOpen, setReviewsOpen] = useState(false);
@@ -524,7 +526,7 @@ export default function LibraryView({ collections, packs, newCardsWallpaper, onO
       <header className="intelligent-library-head">
         <div className="library-head-copy">
           <div className="study-knowledge-heading">
-            <h1>Study</h1>
+            <h1>Study{look === "before" ? <span>.</span> : null}</h1>
             <KnowledgeModeMenu mode={knowledgeMode} collections={collections} onChange={chooseKnowledgeMode} />
           </div>
         </div>

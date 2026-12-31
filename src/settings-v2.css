@@ -249,6 +249,12 @@
 .settings-open-row > svg { flex: none; color: var(--ws-muted); transition: transform .16s ease; }
 .settings-open[data-open] > .settings-open-row > svg { transform: rotate(180deg); }
 .settings-open-body { padding: 4px 0 22px; }
+/* The Before look's Appearance controls sit under the Look row as they always were. */
+.settings-before { padding: 16px 0 4px; border-top: 1px solid var(--ws-line); }
+.appearance-design-options.is-four { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px; margin: 10px 0 13px; }
+.appearance-own-colours { display: block; }
+.appearance-own-colours p { margin: 6px 0 0; color: var(--ws-muted); font-size: 12.5px; line-height: 1.45; }
+@media (max-width: 620px) { .appearance-design-options.is-four { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 /* The row already names the editor it opens. */
 .settings-open-body .settings-section-heading > strong { display: none; }
 

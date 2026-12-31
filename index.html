@@ -25,15 +25,20 @@
           }
           const savedDesign = localStorage.getItem("heuresis.design.v1");
           let design = ["classic", "refined", "nocturne", "ledger"].includes(savedDesign) ? savedDesign : "classic";
-          // Nocturne is the one dark mode. Follow the system (src/lib/theme.ts keeps the stored choice) shows
-          // it while the system is dark; before that choice exists, Auto counts as following and Dark as Nocturne.
-          const followSaved = localStorage.getItem("heuresis.followSystem.v1");
-          if (followSaved === null && mode === "dark" && design !== "ledger") design = "nocturne";
-          const follow = followSaved === null ? mode === "system" && design !== "nocturne" && design !== "ledger" : followSaved === "1";
-          if (follow) design = matchMedia("(prefers-color-scheme: dark)").matches ? "nocturne" : design === "nocturne" ? "classic" : design;
+          // Two looks (src/lib/theme.ts). Before, the default: the saved design with Auto / Light / Dark.
+          // New: Nocturne is the one dark mode, shown for Classic set to Dark, or at night with Follow the system.
+          const finished = localStorage.getItem("heuresis.look.v1") === "finished";
+          if (finished) {
+            const classic = design === "classic" || design === "refined";
+            const followSaved = localStorage.getItem("heuresis.followSystem.v1");
+            const follow = followSaved === null ? mode === "system" && classic : followSaved === "1";
+            if (follow) design = matchMedia("(prefers-color-scheme: dark)").matches ? "nocturne" : design === "nocturne" ? "classic" : design;
+            else if (classic && mode === "dark") design = "nocturne";
+          }
+          document.documentElement.dataset.look = finished ? "finished" : "before";
           // Nocturne and Ledger bring their own colours and mode.
           const fixed = { nocturne: ["nocturne", true], ledger: ["ledger", false] }[design];
-          const dark = fixed ? fixed[1] : false;
+          const dark = fixed ? fixed[1] : !finished && (mode === "dark" || (mode === "system" && matchMedia("(prefers-color-scheme: dark)").matches));
           document.documentElement.dataset.palette = fixed ? fixed[0] : palette;
           document.documentElement.dataset.theme = dark ? "dark" : "light";
           document.documentElement.dataset.design = design;

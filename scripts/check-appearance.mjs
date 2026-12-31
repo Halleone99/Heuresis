@@ -17,9 +17,7 @@ function ratio(a, b) {
   return (Math.max(x, y) + .05) / (Math.min(x, y) + .05);
 }
 let combinations = 0;
-// Classic's palettes are light only since 2026-12-31: Nocturne is the one dark mode.
-const combos = [...expected.map((palette) => [palette, "light"]), ...ownColours];
-for (const palette of expected) assert.ok(!css.includes(':root[data-palette="' + palette + '"][data-theme="dark"]'), `${palette} must not keep an unreachable dark palette`);
+const combos = [...expected.flatMap((palette) => [[palette, "light"], [palette, "dark"]]), ...ownColours];
 for (const [palette, mode] of combos) {
   const re = new RegExp('\\[data-(?:palette|design)-preview="' + palette + '"\\]\\s*\\{([^}]+)\\}');
   const start = css.indexOf(':root[data-palette="' + palette + '"][data-theme="' + mode + '"],');
@@ -73,7 +71,7 @@ const files = {
   study: readFileSync("src/topic-elegance-pass.css", "utf8"),
   sort: readFileSync("src/components/sort.css", "utf8"),
   account: readFileSync("src/App.tsx", "utf8"),
-  auth: readFileSync("src/auth.css", "utf8"),
+  auth: readFileSync("src/styles.css", "utf8"),
 };
 for (const mode of ["light", "dark"]) {
   const start = css.indexOf(':root[data-theme="' + mode + '"] {');
@@ -86,12 +84,7 @@ assert.match(css, /:is\(input,textarea,select\)::placeholder \{ color:var\(--ws-
 assert.match(files.capture, /capture-slot textarea::placeholder \{ color: var\(--ws-muted\)/, "Capture placeholder contrast");
 assert.doesNotMatch(files.capture, /(?:^|[;{])\s*color:\s*var\(--ws-line(?:-strong)?\)/m, "Capture separators must not use border tokens as text");
 assert.doesNotMatch(files.related, /#[0-9a-f]{3,8}\b/i, "Related editor must use palette or semantic tokens");
-assert.match(files.auth, /\.auth-form input \{/, "Sign-in form inputs must be styled");
-assert.doesNotMatch(files.auth, /#[0-9a-f]{3,8}\b/i, "Sign-in takes every colour from the active design");
-for (const key of ["heuresis.followSystem.v1"]) {
-  assert.ok(html.includes(key), `Pre-paint script missing ${key}`);
-  assert.ok(js.includes(key), `Appearance logic missing ${key}`);
-}
+assert.match(files.auth, /\.auth-card input \{/, "Sign-in form inputs must be styled");
 assert.match(files.sort, /\.sort-backdrop\{[^}]*background:var\(--ws-scrim\)/, "Sort modal must use a neutral scrim");
 assert.match(files.study, /\.sort-command b \{[^}]*color: var\(--ws-on-primary\)/, "Sort badge must use contrast-safe text");
 const main = readFileSync("src/main.tsx", "utf8");

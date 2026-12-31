@@ -8,7 +8,9 @@ import { DEFAULT_BACKGROUND_SETTINGS, PAGE_BACKGROUND_CHOICES, type BackgroundPa
 import { dimPercent, dimToLegacySettings } from "../lib/backgroundDim";
 import { BACKGROUND_PRESETS, createBackgroundPresetImage, presetSwatch, type BackgroundPreset } from "../lib/backgroundPresets";
 import type { Collection, PackWithType } from "../lib/heuresis";
-import { DESIGNS, OFFERED_DESIGNS, PALETTES, designTheme, useAppearance, type DesignPreference, type PalettePreference } from "../lib/theme";
+import { DESIGNS, OFFERED_DESIGNS, PALETTES, SIDEBAR_STYLES, designTheme, useAppearance, type DesignPreference, type Look, type PalettePreference } from "../lib/theme";
+import SectionIcon, { iconFamily, type SectionIconId } from "./SectionIcon";
+import { useOverviewStyle } from "../lib/overviewStyle";
 import { DAILY_STAGES, dailyStudyTargets, readDailyStudy, saveDailyStudy, updateStudyShare } from "../lib/dailyStudy";
 import {
   availableSpeechVoices, readAutoPronunciation, readPreferredVoice, russianNeuralSpeechAvailable, speakReviewText,
@@ -61,6 +63,9 @@ type Props = {
   onClose: () => void;
 };
 
+/** How the New look describes its three designs. */
+const NEW_DESIGN_DETAIL: Record<string, string> = { classic: "Light, slate and white", nocturne: "Dark throughout", ledger: "Brown paper, ruled" };
+
 /** One setting: its name, an optional line of help, and its control on the right. */
 function Row({ label, help, children }: { label: string; help?: ReactNode; children?: ReactNode }) {
   return <div className="settings-row">
@@ -95,8 +100,86 @@ function OpenRow({ label, value, open, onToggle, children }: {
   </div>;
 }
 
+const PREVIEW_GROUPS: SectionIconId[][] = [["overview"], ["study", "polysemy", "mistakes"], ["reading"]];
+
+/** Appearance as it was before 2026-12-31: every design, sidebar, colour theme, mode and Overview layout. */
+function BeforeAppearance() {
+  const { mode, palette, design, sidebarStyle, chooseMode, choosePalette, chooseDesign, chooseSidebarStyle } = useAppearance();
+  const { style: overviewStyle, chooseStyle: chooseOverviewStyle } = useOverviewStyle();
+  const ownColours = designTheme(design);
+  const designLabel = DESIGNS.find((option) => option.id === design)?.label ?? "This design";
+
+  return <section className="appearance-settings" aria-label="Appearance preferences">
+    <div className="appearance-designs">
+      <h3>Interface design</h3>
+      <div className="appearance-design-options is-four" role="group" aria-label="Design style">
+        {DESIGNS.map((option) => <button key={option.id} className="appearance-palette appearance-design" type="button"
+          aria-label={option.label} aria-describedby={"design-detail-" + option.id} aria-pressed={design === option.id} onClick={() => chooseDesign(option.id)}>
+          <span className="appearance-design-preview" data-design-preview={option.id}
+            data-palette-preview={designTheme(option.id) ? undefined : palette} aria-hidden="true">
+            <span className="design-preview-header"><i /><b /><b /></span>
+            <span className="design-preview-rail"><i /><i /><i /></span>
+            <span className="design-preview-content"><strong>Study</strong><span className="design-preview-activity"><i /><i /><i /></span><span className="design-preview-collections"><i /><i /></span></span>
+          </span>
+          <strong>{option.label}{design === option.id ? <Check size={14} aria-hidden="true" /> : null}</strong>
+          <span className="appearance-palette-detail" id={"design-detail-" + option.id}>{option.detail}</span>
+        </button>)}
+      </div>
+    </div>
+    <div className="appearance-designs appearance-sidebar-styles">
+      <h3>Sidebar</h3>
+      {ownColours ? <p className="appearance-sidebar-note">{designLabel} draws its own sidebar. Choose Classic or Refined to use one of these sidebar styles.</p> : null}
+      <div className="appearance-design-options appearance-sidebar-options" role="group" aria-label="Sidebar style" hidden={Boolean(ownColours)}>
+        {SIDEBAR_STYLES.map((option) => <button key={option.id} className="appearance-palette appearance-design" type="button"
+          aria-label={option.label} aria-describedby={"sidebar-detail-" + option.id} aria-pressed={sidebarStyle === option.id} onClick={() => chooseSidebarStyle(option.id)}>
+          <span className="sidebar-style-preview" data-sidebar-preview={option.id} aria-hidden="true">
+            {PREVIEW_GROUPS.map((group, index) => <span key={index} className="sidebar-preview-group">
+              <span className="sidebar-preview-head" />
+              {group.map((id) => <span key={id} className={id === "study" ? "sidebar-preview-item is-active" : "sidebar-preview-item"}>
+                <SectionIcon id={id} family={iconFamily(option.id)} size={11} /><b />
+              </span>)}
+            </span>)}
+          </span>
+          <strong>{option.label}{sidebarStyle === option.id ? <Check size={14} aria-hidden="true" /> : null}</strong>
+          <span className="appearance-palette-detail" id={"sidebar-detail-" + option.id}>{option.detail}</span>
+        </button>)}
+      </div>
+    </div>
+    {ownColours ? <div className="settings-theme-head appearance-own-colours">
+      <h3>Colour theme</h3>
+      <p>{designLabel} has its own colours and is always {ownColours.mode}. Choose Classic or Refined to pick a colour theme.</p>
+    </div> : <>
+      <div className="settings-theme-head">
+        <h3>Colour theme</h3>
+        <SegmentedChoice label="Colour mode" className="appearance-mode" value={mode} onChange={chooseMode}
+          options={[{ value: "system", label: "Auto" }, { value: "light", label: "Light" }, { value: "dark", label: "Dark" }]} />
+      </div>
+      <div className="appearance-palettes" role="group" aria-label="Theme">
+        {PALETTES.map((option) => <button key={option.id} className="appearance-palette" type="button"
+          aria-label={option.label} aria-pressed={palette === option.id} onClick={() => choosePalette(option.id)}>
+          <span className="appearance-palette-swatch" data-palette-preview={option.id} aria-hidden="true">
+            <span className="appearance-palette-chrome" />
+            <span className="appearance-palette-card"><i>Aa</i><b /><em /><span /></span>
+          </span>
+          <strong>{option.label}{palette === option.id ? <Check size={14} aria-hidden="true" /> : null}</strong>
+          <span className="appearance-palette-detail">{option.detail}</span>
+        </button>)}
+      </div>
+    </>}
+    <div className="settings-row">
+      <div className="settings-row-label"><strong>Overview layout</strong></div>
+      <SegmentedChoice label="Overview layout" className="appearance-mode" value={overviewStyle} onChange={chooseOverviewStyle}
+        options={[{ value: "serif", label: "Serif" }, { value: "panel", label: "Panel" }]} />
+    </div>
+    <details className="settings-disclosure">
+      <summary>Card colours <ChevronDown size={16} aria-hidden="true" /></summary>
+      <CardColoursEditor embedded />
+    </details>
+  </section>;
+}
+
 function AppearanceSettings({ backgrounds }: { backgrounds: Props["backgrounds"] }) {
-  const { palette, design, follow, chooseDesign, chooseFollow } = useAppearance();
+  const { palette, design, follow, look, chooseDesign, chooseFollow, chooseLook } = useAppearance();
   const [open, setOpen] = useState<"design" | "background" | "cards" | "">("design");
   const toggle = (id: typeof open) => setOpen((current) => current === id ? "" : id);
   // Refined is Classic with larger headings (Settings → Versions): here it reads as Classic.
@@ -104,29 +187,35 @@ function AppearanceSettings({ backgrounds }: { backgrounds: Props["backgrounds"]
   const day = shown === "ledger" ? "Ledger" : "Classic";
 
   return <section className="settings-rows" aria-label="Appearance preferences">
-    <OpenRow label="Design" value={DESIGNS.find((option) => option.id === shown)?.label} open={open === "design"} onToggle={() => toggle("design")}>
-      <div className="appearance-design-options" role="group" aria-label="Design">
-        {OFFERED_DESIGNS.map((option) => <button key={option.id} className="appearance-palette appearance-design" type="button"
-          aria-label={option.label} aria-describedby={"design-detail-" + option.id} aria-pressed={shown === option.id}
-          onClick={() => chooseDesign(option.id === "classic" && design === "refined" ? "refined" : option.id)}>
-          <span className="appearance-design-preview" data-design-preview={option.id}
-            data-palette-preview={designTheme(option.id) ? undefined : palette} aria-hidden="true">
-            <span className="design-preview-header"><i /><b /><b /></span>
-            <span className="design-preview-rail"><i /><i /><i /></span>
-            <span className="design-preview-content"><strong>Study</strong><span className="design-preview-activity"><i /><i /><i /></span><span className="design-preview-collections"><i /><i /></span></span>
-          </span>
-          <strong>{option.label}{shown === option.id ? <Check size={14} aria-hidden="true" /> : null}</strong>
-          <span className="appearance-palette-detail" id={"design-detail-" + option.id}>{option.detail}</span>
-        </button>)}
-      </div>
-    </OpenRow>
-    <SwitchRow label="Follow the system" help={day + " by day, Nocturne at night"} checked={follow} onChange={chooseFollow} />
+    <Row label="Look" help={look === "before" ? "Heuresis as it was, with every style choice" : "Three designs, one title and one main button on every page"}>
+      <SegmentedChoice<Look> label="Look" className="appearance-mode" value={look} onChange={chooseLook}
+        options={[{ value: "before", label: "Before" }, { value: "finished", label: "New" }]} />
+    </Row>
+    {look === "before" ? <div className="settings-before"><BeforeAppearance /></div> : <>
+      <OpenRow label="Design" value={DESIGNS.find((option) => option.id === shown)?.label} open={open === "design"} onToggle={() => toggle("design")}>
+        <div className="appearance-design-options" role="group" aria-label="Design">
+          {OFFERED_DESIGNS.map((option) => <button key={option.id} className="appearance-palette appearance-design" type="button"
+            aria-label={option.label} aria-describedby={"design-detail-" + option.id} aria-pressed={shown === option.id}
+            onClick={() => chooseDesign(option.id === "classic" && design === "refined" ? "refined" : option.id)}>
+            <span className="appearance-design-preview" data-design-preview={option.id}
+              data-palette-preview={designTheme(option.id) ? undefined : palette} aria-hidden="true">
+              <span className="design-preview-header"><i /><b /><b /></span>
+              <span className="design-preview-rail"><i /><i /><i /></span>
+              <span className="design-preview-content"><strong>Study</strong><span className="design-preview-activity"><i /><i /><i /></span><span className="design-preview-collections"><i /><i /></span></span>
+            </span>
+            <strong>{option.label}{shown === option.id ? <Check size={14} aria-hidden="true" /> : null}</strong>
+            <span className="appearance-palette-detail" id={"design-detail-" + option.id}>{NEW_DESIGN_DETAIL[option.id]}</span>
+          </button>)}
+        </div>
+      </OpenRow>
+      <SwitchRow label="Follow the system" help={day + " by day, Nocturne at night"} checked={follow} onChange={chooseFollow} />
+    </>}
     <OpenRow label="Background" value={backgrounds.heuresis.hasImage ? "Image" : "None"} open={open === "background"} onToggle={() => toggle("background")}>
       <BackgroundSettingsPanel backgrounds={backgrounds} />
     </OpenRow>
-    <OpenRow label="Card colours" open={open === "cards"} onToggle={() => toggle("cards")}>
+    {look === "before" ? null : <OpenRow label="Card colours" open={open === "cards"} onToggle={() => toggle("cards")}>
       <CardColoursEditor embedded />
-    </OpenRow>
+    </OpenRow>}
   </section>;
 }
 
@@ -461,7 +550,7 @@ function VersionsSettings() {
   const studyLayout = useStudyMode();
   const notes = useNotesVersion();
   const quotes = useQuotesVersion();
-  const { design, palette, chooseDesign, choosePalette } = useAppearance();
+  const { design, palette, look, chooseDesign, choosePalette } = useAppearance();
   const polysemyDesign = usePolysemyDesign();
   const [polysemyOpen, setPolysemyOpen] = useState(false);
   const classic = design === "classic" || design === "refined";
@@ -480,15 +569,17 @@ function VersionsSettings() {
       <SegmentedChoice<QuotesVersion> label="Quotes version" className="appearance-mode" value={quotes} onChange={writeQuotesVersion}
         options={[{ value: "classic", label: "Classic" }, { value: "2.0", label: "2.0" }]} />
     </Row>
-    <Row label="Classic headings" help={onlyClassic ?? "Refined sets larger serif headings"}>
-      <SegmentedChoice<DesignPreference> label="Classic headings" className="appearance-mode" value={design === "refined" ? "refined" : "classic"}
-        onChange={chooseDesign}
-        options={[{ value: "classic", label: "Standard", disabled: !classic }, { value: "refined", label: "Refined", disabled: !classic }]} />
-    </Row>
-    <Row label="Classic colours" help={onlyClassic ?? PALETTES.find((option) => option.id === palette)?.detail}>
-      <SegmentedChoice<PalettePreference> label="Classic colours" className="appearance-mode" value={palette} onChange={choosePalette}
-        options={PALETTES.map((option) => ({ value: option.id, label: option.label, disabled: !classic }))} />
-    </Row>
+    {look === "finished" ? <>
+      <Row label="Classic headings" help={onlyClassic ?? "Refined sets larger serif headings"}>
+        <SegmentedChoice<DesignPreference> label="Classic headings" className="appearance-mode" value={design === "refined" ? "refined" : "classic"}
+          onChange={chooseDesign}
+          options={[{ value: "classic", label: "Standard", disabled: !classic }, { value: "refined", label: "Refined", disabled: !classic }]} />
+      </Row>
+      <Row label="Classic colours" help={onlyClassic ?? PALETTES.find((option) => option.id === palette)?.detail}>
+        <SegmentedChoice<PalettePreference> label="Classic colours" className="appearance-mode" value={palette} onChange={choosePalette}
+          options={PALETTES.map((option) => ({ value: option.id, label: option.label, disabled: !classic }))} />
+      </Row>
+    </> : null}
     <OpenRow label="Polysemy design and layout" value={POLYSEMY_DESIGNS.find((option) => option.id === polysemyDesign)?.label}
       open={polysemyOpen} onToggle={() => setPolysemyOpen((value) => !value)}>
       <PolysemySettings hideAids />

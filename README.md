@@ -41,7 +41,12 @@ Details: `docs/KNOWLEDGE_WORKSPACE.md`. What changed in this version, how it was
 
 ## Design
 
-Heuresis has three designs, each complete on every page: **Classic** (light), **Nocturne** (dark) and **Ledger** (brown paper). *Follow the system* shows Classic by day and Nocturne at night. One title, one main button and one reading column are defined once as `--hw-*` tokens; pages point at them. Settings has five sections (Appearance, Study, Capture, Audio, Cards) and a temporary **Versions** section for the choices that are still open. What is fixed, what is archived and what is still to decide: `docs/DESIGN_SYSTEM.md`.
+Heuresis has two looks, chosen in **Settings → Appearance → Look**:
+
+- **Before** (the default): Heuresis as it was until 31 December 2026, with every style choice: four designs, three sidebars, two colour themes, Auto / Light / Dark and both Overview layouts.
+- **New**: three designs, each complete on every page (**Classic**, **Nocturne**, **Ledger**), *Follow the system*, and one title, one main button and one reading column on every page.
+
+Settings has five sections (Appearance, Study, Capture, Audio, Cards) and a temporary **Versions** section for the choices that are still open. Details: `docs/DESIGN_SYSTEM.md`.
 
 ## Shared database contract
 

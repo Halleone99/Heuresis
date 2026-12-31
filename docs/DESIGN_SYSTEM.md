@@ -1,45 +1,43 @@
 # Heuresis design system
 
-Consolidated on 2026-12-31 after a design audit of `main` at `574bcdb`. The aim is fewer decisions, each one finished:
-choose one of each thing, define it once, and have every page use it. New visual work should change a token or a
-page's own rule. It should not add a stylesheet that overrides earlier ones.
+Heuresis has two looks. The choice is in **Settings → Appearance → Look** and is kept on the device
+(`heuresis.look.v1`); the root element carries it as `data-look`.
 
-## Identity
-
-- **Mark**: the ivory epsilon on bordeaux (`HeuresisMark`), the same artwork as the app icon.
-- **Wordmark**: "Heuresis" in Libre Caslon Display, beside the mark, in every design (`theme/chrome.css`).
-- **Line**: "A place to think and remember." It appears on the sign-in screen and nowhere else.
-- **Names**: the sidebar and the page title use the same word: Overview, Study, Polysemy, Mistake Log, Reading,
-  Notebook, Catalogue, Documents, Captures.
-
-## Type
-
-| Use | Family | Token |
+| Look | `data-look` | What it is |
 | --- | --- | --- |
-| Titles and large figures | Libre Caslon Display | `--ws-display` |
-| Everything you operate | Inter | `--ws-sans` |
-| What you study (cards, sentences, notes) | Noto Serif, Noto Serif SC | `--ws-serif` |
+| **Before** (default) | `before` | Heuresis as it was until 2026-12-31. Nothing about it was changed. |
+| **New** | `finished` | The consolidated look that came out of the design audit of `main` at `574bcdb`. |
 
-Catalogue documents keep their own typefaces: a lesson sheet is content, not interface.
+Both stay until one is chosen for good. Settings itself (five sections, rows that open, switches) is the same in both.
 
-## Designs
+## The Before look
 
-| Design | Mode | Colours |
-| --- | --- | --- |
-| Classic | light | Slate (Neutral is under review) |
-| Nocturne | dark | its own |
-| Ledger | light | its own |
+Every stylesheet it uses is exactly as it was. It keeps every style choice, in Settings → Appearance:
 
-A design changes paper, colour and corners. It does not change a page's structure or sizes. Nocturne is the only dark
-mode. **Follow the system** (`heuresis.followSystem.v1`) shows the chosen light design by day and Nocturne while the
-system is dark; `activeDesign()` in `src/lib/theme.ts` and the start-up script in `index.html` apply the same rule.
+- four designs: Classic, Refined, Nocturne, Ledger;
+- three sidebars: The Scholarly Library, The Intellectual Instrument, The Private Athenaeum;
+- two colour themes for Classic and Refined (Slate, Neutral), each with Auto / Light / Dark;
+- two Overview layouts (Serif, Panel);
+- each page's own title, buttons and width, the bold wordmark, and the navy sign-in screen.
 
-Saved choices from before are converted once per device: Auto with Classic becomes Follow the system, Dark with Classic
-becomes Nocturne, and Nocturne or Ledger stay as they were.
+A screenshot comparison against `574bcdb` (nine pages, sign-in, Classic light and dark, Nocturne, Ledger) shows no
+differing pixel.
 
-## The page frame
+## The New look
 
-Defined once in `src/components/workspace/workspace.css`:
+All of it lives in one scoped stylesheet, `src/theme/finished.css`, plus the look-aware logic in `src/lib/theme.ts`
+and the start-up script in `index.html`. With the look set to Before, none of it applies.
+
+**Identity.** The wordmark is "Heuresis" in Libre Caslon Display beside the bordeaux mark, in every design. Sign-in is
+one column: the mark, the name, "A place to think and remember.", two fields (`src/signin.css`). Overview and Study
+have plain titles.
+
+**Designs.** Classic (light), Nocturne (dark), Ledger (light). Nocturne is the only dark mode: Classic set to Dark
+shows as Nocturne. **Follow the system** (`heuresis.followSystem.v1`) shows the chosen light design by day and
+Nocturne while the system is dark. One sidebar (the Scholarly Library) and one Overview layout (Serif). Choices saved
+in the Before look are never rewritten, so switching back finds them as they were left.
+
+**The page frame.**
 
 | Token | Value | Meaning |
 | --- | --- | --- |
@@ -50,10 +48,22 @@ Defined once in `src/components/workspace/workspace.css`:
 | `--hw-page-gutter`, `--hw-page-top` | 20 to 48 px, 36 px | space around the column |
 
 Seven pages share the reading column, so their titles start at the same place: Polysemy, Mistake Log, Reading,
-Notebook, Catalogue, Documents, Captures. Study and Overview are wider on purpose. A page may need a different width
-or layout for its work; it still uses the same title and the same button.
+Notebook, Catalogue, Documents, Captures. Study and Overview are wider on purpose.
 
-Corners come from the design: `--ws-radius`, `--ws-radius-sm`, `--ws-radius-lg`.
+**How `finished.css` is weighted.** Each rule is the page's own selector plus one element
+(`html:where([data-look="finished"]) X`). That wins over the page's own rule wherever that stylesheet loads, and
+loses to a design's rule or to a more specific rule for one place. Where earlier layers force a value with
+`!important` (the Study title), the same force is used, and nowhere else.
+
+## Type
+
+| Use | Family | Token |
+| --- | --- | --- |
+| Titles and large figures | Libre Caslon Display | `--ws-display` |
+| Everything you operate | Inter | `--ws-sans` |
+| What you study (cards, sentences, notes) | Noto Serif, Noto Serif SC | `--ws-serif` |
+
+Catalogue documents keep their own typefaces: a lesson sheet is content, not interface.
 
 ## Settings
 
@@ -67,22 +77,17 @@ open underneath. On and off settings are switches. No option that changes how yo
 | Study | Classic, 2.1 | layout of New cards and Review |
 | Notes | Classic, 2.0 | 2.0 adds the Board, the Lesson view and the desktop companion |
 | Quotes | Classic, 2.0 | 2.0 adds the Archive and Repertoire; its progress is device-local |
-| Classic headings | Standard, Refined | Refined is the `refined` design |
-| Classic colours | Slate, Neutral | |
+| Classic headings | Standard, Refined | New look only; in Before, Refined is one of the four designs |
+| Classic colours | Slate, Neutral | New look only; in Before, it is under Colour theme |
 | Polysemy design and layout | seven designs, three layouts | the layout is marked "for review" |
 
-## Archived
+## When one look is chosen for good
 
-The code is still in the repository. A choice saved earlier stays in storage and is ignored.
+- If **Before** stays: delete `src/theme/finished.css`, `src/signin.css`, the `finished` branches in
+  `src/lib/theme.ts`, `index.html`, `AuthGate.tsx`, `OverviewView.tsx` and `LibraryView.tsx`, and the Look row.
+- If **New** stays: fold each rule of `finished.css` into the page's own stylesheet and delete the layers it
+  overrides (the four Study title layers, Classic's dark palettes, `auth-blue.css`, the two extra sidebars, the
+  Overview Panel layout). Commit `3e9daf5` did exactly this once and can serve as the reference.
 
-- Classic in dark (its palettes were removed from `theme/palettes.css`; Nocturne replaces it).
-- The Instrument and Athenaeum sidebars (`theme/sidebar-styles.css`). `readSidebarStyle()` returns `library`.
-- The Overview Panel layout. `readOverviewStyle()` returns `serif`.
-- The navy sign-in screen (`auth-blue.css`, deleted).
-
-## Still to do
-
-The stylesheets are still layered: about a hundred files, most loaded in sequence from `src/main.tsx`, with many
-forced overrides. This pass replaced the rules for the title, the main button, the page column, Settings and sign-in
-at their source. The remaining layers (the Study home, topics, the library) should be folded the same way, one page
-at a time, with the browser suites in `verification/` run after each.
+Either way, the stylesheets are still layered (about a hundred files loaded in sequence from `src/main.tsx`). Folding
+them should be done one page at a time, with the browser suites in `verification/` run after each.

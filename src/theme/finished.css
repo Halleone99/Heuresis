@@ -1,0 +1,137 @@
+/* The New look (Settings → Appearance → Look → New).
+
+   Everything here applies only under [data-look="finished"]. With the look set to Before, the default,
+   none of it applies and Heuresis renders exactly as it did until 2026-12-31.
+
+   The New look: one title, one main button and one reading column on every page, the Caslon wordmark,
+   and Classic's thumbnails kept light. Its three designs and Follow the system are in src/lib/theme.ts.
+
+   How the selectors are weighted: `html:where([data-look="finished"]) X` is X plus one element. That is
+   just enough to win over the page's own rule for X wherever that stylesheet loads, and never enough to
+   win over a design's rule (Nocturne, Ledger, Refined) or a more specific rule for one place. Where the
+   earlier layers force a value, the same force is used here and nowhere else. */
+
+:root[data-look="finished"] {
+  --hw-title: 400 clamp(34px, 3.2vw, 44px)/1.05 var(--ws-display);
+  --hw-title-tracking: -.01em;
+  --hw-page-width: 1160px;
+  --hw-page-gutter: clamp(20px, 3.4vw, 48px);
+  --hw-page-top: 36px;
+  --hw-page-max: calc(var(--hw-page-width) + 2 * var(--hw-page-gutter));
+  --hw-btn-height: 38px;
+  --hw-btn-font: 600 13px/1 var(--ws-sans);
+}
+
+/* ---- Identity: the wordmark is Caslon beside the bordeaux mark, in every design. */
+html:root[data-look="finished"][data-theme] .desktop-wordmark-name {
+  display: inline;
+  color: var(--ws-chrome-text);
+  font: 400 21px/1 var(--ws-display);
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+
+/* ---- One title. */
+html:where([data-look="finished"]) :is(
+  .ov-title,
+  .py-masthead h1,
+  .hc-head h1,
+  .lit-reading-topbar h1,
+  .nb-scope-head h1,
+  .ct-masthead h1, .ct-collection-intro h1, .ct-empty h1,
+  .ct-doc-head h1,
+  .q-page h1
+) {
+  font: var(--hw-title);
+  letter-spacing: var(--hw-title-tracking);
+  color: var(--ws-ink);
+}
+html:where([data-look="finished"]) .nb-scope-head h1 { margin: 0; }
+html:where([data-look="finished"]) .q-page h1 { margin: 0 0 8px; }
+html:where([data-look="finished"]) .heuresis-desktop[data-section="notebook"] .nb-home .nb-scope-head h1 {
+  margin: 0;
+  font: var(--hw-title);
+  letter-spacing: var(--hw-title-tracking);
+}
+/* Study's title is re-sized with force by four earlier layers; the same force replaces them here. */
+html:where([data-look="finished"]) .intelligent-library-head h1 {
+  margin: 0 !important;
+  font: var(--hw-title) !important;
+  letter-spacing: var(--hw-title-tracking) !important;
+  text-shadow: none !important;
+  color: var(--ws-ink);
+}
+
+/* ---- One reading column, on screens wide enough to have one. Narrow screens keep each page's own spacing. */
+@media (min-width: 981px) {
+  html:where([data-look="finished"]) .py-page { max-width: var(--hw-page-max); padding: var(--hw-page-top) var(--hw-page-gutter) 40px; }
+  html:where([data-look="finished"]) .hc-page { max-width: var(--hw-page-max); padding: var(--hw-page-top) var(--hw-page-gutter) 85px; }
+  html:where([data-look="finished"]) .lit-page { max-width: var(--hw-page-max); padding-inline: var(--hw-page-gutter); }
+  html:where([data-look="finished"]) .lit-reading-page { padding-top: var(--hw-page-top); }
+  html:where([data-look="finished"]) .ct-library { max-width: var(--hw-page-max); padding: var(--hw-page-top) var(--hw-page-gutter) 80px; }
+  html:where([data-look="finished"]) .q-page { max-width: var(--hw-page-max); padding: var(--hw-page-top) var(--hw-page-gutter) 100px; }
+  /* Notebook's main area has no padding of its own and the date sits above the title: 6px puts the
+     title where every page's is. */
+  html:where([data-look="finished"]) .heuresis-desktop[data-section="notebook"] .nb-scope.nb-home {
+    max-width: var(--hw-page-max);
+    padding: calc(var(--hw-page-top) + 6px) var(--hw-page-gutter) 85px;
+  }
+}
+
+/* ---- One main button: the action colour, one height, the design's corner. */
+html:where([data-look="finished"]) .ws-button {
+  min-height: var(--hw-btn-height);
+  border-radius: var(--ws-radius);
+  font: 500 13px/1 var(--ws-sans);
+}
+html:where([data-look="finished"]) .ws-button.is-primary { background: var(--go-fill); border-color: var(--go-fill); color: var(--go-ink); font-weight: 600; }
+html:where([data-look="finished"]) .ws-button.is-primary:hover:not(:disabled) { background: var(--go-fill-hover); border-color: var(--go-fill-hover); }
+
+html:where([data-look="finished"]) .sh-start { height: var(--hw-btn-height); border-radius: var(--ws-radius); font-size: 13px; font-weight: 600; }
+
+html:where([data-look="finished"]) :is(.hc-head-actions button, .hc-banner-actions button) { font: var(--hw-btn-font); }
+html:where([data-look="finished"]) .hc-add-button { min-height: var(--hw-btn-height); border-radius: var(--ws-radius); }
+html:where([data-look="finished"]) .hc-primary {
+  min-height: var(--hw-btn-height);
+  border-color: var(--go-fill);
+  border-radius: var(--ws-radius);
+  background: var(--go-fill);
+  color: var(--go-ink);
+  font: var(--hw-btn-font);
+}
+
+html:where([data-look="finished"]) .lit-button { min-height: var(--hw-btn-height); border-radius: var(--ws-radius); font-size: 13px; }
+html:where([data-look="finished"]) .lit-button.is-primary { background: var(--go-fill); border-color: transparent; color: var(--go-ink); }
+html:where([data-look="finished"]) .lit-button.is-primary:hover { background: var(--go-fill-hover); filter: none; }
+
+html:where([data-look="finished"]) .ct-create { border-radius: var(--ws-radius); border-color: var(--ws-line-strong); padding: 0 14px; }
+html:where([data-look="finished"]) .ct-create.is-primary { border-color: var(--go-fill); background: var(--go-fill); color: var(--go-ink); font: var(--hw-btn-font); }
+html:where([data-look="finished"]) .ct-create.is-primary:hover { border-color: var(--go-fill-hover); background: var(--go-fill-hover); }
+
+html:where([data-look="finished"]) .q-primary {
+  min-height: var(--hw-btn-height);
+  padding: 0 17px;
+  border-radius: var(--ws-radius);
+  background: var(--go-fill);
+  color: var(--go-ink);
+  font: var(--hw-btn-font);
+}
+
+/* Notebook's New is the page's main action. */
+html:where([data-look="finished"]) .nb-scope-head .nb-new-button {
+  min-height: var(--hw-btn-height);
+  border-radius: var(--ws-radius);
+  border-color: var(--go-fill);
+  background: var(--go-fill);
+  color: var(--go-ink);
+  font-size: 13px;
+  box-shadow: none;
+}
+html:where([data-look="finished"]) .nb-scope-head .nb-new-button:hover { background: var(--go-fill-hover); }
+html:where([data-look="finished"]) .heuresis-desktop[data-section="notebook"] .nb-home :is(.nb-capture-open, .nb-new-button) {
+  min-height: var(--hw-btn-height);
+  padding: 0 16px;
+  border-radius: var(--ws-radius);
+  font-size: 13px;
+}
+html:where([data-look="finished"]) .heuresis-desktop[data-section="notebook"] .nb-home .nb-new-button { border-color: var(--go-fill); }

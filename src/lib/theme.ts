@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { readTheme, writeTheme, type ThemePreference } from "./workspaceMemory";
 
 export const PALETTES = [
@@ -10,16 +10,29 @@ export type PalettePreference = (typeof PALETTES)[number]["id"];
 const PALETTE_KEY = "heuresis.palette.v1";
 const BLUE_UPGRADE_KEY = "heuresis.appearance.blue.v1";
 const EVENT = "heuresis:appearance-changed";
+/** Fired in this window whenever a look, design, palette or mode choice changes. */
+export const APPEARANCE_EVENT = EVENT;
 export const DESIGNS = [
-  { id: "classic", label: "Classic", detail: "Light, slate and white" },
-  { id: "refined", label: "Refined", detail: "Classic with larger serif headings" },
-  { id: "nocturne", label: "Nocturne", detail: "Dark throughout" },
-  { id: "ledger", label: "Ledger", detail: "Brown paper, ruled" },
+  { id: "classic", label: "Classic", detail: "Dashboard above collections" },
+  { id: "refined", label: "Refined", detail: "Collections first, large serif headings" },
+  { id: "nocturne", label: "Nocturne", detail: "Dark throughout, soft lit panels" },
+  { id: "ledger", label: "Ledger", detail: "Brown paper, ruled and square" },
 ] as const;
 
-/** The three finished designs offered in Settings → Appearance. Refined is Classic's heading variant:
-    it stays selectable under Settings → Versions until it is merged into Classic or archived. */
+/** The three designs the New look offers in Settings → Appearance. There, Refined is Classic's heading
+    variant and sits under Settings → Versions. The Before look offers all four, as it always did. */
 export const OFFERED_DESIGNS = DESIGNS.filter((option) => option.id !== "refined");
+
+/** Two looks of the whole app (Settings → Appearance → Look).
+    "before": Heuresis as it was until 2026-12-31: every style choice, each page's own title and buttons.
+    "finished": the consolidated look: three designs, one title, one main button, one reading column
+    (theme/finished.css). Before is the default. */
+export type Look = "before" | "finished";
+const LOOK_KEY = "heuresis.look.v1";
+export function readLook(): Look {
+  try { return localStorage.getItem(LOOK_KEY) === "finished" ? "finished" : "before"; }
+  catch { return "before"; }
+}
 
 /** Designs that bring their own colours: they set the palette and the light or dark mode themselves. */
 export const DESIGN_THEMES: Partial<Record<DesignPreference, { palette: string; mode: "light" | "dark" }>> = {
@@ -40,10 +53,13 @@ export const SIDEBAR_STYLES = [
 ] as const;
 export type SidebarStyle = (typeof SIDEBAR_STYLES)[number]["id"];
 const SIDEBAR_STYLE_KEY = "heuresis.sidebarStyle.v1";
-/** Archived on 2026-12-31: Heuresis has one sidebar, the Scholarly Library. The other two treatments
-    stay in theme/sidebar-styles.css, unused; a choice saved earlier is left in storage and ignored. */
+/** The New look has one sidebar, the Scholarly Library. The Before look keeps the chosen one. */
 export function readSidebarStyle(): SidebarStyle {
-  return "library";
+  if (readLook() === "finished") return "library";
+  try {
+    const saved = localStorage.getItem(SIDEBAR_STYLE_KEY);
+    return SIDEBAR_STYLES.find((option) => option.id === saved)?.id ?? "library";
+  } catch { return "library"; }
 }
 const DESIGN_KEY = "heuresis.design.v1";
 export function readDesign(): DesignPreference {
@@ -76,31 +92,32 @@ export function writePalette(value: PalettePreference) {
     localStorage.setItem(BLUE_UPGRADE_KEY, "1");
   } catch { /* optional */ }
 }
-/** Follow the system: Classic (or Ledger) by day, Nocturne at night. It replaces Auto / Light / Dark:
-    Nocturne is the one dark mode, so Classic no longer has a dark palette of its own. */
+/** New look only. Follow the system: Classic (or Ledger) by day, Nocturne at night. It stands in for
+    Auto / Light / Dark there: Nocturne is its one dark mode. The Before look keeps Auto / Light / Dark. */
 const FOLLOW_KEY = "heuresis.followSystem.v1";
 function migrateColourMode() {
-  // Once per device. Auto becomes Follow the system; Classic in dark becomes Nocturne.
+  // The first time the New look is used on a device: Auto becomes Follow the system. The chosen design is
+  // never rewritten, so going back to the Before look finds every choice as it was left.
   try {
     if (localStorage.getItem(FOLLOW_KEY) !== null) return;
     const mode = readTheme();
     const design = readDesign();
-    if (mode === "dark" && !designTheme(design)) localStorage.setItem(DESIGN_KEY, "nocturne");
     // Auto only ever changed Classic and Refined; Nocturne and Ledger were the same day and night, and stay so.
     localStorage.setItem(FOLLOW_KEY, mode === "system" && !designTheme(design) ? "1" : "0");
   } catch { /* storage may not be available */ }
 }
 export function readFollowSystem(): boolean {
+  if (readLook() !== "finished") return false;
   migrateColourMode();
   try { return localStorage.getItem(FOLLOW_KEY) === "1"; } catch { return false; }
 }
 /** The design on screen: the chosen one, or Nocturne while the system is dark and Follow the system is on. */
 export function activeDesign(): DesignPreference {
-  const follow = readFollowSystem();
   const chosen = readDesign();
-  if (!follow) return chosen;
-  if (media()?.matches) return "nocturne";
-  return chosen === "nocturne" ? "classic" : chosen;
+  if (readLook() !== "finished") return chosen;
+  if (readFollowSystem()) return media()?.matches ? "nocturne" : chosen === "nocturne" ? "classic" : chosen;
+  // Classic has no dark palette in the New look: Classic set to Dark shows as Nocturne.
+  return !designTheme(chosen) && readTheme() === "dark" ? "nocturne" : chosen;
 }
 const media = () => typeof window !== "undefined" && window.matchMedia
   ? window.matchMedia("(prefers-color-scheme: dark)") : null;
@@ -109,11 +126,13 @@ export function effectiveTheme(preference: ThemePreference): "light" | "dark" {
 }
 
 /** One source of truth across main, Capture and Cosmos windows. */
-export function applyAppearance(_mode: ThemePreference = readTheme(), palette: PalettePreference = readPalette()) {
+export function applyAppearance(mode: ThemePreference = readTheme(), palette: PalettePreference = readPalette()) {
   if (typeof document === "undefined") return;
+  const look = readLook();
   const design = activeDesign();
   const fixed = designTheme(design);
-  const resolved = fixed?.mode ?? "light";
+  const resolved = fixed?.mode ?? (look === "finished" ? "light" : effectiveTheme(mode));
+  document.documentElement.dataset.look = look;
   document.documentElement.dataset.theme = resolved;
   document.documentElement.dataset.palette = fixed?.palette ?? palette;
   document.documentElement.dataset.design = design;
@@ -149,14 +168,24 @@ function signal() {
   window.dispatchEvent(new Event(EVENT));
 }
 
+/** The look alone, for the few components whose markup differs between the two (page titles, sign-in). */
+export function useLook(): Look {
+  return useSyncExternalStore<Look>((onChange) => {
+    window.addEventListener(EVENT, onChange);
+    window.addEventListener("storage", onChange);
+    return () => { window.removeEventListener(EVENT, onChange); window.removeEventListener("storage", onChange); };
+  }, readLook, () => "before");
+}
+
 export function useAppearance() {
   const [mode, setMode] = useState<ThemePreference>(readTheme);
   const [palette, setPalette] = useState<PalettePreference>(readPalette);
   const [design, setDesign] = useState<DesignPreference>(readDesign);
   const [follow, setFollow] = useState<boolean>(readFollowSystem);
+  const [look, setLook] = useState<Look>(readLook);
   const [sidebarStyle, setSidebarStyle] = useState<SidebarStyle>(readSidebarStyle);
   useEffect(() => {
-    const refresh = () => { setMode(readTheme()); setPalette(readPalette()); setDesign(readDesign()); setFollow(readFollowSystem()); setSidebarStyle(readSidebarStyle()); };
+    const refresh = () => { setMode(readTheme()); setPalette(readPalette()); setDesign(readDesign()); setFollow(readFollowSystem()); setSidebarStyle(readSidebarStyle()); setLook(readLook()); };
     window.addEventListener(EVENT, refresh);
     window.addEventListener("storage", refresh);
     window.addEventListener("focus", refresh);
@@ -187,7 +216,11 @@ export function useAppearance() {
     try { localStorage.setItem(SIDEBAR_STYLE_KEY, next); } catch { /* optional */ }
     signal(); setSidebarStyle(readSidebarStyle());
   };
-  return { mode, palette, design, follow, sidebarStyle, chooseMode, choosePalette, chooseDesign, chooseFollow, chooseSidebarStyle } as const;
+  const chooseLook = (next: Look) => {
+    try { localStorage.setItem(LOOK_KEY, next); } catch { /* optional */ }
+    signal(); setLook(readLook()); setFollow(readFollowSystem()); setSidebarStyle(readSidebarStyle());
+  };
+  return { mode, palette, design, follow, look, sidebarStyle, chooseMode, choosePalette, chooseDesign, chooseFollow, chooseLook, chooseSidebarStyle } as const;
 }
 
 // Retain compatibility for any existing appearance consumers.

@@ -17,6 +17,24 @@
   font-family: Inter, system-ui, sans-serif;
 }
 
+/* Keep the original dark Slate stage while sharing the layout with every theme. */
+:root[data-palette="slate"][data-theme="dark"] .study21 {
+  --study21-blue: #9dbbe6;
+  --study21-lilac: #b9a6e6;
+  --study21-text: #f4f7fa;
+  --study21-muted: #a9b8c9;
+  --study21-secondary: #dce5ef;
+  --study21-panel: #141b24;
+  --study21-control: #161e29;
+  --study21-ground: #101720;
+  --study21-new-ground: linear-gradient(#323740, #1d2731 53%, #0e141c);
+  --study21-face: transparent;
+}
+
+:root[data-palette="slate"][data-theme="dark"] .study21:has(> .page-wallpaper) {
+  --study21-face: var(--ws-card);
+}
+
 .study21 :is(button,input,textarea) { font-family:Inter,system-ui,sans-serif; }
 .study21 button {font-weight:500;}
 .study21 button:focus-visible {outline:2px solid currentColor;outline-offset:3px;}

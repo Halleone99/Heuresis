@@ -75,8 +75,10 @@ import "./library-home-refresh.css";
 import "./review-centre.css";
 // Final Selection-page hierarchy overrides, after older topic and tablet rules.
 import "./topic-smooth-navigation.css";
-// Sign-in: the mark, the name, one line. It takes its colours from the active design.
-import "./auth.css";
+// The sign-in experience has its own blue visual language (the Before look).
+import "./auth-blue.css";
+// Sign-in in the New look: the mark, the name, one line, in the colours of the active design.
+import "./signin.css";
 // Daily review panel, ahead of canonical chrome's final palette rules.
 import "./library-review-today.css";
 // Final, homepage-only layout refinements and the compact Study preference.
@@ -95,6 +97,9 @@ import "./components/workspace/notes-v2.css";
 import "./theme/sidebar-styles.css";
 // Small product-wide finishing touches (scrollbars, page fade, balanced headings).
 import "./theme/finish.css";
+// The New look, as one scoped file: it applies only under [data-look="finished"]. Before is the default.
+// Its selectors are weighted so that it does not depend on where it loads.
+import "./theme/finished.css";
 import "./theme/chrome.css";
 import { BootScreen } from "./components/ui/LoadingState";
 import { lazySection, SectionBoundary } from "./components/ui/SectionBoundary";

@@ -1,3 +1,4 @@
+import { useLook } from "../../lib/theme";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowUpRight, FileText, Layers3, Newspaper, Quote } from "lucide-react";
 import { loadStudyActivity, loadStudyInventory, weekStart, type StudyActivity, type StudyInventoryCard } from "../../lib/activity";
@@ -61,6 +62,7 @@ const wasEdited = (entry: { created_at: string; updated_at: string }) =>
 
 
 export function OverviewView({ packs, studyLoading, studyError, onOpenStudy }: Props) {
+  const look = useLook();
   const workspace = useWorkspace();
   const { userId } = workspace;
   const reading = useReadingLibrary(userId);
@@ -300,7 +302,9 @@ export function OverviewView({ packs, studyLoading, studyError, onOpenStudy }: P
   return <div className="ov" data-style={overviewStyle}>
     <header className="ov-head">
       <div className="ov-eyebrow">{displayDate}</div>
-      <h1 className="ov-title">Overview</h1>
+      {look === "before"
+        ? <h1 className="ov-title"><span className="ov-title-main">Heuresis</span>{" "}<span className="ov-title-sub">overview</span></h1>
+        : <h1 className="ov-title">Overview</h1>}
     </header>
     <div className="ov-cards">
       {summary.map(({ key, label, Icon, total, unit, a, aLabel, b, bLabel, map, last, lastLabel, loading, error, open }) => {

@@ -1,5 +1,8 @@
 /* Heuresis home: study actions first, then a compact continuation and full collection index.
    This is intentionally scoped to the Library home, not the Review Centre or topic views. */
+.intelligent-library-head h1 {
+  font-size: clamp(37px, 3vw, 47px) !important;
+}
 .intelligent-library .library-home-totals { font-size: 11px; }
 .intelligent-library .library-desk { gap: clamp(14px, 1.8vw, 22px) !important; }
 

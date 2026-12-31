@@ -52,7 +52,7 @@
 .sh-stage:hover .sh-stage-track{opacity:.55}
 .sh-stage.on .sh-stage-track{opacity:1;box-shadow:0 0 0 2px color-mix(in srgb,var(--sb-line) 60%,transparent)}
 .sh-start-area{position:relative;flex:none;z-index:30}
-.sh-start{display:flex;justify-content:center;align-items:center;gap:8px;min-width:92px;height: var(--hw-btn-height);padding:0 14px;border:0;border-radius: var(--ws-radius);background:var(--go-fill);color:var(--go-ink);font-size: 13px;font-weight: 600;transition:background .15s }
+.sh-start{display:flex;justify-content:center;align-items:center;gap:8px;min-width:92px;height:36px;padding:0 14px;border:0;border-radius:10px;background:var(--go-fill);color:var(--go-ink);font-size:12px;font-weight:650;transition:background .15s}
 .sh-start:hover:not(:disabled){background:var(--go-fill-hover)}
 .sh-session-pop{position:absolute;top:calc(100% + 9px);right:0;width:min(280px,calc(100vw - 50px));padding:15px;border:1px solid var(--ws-line-strong);border-radius:12px;background:var(--ws-surface);box-shadow:var(--ws-shadow-2);z-index:65}
 .sh-session-pop input:focus-visible{outline:2px solid var(--ws-accent);outline-offset:2px}
