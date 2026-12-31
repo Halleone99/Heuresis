@@ -30,7 +30,7 @@ assert.match(readingView, /useState<ReadingArea>\(initialArea\)/, "Reading start
 assert.doesNotMatch(overview, /<button[^>]*>Open lesson <ArrowRight/, "No duplicate primary action in active lesson");
 assert.doesNotMatch(notebook, /action=\{workspace\.writable && fallbackTopic \? <div className="ws-empty-actions"/, "Notebook empty state relies on header action");
 
-assert.match(css, /\.ws-button\.is-primary \{ background: var\(--ws-accent-strong\)/, "Primary action uses the theme accent");
+assert.match(css, /\.ws-button\.is-primary \{ background: var\(--go-fill\)/, "Primary action uses the shared action colour");
 assert.match(css, /\.ws-button\.is-primary:disabled \{ background: var\(--ws-sunken\)/, "Disabled primaries are visibly disabled");
 assert.match(css, /\.nb-welcome p[^\n]+var\(--ws-sans\)/, "Explanatory prose uses UI sans");
 assert.match(css, /\.nb-prose :is\(\[lang="zh"\]/, "Target-language spans retain reading serif");

@@ -47,7 +47,9 @@ try {
   }
   const page = await browser.newPage({ viewport:{width:1200,height:900} });
   await page.goto(url);
-  await page.getByRole("button", { name: "Backgrounds", exact: true }).click();
+  // Backgrounds live in Settings → Appearance, as a row that opens.
+  await page.getByRole("button", { name: "Appearance", exact: true }).click();
+  await page.locator(".settings-open-row", { hasText: "Background" }).click();
   const pages = page.getByLabel("Page",{exact:true});
   await pages.selectOption("heuresis-new-cards");
   const upload = page.getByRole("button",{name:"Upload image"});

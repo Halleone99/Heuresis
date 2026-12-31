@@ -81,8 +81,9 @@ try {
   await page.getByLabel("Account menu").click();
   await page.getByRole("button", { name: "Settings & appearance" }).click();
   const settings = page.getByRole("dialog", { name: "Heuresis settings" });
-  await settings.getByRole("button", { name: "Notes", exact: true }).click();
-  await settings.getByRole("button", { name: "Notes 2.0" }).click();
+  // The old/new switch for Notes is under Settings → Versions until one of the two is chosen.
+  await settings.getByRole("button", { name: "Versions", exact: true }).click();
+  await settings.getByRole("group", { name: "Notes version" }).getByRole("button", { name: "2.0" }).click();
   await settings.getByRole("button", { name: "Close settings" }).click();
   const preview = page.getByRole("region", { name: "Note preview" });
   await preview.getByRole("heading", { name: "Small Talk" }).waitFor();

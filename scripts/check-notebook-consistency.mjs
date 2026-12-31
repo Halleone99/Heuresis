@@ -43,7 +43,9 @@ assert.doesNotMatch(mistakes,/ml-languages-tabs/, "Corrections apply to every su
 assert.match(progress,/<h2>By language<\/h2>/);
 
 // #19: Notebook owns its gutters; content under identical maximum width.
-assert.match(css,/\.ml-page, \.ov-page, \.pg-page \{ max-width: 1120px;/);
+assert.match(css,/\.ov-page, \.pg-page \{ max-width: 1120px;/);
+assert.match(css,/--hw-page-width: 1160px;/, "The reading column every page shares is defined once");
+assert.match(read("src/components/workspace/mistake-cards.css"),/\.hc-page \{ max-width: var\(--hw-page-max\);/, "Mistake Log uses the shared page column");
 assert.match(css,/\.heuresis-desktop\[data-section="notebook"\] \.nb-scope \{/);
 assert.match(css,/max-width: calc\(1120px \+ 2 \* clamp\(20px, 3\.2vw, 48px\)\)/);
 assert.match(css,/padding: 26px clamp\(20px, 3\.2vw, 48px\) 80px;/);

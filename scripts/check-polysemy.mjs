@@ -180,7 +180,8 @@ assert.match(section, /showsFillAids\(design, usePolysemyFillAids\(\)\)/, "the a
 for (const id of ["library", "index", "workspace"]) assert.match(preferences, new RegExp(`id: "${id}"`), `collections layout ${id}`);
 assert.match(preferences, /manuscript: "athenaeum", lexicon: "library"/, "earlier table styles carry over to the nearest design");
 assert.match(preferences, /"standard", FORMER\)/, "Heuresis is the default design; anything unknown falls back to it");
-assert.match(readFileSync("src/components/SettingsModal.tsx", "utf8"), /id: "polysemy", label: "Polysemy"/, "Settings has a Polysemy tab");
+assert.match(readFileSync("src/components/SettingsModal.tsx", "utf8"), /<PolysemySettings hideAids \/>/, "Settings keeps Polysemy's design and layout, under Versions");
+assert.match(readFileSync("src/components/SettingsModal.tsx", "utf8"), /label="Fill-in aids in Polysemy"/, "Settings keeps the fill-in aids, under Study");
 const table = readFileSync("src/components/polysemy/PolysemyTable.tsx", "utf8");
 assert.match(table, /isComposing \|\| event\.keyCode === 229\) return;/, "keys belong to an input method while it composes");
 assert.match(table, /event\.key === "ContextMenu"/, "the row menu opens from the keyboard");
