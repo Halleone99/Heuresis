@@ -86,7 +86,8 @@ function migrateColourMode() {
     const mode = readTheme();
     const design = readDesign();
     if (mode === "dark" && !designTheme(design)) localStorage.setItem(DESIGN_KEY, "nocturne");
-    localStorage.setItem(FOLLOW_KEY, mode === "system" && design !== "nocturne" ? "1" : "0");
+    // Auto only ever changed Classic and Refined; Nocturne and Ledger were the same day and night, and stay so.
+    localStorage.setItem(FOLLOW_KEY, mode === "system" && !designTheme(design) ? "1" : "0");
   } catch { /* storage may not be available */ }
 }
 export function readFollowSystem(): boolean {

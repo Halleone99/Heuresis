@@ -29,7 +29,7 @@
           // it while the system is dark; before that choice exists, Auto counts as following and Dark as Nocturne.
           const followSaved = localStorage.getItem("heuresis.followSystem.v1");
           if (followSaved === null && mode === "dark" && design !== "ledger") design = "nocturne";
-          const follow = followSaved === null ? mode === "system" && design !== "nocturne" : followSaved === "1";
+          const follow = followSaved === null ? mode === "system" && design !== "nocturne" && design !== "ledger" : followSaved === "1";
           if (follow) design = matchMedia("(prefers-color-scheme: dark)").matches ? "nocturne" : design === "nocturne" ? "classic" : design;
           // Nocturne and Ledger bring their own colours and mode.
           const fixed = { nocturne: ["nocturne", true], ledger: ["ledger", false] }[design];

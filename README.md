@@ -17,7 +17,7 @@ npm run tauri dev
 
 ## Learning workspace
 
-The sidebar has nine sections, in the order knowledge moves through Heuresis: **Overview, Study, Polysemy, Mistake Log, Reading, Notebook, Catalogue, Docs** and, at the foot, **Captures**. Study is the original Heuresis flashcard system. Notes and mistakes are captured from anywhere:
+The sidebar has nine sections, in the order knowledge moves through Heuresis: **Overview, Study, Polysemy, Mistake Log, Reading, Notebook, Catalogue, Documents** and, at the foot, **Captures**. Study is the original Heuresis flashcard system. Notes and mistakes are captured from anywhere:
 
 | Keys | Action |
 | --- | --- |
@@ -29,7 +29,7 @@ The sidebar has nine sections, in the order knowledge moves through Heuresis: **
 
 **Catalogue:** a separate editorial studio for designed A4 articles and volumes, with PDF export. It never changes Notebook notes; *From Notebook* copies a note into a new draft. Apply `supabase/migrations/20261030090000_catalogue_publications.sql` (additive; new tables and a private image bucket only). Until it is applied the Catalogue says so and the rest of the app is unaffected. Details: `docs/CATALOGUE.md`.
 
-**Docs:** open the **Docs** section to upload, file and find PDFs and other documents. The files are available to the same account across devices, with a 25 MB limit per file. Apply `supabase/migrations/20261203164905_catalogue_saved_files.sql` to enable private storage, and `20261203223000_document_titles_and_folders.sql` for titles and folders.
+**Documents:** open the **Documents** section to upload, file and find PDFs and other documents. The files are available to the same account across devices, with a 25 MB limit per file. Apply `supabase/migrations/20261203164905_catalogue_saved_files.sql` to enable private storage, and `20261203223000_document_titles_and_folders.sql` for titles and folders.
 
 **Learn:** Study has three connected stages, **New → Learn → Review**, on the same card. Learn is a round of exactly five exercises per card (10 points each, 50 at most); a card is Ready for Review after reaching 100 cumulative points across learning rounds. Apply `supabase/migrations/20261110120000_heuresis_learn_rounds.sql` (additive; two new tables and their functions). Until it is applied Learn says so, and New and Review are unaffected. Details: `docs/LEARN.md`.
 
@@ -38,6 +38,10 @@ The sidebar has nine sections, in the order knowledge moves through Heuresis: **
 **Didactica:** *Catalogue → New article → Didactica template* makes a lesson preparation or synthesis (German or Chinese) from a template, empty or from content prepared by Claude or ChatGPT, as an ordinary editable Catalogue article. Apply `supabase/migrations/20261213180000_catalogue_keep_newer_blocks.sql` before releasing (a guard so older builds cannot strip its blocks). Details: `docs/DIDACTICA.md`.
 
 Details: `docs/KNOWLEDGE_WORKSPACE.md`. What changed in this version, how it was verified and what is still open: `docs/WORKSPACE_V2_REPORT.md`. Local end-to-end harness (PostgreSQL + PostgREST + Playwright, no real Supabase project needed): `verification/README.md`.
+
+## Design
+
+Heuresis has three designs, each complete on every page: **Classic** (light), **Nocturne** (dark) and **Ledger** (brown paper). *Follow the system* shows Classic by day and Nocturne at night. One title, one main button and one reading column are defined once as `--hw-*` tokens; pages point at them. Settings has five sections (Appearance, Study, Capture, Audio, Cards) and a temporary **Versions** section for the choices that are still open. What is fixed, what is archived and what is still to decide: `docs/DESIGN_SYSTEM.md`.
 
 ## Shared database contract
 
