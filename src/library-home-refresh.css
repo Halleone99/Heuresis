@@ -9,11 +9,6 @@
   align-items: flex-start !important;
   margin-bottom: 24px !important;
 }
-.intelligent-library-head h1 {
-  font-size: clamp(43px, 4vw, 58px) !important;
-  line-height: 1.08 !important;
-  text-shadow: none !important;
-}
 .intelligent-library-head .library-home-subtitle {
   margin: 7px 0 0 !important;
   font: 400 14px/1.5 var(--ws-sans, Inter, sans-serif) !important;

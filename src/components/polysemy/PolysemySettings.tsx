@@ -52,7 +52,8 @@ function DesignSample({ id }: { id: string }) {
 }
 
 /** Settings → Polysemy. Every choice is a device preference. */
-export default function PolysemySettings() {
+/** `hideAids`: Settings → Study has the fill-in aids switch, so Versions shows only the design and the layout. */
+export default function PolysemySettings({ hideAids = false }: { hideAids?: boolean } = {}) {
   const layout = usePolysemyHomeLayout();
   const design = usePolysemyDesign();
   const aids = usePolysemyFillAids();
@@ -72,7 +73,7 @@ export default function PolysemySettings() {
         </div>)}
       </div>
     </div>
-    <div className="pys-group">
+    {hideAids ? null : <div className="pys-group">
       <h3>Fill-in aids <span className="pys-tag">New</span></h3>
       <p>Show how many words each language has, a <em>Fill the gaps</em> button that goes to the next missing word, each empty word named in its language, and articles set lighter than the noun (<em>die</em> Sünde). Codex, Broadsheet and Atelier always show them; switch them on to add them to the other designs.</p>
       <button type="button" className="pys-switch" role="switch" aria-checked={aids || always} disabled={always}
@@ -80,7 +81,7 @@ export default function PolysemySettings() {
         <span className="pys-switch-track" aria-hidden="true"><span /></span>
         <span>{always ? `Always on with ${POLYSEMY_DESIGNS.find((option) => option.id === design)?.label}` : aids ? "On in every design" : "Off"}</span>
       </button>
-    </div>
+    </div>}
     <div className="pys-group">
       <h3>Collections page <span className="pys-tag">For review</span></h3>
       <p>Three ways to lay out the collections. One will be kept once the direction is chosen.</p>

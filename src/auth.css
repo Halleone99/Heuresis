@@ -1,0 +1,91 @@
+/* Sign-in. One column: the mark, the name, one line, two fields.
+   Every colour is a design token, so the screen is Classic, Nocturne or Ledger like the rest of the app. */
+.auth-shell {
+  min-height: 100vh;
+  min-height: 100dvh;
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  padding: 40px 24px;
+  background: var(--ws-page);
+  color: var(--ws-ink);
+  font-family: var(--ws-sans);
+}
+.auth-panel {
+  width: min(380px, 100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 44px;
+}
+.auth-identity {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+  text-align: center;
+}
+.auth-mark { width: 72px; height: 72px; display: block; }
+.auth-identity h1 {
+  margin: 0;
+  font: 400 58px/1 var(--ws-display);
+  letter-spacing: -.01em;
+  color: var(--ws-ink);
+}
+.auth-identity p { margin: 0; font-size: 17px; line-height: 1.4; color: var(--ws-muted); }
+
+.auth-form { width: 100%; display: flex; flex-direction: column; }
+.auth-form label { margin: 18px 0 7px; font-size: 13px; font-weight: 500; color: var(--ws-ink); }
+.auth-form label:first-child { margin-top: 0; }
+.auth-form input {
+  width: 100%;
+  height: 48px;
+  box-sizing: border-box;
+  padding: 0 14px;
+  border: 1px solid var(--ws-line-strong);
+  border-radius: var(--ws-radius);
+  background: var(--ws-raised);
+  color: var(--ws-ink);
+  font: 400 15px var(--ws-sans);
+}
+.auth-form input::placeholder { color: var(--ws-muted); }
+.auth-form input:focus-visible,
+.auth-submit:focus-visible,
+.auth-password-toggle:focus-visible { outline: 2px solid var(--ws-accent); outline-offset: 2px; }
+.auth-password-wrap { position: relative; }
+.auth-password-wrap input { padding-right: 52px; }
+.auth-password-toggle {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--ws-radius);
+  background: transparent;
+  color: var(--ws-muted);
+  cursor: pointer;
+}
+.auth-password-toggle:hover { color: var(--ws-ink); }
+.auth-error { margin: 14px 0 0; font-size: 13px; line-height: 1.45; color: var(--ws-bad); }
+.auth-submit {
+  margin-top: 24px;
+  height: 48px;
+  border: 0;
+  border-radius: var(--ws-radius);
+  background: var(--go-fill);
+  color: var(--go-ink);
+  font: 600 15px var(--ws-sans);
+  cursor: pointer;
+}
+.auth-submit:hover:not(:disabled) { background: var(--go-fill-hover); }
+.auth-submit:disabled { cursor: default; opacity: .7; }
+.auth-note { margin: 0; font-size: 13px; line-height: 1.5; text-align: center; color: var(--ws-muted); }
+
+@media (max-height: 640px) {
+  .auth-panel { gap: 28px; }
+  .auth-mark { width: 56px; height: 56px; }
+  .auth-identity h1 { font-size: 46px; }
+}

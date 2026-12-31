@@ -12,6 +12,16 @@
   --ws-radius: 10px;
   --ws-radius-sm: 7px;
   --ws-radius-lg: 14px;
+  /* The page frame every section shares (2026-12-31): one title, one main button, one reading column.
+     Pages point at these; nothing overrides them from a later stylesheet. */
+  --hw-title: 400 clamp(34px, 3.2vw, 44px)/1.05 var(--ws-display);
+  --hw-title-tracking: -.01em;
+  --hw-page-width: 1160px;
+  --hw-page-gutter: clamp(20px, 3.4vw, 48px);
+  --hw-page-top: 36px;
+  --hw-page-max: calc(var(--hw-page-width) + 2 * var(--hw-page-gutter));
+  --hw-btn-height: 38px;
+  --hw-btn-font: 600 13px/1 var(--ws-sans);
   --ws-sidebar: 196px;
   --ws-rail: 252px;
 }
@@ -220,17 +230,17 @@
 
 .ws-button {
   display: inline-flex; align-items: center; justify-content: center; gap: 7px;
-  min-height: 36px; padding: 0 14px;
-  border: 1px solid var(--ws-line-strong); border-radius: 9px;
+  min-height: var(--hw-btn-height); padding: 0 14px;
+  border: 1px solid var(--ws-line-strong); border-radius: var(--ws-radius);
   background: var(--ws-raised); color: var(--ws-ink);
-  font: 500 12.5px/1 var(--ws-sans); white-space: nowrap; cursor: pointer;
+  font: 500 13px/1 var(--ws-sans); white-space: nowrap; cursor: pointer;
   transition: background-color .14s ease, border-color .14s ease, color .14s ease, transform .14s ease;
 }
 .ws-button:hover:not(:disabled) { border-color: var(--ws-accent-line); background: var(--ws-surface); }
 .ws-button:active:not(:disabled) { transform: translateY(1px); }
 .ws-button:disabled { opacity: 1; cursor: not-allowed; color: var(--ws-muted); background: var(--ws-sunken); }
-.ws-button.is-primary { background: var(--ws-accent-strong); border-color: var(--ws-accent-strong); color: var(--ws-on-primary); font-weight: 600; }
-.ws-button.is-primary:hover:not(:disabled) { background: var(--ws-accent); border-color: var(--ws-accent); }
+.ws-button.is-primary { background: var(--go-fill); border-color: var(--go-fill); color: var(--go-ink); font-weight: 600; }
+.ws-button.is-primary:hover:not(:disabled) { background: var(--go-fill-hover); border-color: var(--go-fill-hover); }
 .ws-button.is-primary:disabled { background: var(--ws-sunken); border-color: var(--ws-line); color: var(--ws-muted); }
 .ws-button.is-danger { background: var(--ws-bad); border-color: var(--ws-bad); color: var(--ws-on-primary); font-weight: 600; }
 
@@ -514,7 +524,7 @@
 .nb-crumb { display: inline-flex; align-items: center; gap: 3px; }
 .nb-crumbs .nb-back { display: inline-grid; place-items: center; width: 28px; height: 28px; margin-right: 4px; border: 1px solid var(--ws-line); border-radius: 8px; color: var(--ws-text); font-size: 14px; }
 .nb-scope-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 18px; flex-wrap: wrap; margin: 10px 0 18px; }
-.nb-scope-head h1 { margin: 4px 0 0; color: var(--ws-ink); font: 400 clamp(32px, 3.2vw, 44px)/1.06 var(--ws-display); letter-spacing: -.015em; overflow-wrap: anywhere; }
+.nb-scope-head h1 { margin: 0; color: var(--ws-ink); font: var(--hw-title); letter-spacing: var(--hw-title-tracking); overflow-wrap: anywhere; }
 .nb-scope-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin: 9px 0 0; color: var(--ws-muted); font-size: 13px; }
 .nb-scope-meta .is-accent { color: var(--ws-accent); font-weight: 600; }
 .nb-scope-actions { display: flex; gap: 8px; flex-wrap: wrap; }
@@ -775,7 +785,7 @@
 /* --------------------------------------------------------------------------
    Mistake Log
    -------------------------------------------------------------------------- */
-.ml-page, .ov-page, .pg-page { max-width: 1120px; margin: 0 auto; }
+.ov-page, .pg-page { max-width: 1120px; margin: 0 auto; }
 .ml-filters { display: grid; gap: 10px; margin-bottom: 18px; }
 .ml-filter-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
 .ml-list { display: grid; gap: 12px; }
@@ -2111,11 +2121,11 @@ body:has(.quick-floating-root), body:has(.quick-floating-root) #root {
 .nb-scope-head .ws-menu { position: relative; }
 .nb-scope-head .nb-new-button {
   display: inline-flex; align-items: center; justify-content: center; gap: 7px;
-  min-width: 90px; min-height: 36px; padding: 0 15px; border-radius: 9px;
-  border: 1px solid var(--ws-line-strong); color: var(--ws-ink);
-  background: var(--ws-raised); font-weight: 600; font-size: 13px; box-shadow: var(--ws-shadow-1);
+  min-width: 90px; min-height: var(--hw-btn-height); padding: 0 15px; border-radius: var(--ws-radius);
+  border: 1px solid var(--ws-line-strong); color: var(--go-ink);
+  background: var(--go-fill); font-weight: 600; font-size: 13px; box-shadow: none; border-color: var(--go-fill);
 }
-.nb-scope-head .nb-new-button:hover { background: var(--ws-surface-2); }
+.nb-scope-head .nb-new-button:hover { background: var(--go-fill-hover); }
 .nb-scope-head .ws-menu-list { left: auto; right: 0; min-width: 185px; }
 .nb-topic-grid {
   display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 225px), 1fr));

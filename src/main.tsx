@@ -75,8 +75,8 @@ import "./library-home-refresh.css";
 import "./review-centre.css";
 // Final Selection-page hierarchy overrides, after older topic and tablet rules.
 import "./topic-smooth-navigation.css";
-// The sign-in experience has its own blue visual language.
-import "./auth-blue.css";
+// Sign-in: the mark, the name, one line. It takes its colours from the active design.
+import "./auth.css";
 // Daily review panel, ahead of canonical chrome's final palette rules.
 import "./library-review-today.css";
 // Final, homepage-only layout refinements and the compact Study preference.

@@ -5,7 +5,7 @@
    Scoped to .py-. */
 
 .py-root { --py-word: var(--ws-serif); --py-word-size: 16.5px; --py-cjk: "Heuresis Catalogue SC", "Noto Serif SC", var(--ws-serif); --py-sep: "·"; color: var(--ws-text); }
-.py-page { max-width: 1240px; margin: 0 auto; padding: 34px clamp(20px, 3.5vw, 48px) 40px; }
+.py-page { max-width: var(--hw-page-max); margin: 0 auto; padding: var(--hw-page-top) var(--hw-page-gutter) 40px; }
 .py-page.is-collection { max-width: none; padding: 22px clamp(18px, 2.6vw, 36px) 0; }
 .py-page.is-workspace { display: grid; grid-template-columns: 244px minmax(0, 1fr); gap: 24px; align-items: start; max-width: none; padding: 20px clamp(16px, 2.4vw, 32px) 0; }
 .py-root :is(.py-card-open, .py-index-open, .py-nav li button, .py-back, .py-add, .py-rownum):focus-visible { outline: 2px solid var(--ws-accent); outline-offset: 2px; }
@@ -14,7 +14,7 @@
 
 /* ---------------------------------------------------------------- home header (Library, Index) */
 .py-masthead { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 20px; padding-bottom: 18px; border-bottom: 1px solid var(--ws-line); }
-.py-masthead h1 { margin: 0; color: var(--ws-ink); font: 400 clamp(32px, 3.4vw, 40px)/1.05 var(--ws-display); letter-spacing: -.02em; }
+.py-masthead h1 { margin: 0; color: var(--ws-ink); font: var(--hw-title); letter-spacing: var(--hw-title-tracking); }
 .py-masthead p { margin: 6px 0 0; color: var(--ws-muted); font: 13.5px/1.45 var(--ws-sans); }
 .py-mark { display: grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: var(--ws-radius, 10px); background: var(--ws-accent-soft); color: var(--ws-accent); }
 .py-languages { color: var(--ws-muted); font: 500 12px/1.4 var(--ws-sans); }

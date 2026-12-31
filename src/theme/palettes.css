@@ -60,14 +60,8 @@
   --go-ink: #f1f5fb;
 }
 
-:root[data-palette="slate"][data-theme="dark"] {
-  --go-fill: #3d5e8f;
-  --go-fill-hover: #46699d;
-  --go-ink: #f1f5fb;
-}
-
 :root[data-palette="slate"][data-theme="light"],
-:root[data-theme="light"] [data-palette-preview="slate"] {
+[data-palette-preview="slate"] {
   --ws-page: #eef1f4;
   --ws-surface: #f8fafc;
   --ws-raised: #ffffff;
@@ -88,30 +82,8 @@
   --ws-card-line: rgba(48,54,62,.24);
 }
 
-:root[data-palette="slate"][data-theme="dark"],
-:root[data-theme="dark"] [data-palette-preview="slate"] {
-  --ws-page: #1f2733;
-  --ws-surface: #293647;
-  --ws-raised: #354459;
-  --ws-surface-2: #2e3b4d;
-  --ws-sunken: #19222e;
-  --ws-ink: #e8edf3;
-  --ws-text: #ced7e1;
-  --ws-muted: #a2afbe;
-  --ws-accent: #8fb1df;
-  --ws-accent-strong: #b5d0f0;
-  --ws-primary: #e4ebf3;
-  --ws-primary-hover: #ffffff;
-  --ws-on-primary: #14202d;
-  --ws-bar: #a3c1e4;
-  --ws-chrome: rgba(19,25,33,.97);
-  --ws-card: #354459;
-  --ws-card-secondary: #293647;
-  --ws-card-line: rgba(233,240,245,.25);
-}
-
 :root[data-palette="neutral"][data-theme="light"],
-:root[data-theme="light"] [data-palette-preview="neutral"] {
+[data-palette-preview="neutral"] {
   --ws-page: #eaeae8;
   --ws-surface: #f4f4f2;
   --ws-raised: #ffffff;
@@ -130,28 +102,6 @@
   --ws-card: #fdfdfb;
   --ws-card-secondary: #f5f5f3;
   --ws-card-line: #bdbfbb;
-}
-
-:root[data-palette="neutral"][data-theme="dark"],
-:root[data-theme="dark"] [data-palette-preview="neutral"] {
-  --ws-page: #1c1c1d;
-  --ws-surface: #2a2a2b;
-  --ws-raised: #39393b;
-  --ws-surface-2: #303032;
-  --ws-sunken: #161617;
-  --ws-ink: #f2f2ef;
-  --ws-text: #dfdfda;
-  --ws-muted: #b2b4b1;
-  --ws-accent: #86c5c0;
-  --ws-accent-strong: #b4e0dc;
-  --ws-primary: #e0e2df;
-  --ws-primary-hover: #fafbf9;
-  --ws-on-primary: #202221;
-  --ws-bar: #bfc6c1;
-  --ws-chrome: #19191a;
-  --ws-card: #333335;
-  --ws-card-secondary: #272729;
-  --ws-card-line: #595e5a;
 }
 
 /* Semantic study statuses retain their meanings when the palette changes. */

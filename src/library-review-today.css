@@ -139,12 +139,6 @@
   width: 100%;
   gap: 8px 28px;
 }
-.intelligent-library-head h1 {
-  margin: 0 !important;
-  font-size: clamp(40px, 3.7vw, 55px) !important;
-  line-height: 1.08 !important;
-  letter-spacing: -.035em !important;
-}
 .intelligent-library .library-home-totals {
   gap: 8px 19px;
   margin-top: 0;

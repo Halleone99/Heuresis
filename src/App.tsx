@@ -85,7 +85,7 @@ const SECTIONS: SectionEntry[] = [
   { id: "reading", label: "Reading", group: "development", key: "5" },
   { id: "notebook", label: "Notebook", group: "development", key: "6" },
   { id: "reference", label: "Catalogue", group: "preservation", key: "7" },
-  { id: "archive", label: "Docs", group: "preservation", key: "8" },
+  { id: "archive", label: "Documents", group: "preservation", key: "8" },
   { id: "queue", label: "Captures", group: "collection", key: "9" },
 ];
 const SECTION_GROUPS: Record<SectionGroup, { label: string; numeral: string }> = {

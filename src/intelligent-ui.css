@@ -9,8 +9,7 @@
 /* Library — resume surface */
 .intelligent-library{max-width:1240px;margin:0 auto;padding:34px 30px 70px}
 .intelligent-library-head{display:flex;align-items:flex-start;justify-content:space-between;gap:32px;margin-bottom:24px}
-.intelligent-library-head h1{margin:0;font-family:var(--serif,Georgia,serif);font-size:50px;font-weight:400;letter-spacing:-.025em;line-height:1}
-.intelligent-library-head h1 span{color:var(--cinnabar,var(--c-cinnabar))}
+.intelligent-library-head h1{margin:0;font:var(--hw-title);letter-spacing:var(--hw-title-tracking);color:var(--ws-ink)}
 .intelligent-library-head p{margin:10px 0 0;font-family:var(--serif,Georgia,serif);font-size:16px;color:var(--muted,var(--ws-muted))}
 .library-desk{display:grid;grid-template-columns:minmax(0,1.42fr) minmax(300px,1fr);gap:18px;align-items:start}
 .library-resume{border:1px solid var(--line,var(--ws-sunken));border-radius:14px;background:color-mix(in srgb, var(--ws-raised) 72%, transparent);overflow:hidden;position:relative}

@@ -524,7 +524,7 @@ export default function LibraryView({ collections, packs, newCardsWallpaper, onO
       <header className="intelligent-library-head">
         <div className="library-head-copy">
           <div className="study-knowledge-heading">
-            <h1>Study<span>.</span></h1>
+            <h1>Study</h1>
             <KnowledgeModeMenu mode={knowledgeMode} collections={collections} onChange={chooseKnowledgeMode} />
           </div>
         </div>

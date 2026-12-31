@@ -5,9 +5,7 @@
 .ov-head{margin-bottom:34px}
 .ov-eyebrow{display:flex;align-items:center;gap:12px;font:400 11px/1 var(--ws-mono);letter-spacing:.14em;text-transform:uppercase;color:var(--ws-accent)}
 .ov-eyebrow::before{content:"";width:28px;height:1px;background:currentColor}
-.ov-title{margin:14px 0 0;font-weight:400;line-height:.95}
-.ov-title-main{font-family:'Libre Caslon Display',serif;font-size:clamp(52px,6vw,80px);letter-spacing:-.012em;color:var(--ws-ink)}
-.ov-title-sub{margin-left:.1em;font-family:'EB Garamond',serif;font-style:italic;font-size:clamp(42px,4.8vw,64px);color:var(--ws-muted)}
+.ov-title{margin:14px 0 0;font:var(--hw-title);letter-spacing:var(--hw-title-tracking);color:var(--ws-ink)}
 
 /* Cards */
 .ov-cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}

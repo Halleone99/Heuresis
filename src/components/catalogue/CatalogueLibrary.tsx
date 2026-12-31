@@ -464,7 +464,7 @@ export function CatalogueLibrary({ route }: { route: LibraryRoute }) {
     {home ? <button type="button" className="ws-icon-button ct-catalogue-search" aria-label="Search the Catalogue"
       onClick={() => setSearching(true)}><Search size={17} /></button> : null}
     {subject && !folder ? <button type="button" className="ct-create ct-folder-create" onClick={() => setFolderDialog({ folder: null })}><FolderPlus size={15} /> New folder</button> : null}
-    <button type="button" className="ct-create" onClick={() => setCreating(true)}><Plus size={15} /> New article</button>
+    <button type="button" className="ct-create is-primary" onClick={() => setCreating(true)}><Plus size={15} /> New article</button>
     <Menu label={subject ? "Collection actions" : home ? "Catalogue actions" : "Independent article actions"} items={[
       ...(folder ? [{ label: "Edit folder", icon: <Pencil size={14} />, run: () => setFolderDialog({ folder }) }, { label: "Delete folder", icon: <Trash2 size={14} />, danger: true, run: () => void deleteFolder(folder) }] : []),
       ...(subject && !folder ? [{ label: "Edit collection", icon: <Pencil size={14} />, run: () => setCollectionDialog({ subject }) }] : []),

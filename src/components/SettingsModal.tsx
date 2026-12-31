@@ -3,14 +3,12 @@ import { useDialogEscape } from "../hooks/useDialogEscape";
 import { useUnsavedGuard } from "../hooks/useUnsavedGuard";
 import { useTopicBrowserOptions } from "../lib/topicBrowserPrefs";
 import { ImagePlus, RotateCcw, Trash2, X, ChevronDown, Check, Volume2 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type MouseEvent, type DragEvent } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type MouseEvent, type DragEvent, type ReactNode } from "react";
 import { DEFAULT_BACKGROUND_SETTINGS, PAGE_BACKGROUND_CHOICES, type BackgroundPageKey, type BackgroundSettings } from "../hooks/useHeuresisBackground";
 import { dimPercent, dimToLegacySettings } from "../lib/backgroundDim";
 import { BACKGROUND_PRESETS, createBackgroundPresetImage, presetSwatch, type BackgroundPreset } from "../lib/backgroundPresets";
 import type { Collection, PackWithType } from "../lib/heuresis";
-import { DESIGNS, PALETTES, SIDEBAR_STYLES, designTheme, useAppearance } from "../lib/theme";
-import SectionIcon, { iconFamily, type SectionIconId } from "./SectionIcon";
-import { useOverviewStyle } from "../lib/overviewStyle";
+import { DESIGNS, OFFERED_DESIGNS, PALETTES, designTheme, useAppearance, type DesignPreference, type PalettePreference } from "../lib/theme";
 import { DAILY_STAGES, dailyStudyTargets, readDailyStudy, saveDailyStudy, updateStudyShare } from "../lib/dailyStudy";
 import {
   availableSpeechVoices, readAutoPronunciation, readPreferredVoice, russianNeuralSpeechAvailable, speakReviewText,
@@ -26,6 +24,7 @@ import StructureSettings from "./StructureSettings";
 import { BUILD_COMMIT, buildPlatform } from "../lib/buildInfo";
 import { CAPTURE_OPTIONS, useCaptureOptions, writeCaptureOptions } from "../lib/quickCapturePrefs";
 import PolysemySettings from "./polysemy/PolysemySettings";
+import { POLYSEMY_DESIGNS, isFillingDesign, usePolysemyDesign, usePolysemyFillAids, writePolysemyFillAids } from "../lib/polysemy/design";
 
 type BackgroundApi = {
   imageUrl: string | null;
@@ -39,20 +38,20 @@ type BackgroundApi = {
   removeImage: () => Promise<void>;
 };
 
+/** Five sections. Versions is a sixth, temporary one: it holds the choices that are still open
+    (an old and a new version of a page, Refined, Neutral) and goes once each is decided. */
 const SETTINGS_SECTIONS = [
   { id: "appearance", label: "Appearance" },
-  { id: "backgrounds", label: "Backgrounds" },
   { id: "study", label: "Study" },
-  { id: "notes", label: "Notes" },
   { id: "capture", label: "Capture" },
-  { id: "quotes", label: "Quotes" },
-  { id: "polysemy", label: "Polysemy" },
   { id: "audio", label: "Audio" },
-  { id: "sorting", label: "Sorting" },
-  { id: "cards", label: "Cards & directions" },
+  { id: "cards", label: "Cards" },
+  { id: "versions", label: "Versions" },
 ] as const;
 
 type Tab = (typeof SETTINGS_SECTIONS)[number]["id"];
+/** Where the ten former tabs went, so Settings reopens on the same subject. */
+const FORMER_TABS: Record<string, Tab> = { backgrounds: "appearance", sorting: "cards", notes: "versions", quotes: "versions", polysemy: "versions" };
 type Props = {
   userId: string;
   backgrounds: Record<BackgroundPageKey, BackgroundApi>;
@@ -62,80 +61,72 @@ type Props = {
   onClose: () => void;
 };
 
-const PREVIEW_GROUPS: SectionIconId[][] = [["overview"], ["study", "polysemy", "mistakes"], ["reading"]];
+/** One setting: its name, an optional line of help, and its control on the right. */
+function Row({ label, help, children }: { label: string; help?: ReactNode; children?: ReactNode }) {
+  return <div className="settings-row">
+    <div className="settings-row-label"><strong>{label}</strong>{help ? <span>{help}</span> : null}</div>
+    {children}
+  </div>;
+}
 
-function AppearanceSettings() {
-  const { mode, palette, design, sidebarStyle, chooseMode, choosePalette, chooseDesign, chooseSidebarStyle } = useAppearance();
-  const { style: overviewStyle, chooseStyle: chooseOverviewStyle } = useOverviewStyle();
-  const ownColours = designTheme(design);
-  const designLabel = DESIGNS.find((option) => option.id === design)?.label ?? "This design";
+/** On or off. The whole row is the switch. */
+function SwitchRow({ label, help, checked, disabled = false, onChange }: {
+  label: string; help?: ReactNode; checked: boolean; disabled?: boolean; onChange: (next: boolean) => void;
+}) {
+  return <button type="button" className="settings-row settings-switch-row" role="switch" aria-checked={checked} disabled={disabled}
+    onClick={() => onChange(!checked)}>
+    <span className="settings-row-label"><strong>{label}</strong>{help ? <span>{help}</span> : null}</span>
+    <span className="settings-switch" aria-hidden="true"><i /></span>
+  </button>;
+}
 
-  return <section className="appearance-settings" aria-label="Appearance preferences">
-    <div className="appearance-designs">
-      <h3>Interface design</h3>
-      <div className="appearance-design-options" role="group" aria-label="Design style">
-        {DESIGNS.map((option) => <button key={option.id} className="appearance-palette appearance-design" type="button"
-          aria-label={option.label} aria-describedby={"design-detail-" + option.id} aria-pressed={design === option.id} onClick={() => chooseDesign(option.id)}>
+/** A choice shown as one row with its current value; the options open underneath. */
+function OpenRow({ label, value, open, onToggle, children }: {
+  label: string; value?: string; open: boolean; onToggle: () => void; children: ReactNode;
+}) {
+  const id = useId();
+  return <div className="settings-open" data-open={open || undefined}>
+    <button type="button" className="settings-row settings-open-row" aria-expanded={open} aria-controls={id} onClick={onToggle}>
+      <span className="settings-row-label"><strong>{label}</strong></span>
+      {value ? <span className="settings-row-value">{value}</span> : null}
+      <ChevronDown size={16} aria-hidden="true" />
+    </button>
+    {open ? <div className="settings-open-body" id={id}>{children}</div> : null}
+  </div>;
+}
+
+function AppearanceSettings({ backgrounds }: { backgrounds: Props["backgrounds"] }) {
+  const { palette, design, follow, chooseDesign, chooseFollow } = useAppearance();
+  const [open, setOpen] = useState<"design" | "background" | "cards" | "">("design");
+  const toggle = (id: typeof open) => setOpen((current) => current === id ? "" : id);
+  // Refined is Classic with larger headings (Settings → Versions): here it reads as Classic.
+  const shown: DesignPreference = design === "refined" ? "classic" : design;
+  const day = shown === "ledger" ? "Ledger" : "Classic";
+
+  return <section className="settings-rows" aria-label="Appearance preferences">
+    <OpenRow label="Design" value={DESIGNS.find((option) => option.id === shown)?.label} open={open === "design"} onToggle={() => toggle("design")}>
+      <div className="appearance-design-options" role="group" aria-label="Design">
+        {OFFERED_DESIGNS.map((option) => <button key={option.id} className="appearance-palette appearance-design" type="button"
+          aria-label={option.label} aria-describedby={"design-detail-" + option.id} aria-pressed={shown === option.id}
+          onClick={() => chooseDesign(option.id === "classic" && design === "refined" ? "refined" : option.id)}>
           <span className="appearance-design-preview" data-design-preview={option.id}
             data-palette-preview={designTheme(option.id) ? undefined : palette} aria-hidden="true">
             <span className="design-preview-header"><i /><b /><b /></span>
             <span className="design-preview-rail"><i /><i /><i /></span>
             <span className="design-preview-content"><strong>Study</strong><span className="design-preview-activity"><i /><i /><i /></span><span className="design-preview-collections"><i /><i /></span></span>
           </span>
-          <strong>{option.label}{design === option.id ? <Check size={14} aria-hidden="true" /> : null}</strong>
+          <strong>{option.label}{shown === option.id ? <Check size={14} aria-hidden="true" /> : null}</strong>
           <span className="appearance-palette-detail" id={"design-detail-" + option.id}>{option.detail}</span>
         </button>)}
       </div>
-    </div>
-    <div className="appearance-designs appearance-sidebar-styles">
-      <h3>Sidebar</h3>
-      {ownColours ? <p className="appearance-sidebar-note">{designLabel} draws its own sidebar. Choose Classic or Refined to use one of these sidebar styles.</p> : null}
-      <div className="appearance-design-options appearance-sidebar-options" role="group" aria-label="Sidebar style" hidden={Boolean(ownColours)}>
-        {SIDEBAR_STYLES.map((option) => <button key={option.id} className="appearance-palette appearance-design" type="button"
-          aria-label={option.label} aria-describedby={"sidebar-detail-" + option.id} aria-pressed={sidebarStyle === option.id} onClick={() => chooseSidebarStyle(option.id)}>
-          <span className="sidebar-style-preview" data-sidebar-preview={option.id} aria-hidden="true">
-            {PREVIEW_GROUPS.map((group, index) => <span key={index} className="sidebar-preview-group">
-              <span className="sidebar-preview-head" />
-              {group.map((id) => <span key={id} className={id === "study" ? "sidebar-preview-item is-active" : "sidebar-preview-item"}>
-                <SectionIcon id={id} family={iconFamily(option.id)} size={11} /><b />
-              </span>)}
-            </span>)}
-          </span>
-          <strong>{option.label}{sidebarStyle === option.id ? <Check size={14} aria-hidden="true" /> : null}</strong>
-          <span className="appearance-palette-detail" id={"sidebar-detail-" + option.id}>{option.detail}</span>
-        </button>)}
-      </div>
-    </div>
-    {ownColours ? <div className="settings-theme-head appearance-own-colours">
-      <h3>Colour theme</h3>
-      <p>{designLabel} has its own colours and is always {ownColours.mode}. Choose Classic or Refined to pick a colour theme.</p>
-    </div> : <>
-      <div className="settings-theme-head">
-        <h3>Colour theme</h3>
-        <SegmentedChoice label="Colour mode" className="appearance-mode" value={mode} onChange={chooseMode}
-          options={[{ value: "system", label: "Auto" }, { value: "light", label: "Light" }, { value: "dark", label: "Dark" }]} />
-      </div>
-      <div className="appearance-palettes" role="group" aria-label="Theme">
-        {PALETTES.map((option) => <button key={option.id} className="appearance-palette" type="button"
-          aria-label={option.label} aria-pressed={palette === option.id} onClick={() => choosePalette(option.id)}>
-          <span className="appearance-palette-swatch" data-palette-preview={option.id} aria-hidden="true">
-            <span className="appearance-palette-chrome" />
-            <span className="appearance-palette-card"><i>Aa</i><b /><em /><span /></span>
-          </span>
-          <strong>{option.label}{palette === option.id ? <Check size={14} aria-hidden="true" /> : null}</strong>
-          <span className="appearance-palette-detail">{option.detail}</span>
-        </button>)}
-      </div>
-    </>}
-    <div className="settings-row">
-      <div className="settings-row-label"><strong>Overview layout</strong></div>
-      <SegmentedChoice label="Overview layout" className="appearance-mode" value={overviewStyle} onChange={chooseOverviewStyle}
-        options={[{ value: "serif", label: "Serif" }, { value: "panel", label: "Panel" }]} />
-    </div>
-    <details className="settings-disclosure">
-      <summary>Card colours <ChevronDown size={16} aria-hidden="true" /></summary>
+    </OpenRow>
+    <SwitchRow label="Follow the system" help={day + " by day, Nocturne at night"} checked={follow} onChange={chooseFollow} />
+    <OpenRow label="Background" value={backgrounds.heuresis.hasImage ? "Image" : "None"} open={open === "background"} onToggle={() => toggle("background")}>
+      <BackgroundSettingsPanel backgrounds={backgrounds} />
+    </OpenRow>
+    <OpenRow label="Card colours" open={open === "cards"} onToggle={() => toggle("cards")}>
       <CardColoursEditor embedded />
-    </details>
+    </OpenRow>
   </section>;
 }
 
@@ -210,10 +201,6 @@ function BackgroundSettingsPanel({ backgrounds }: { backgrounds: Props["backgrou
   }
 
   return <section className="pb-studio" aria-label="Page backgrounds">
-      <div className="settings-row-label">
-        <h3>Page backgrounds</h3>
-        <span>Set a shared image, or choose one for an individual page.</span>
-      </div>
       <div className="pb-toolbar">
         <div className="pb-page-picker">
           <label htmlFor="pb-page-select">Page</label>
@@ -439,79 +426,83 @@ function StudySettings() {
   const [limits, setLimits] = useState(readDailyStudy);
   const targets = dailyStudyTargets(limits);
   const { options: browserOptions, choose: chooseBrowserOption } = useTopicBrowserOptions();
-  const studyMode = useStudyMode();
+  const polysemyDesign = usePolysemyDesign();
+  const fillAids = usePolysemyFillAids();
+  const alwaysAids = isFillingDesign(polysemyDesign);
 
   return <section className="settings-rows" aria-label="Study preferences">
-    <div className="settings-row">
-      <div className="settings-row-label"><strong>Study mode</strong><span>Layout for New cards and Review.</span></div>
-      <SegmentedChoice label="Study mode" className="appearance-mode" value={studyMode} onChange={writeStudyMode}
+    <label className="settings-row">
+      <span className="settings-row-label"><strong>Cards a day</strong><span>Shared across every subject. Counts start again each day.</span></span>
+      <input className="settings-number" type="number" min={1} max={1000} step={1} value={limits.total}
+        aria-label="Daily card limit" onChange={event => {
+          if (Number.isFinite(event.currentTarget.valueAsNumber)) setLimits(saveDailyStudy({ ...limits, total: event.currentTarget.valueAsNumber }));
+        }} />
+    </label>
+    {DAILY_STAGES.map(stage => <label className="settings-row" key={stage}>
+      <span className="settings-row-label"><strong>{stage === "new" ? "New" : stage === "learn" ? "Learn" : "Review"} · {limits.shares[stage]}%</strong><span>{targets[stage]} cards a day</span></span>
+      <input type="range" min={0} max={100} step={1} value={limits.shares[stage]} aria-label={stage + " daily percentage"}
+        onChange={event => setLimits(saveDailyStudy(updateStudyShare(limits, stage, event.currentTarget.valueAsNumber)))} />
+    </label>)}
+    <p className="settings-help">The three shares always add up to 100%: moving one adjusts the other two. Study extra stays available after the daily queue.</p>
+    <SwitchRow label="Remember filters" help="Each topic reopens the way you left it" checked={browserOptions.rememberFilters}
+      onChange={(next) => chooseBrowserOption("rememberFilters", next)} />
+    <SwitchRow label="Select several cards" help="Move, tag or archive cards together" checked={browserOptions.cardManagement}
+      onChange={(next) => chooseBrowserOption("cardManagement", next)} />
+    <SwitchRow label="Fill-in aids in Polysemy" checked={fillAids || alwaysAids} disabled={alwaysAids}
+      help={alwaysAids ? "Always on with " + (POLYSEMY_DESIGNS.find((option) => option.id === polysemyDesign)?.label ?? "this design")
+        : "Shows what is still missing in each language"}
+      onChange={writePolysemyFillAids} />
+  </section>;
+}
+
+/** The choices that are still open. Each row is a real difference in how a page works or looks;
+    none is removed until its two sides have been compared. */
+function VersionsSettings() {
+  const studyLayout = useStudyMode();
+  const notes = useNotesVersion();
+  const quotes = useQuotesVersion();
+  const { design, palette, chooseDesign, choosePalette } = useAppearance();
+  const polysemyDesign = usePolysemyDesign();
+  const [polysemyOpen, setPolysemyOpen] = useState(false);
+  const classic = design === "classic" || design === "refined";
+  const onlyClassic = classic ? undefined : "Applies to Classic";
+
+  return <section className="settings-rows" aria-label="Versions">
+    <Row label="Study" help="The layout of New cards and Review">
+      <SegmentedChoice label="Study layout" className="appearance-mode" value={studyLayout} onChange={writeStudyMode}
         options={[{ value: "classic", label: "Classic" }, { value: "2.1", label: "2.1" }]} />
-    </div>
-    <div className="settings-group">
-      <h3>Daily study limits</h3>
-      <label className="settings-row">
-        <span className="settings-row-label"><strong>Daily card limit</strong><span>Shared across subjects. Counts reset each local day.</span></span>
-        <input className="settings-number" type="number" min={1} max={1000} step={1} value={limits.total}
-          aria-label="Daily card limit" onChange={event => {
-            if (Number.isFinite(event.currentTarget.valueAsNumber)) setLimits(saveDailyStudy({ ...limits, total: event.currentTarget.valueAsNumber }));
-          }} />
-      </label>
-      {DAILY_STAGES.map(stage => <label className="settings-row" key={stage}>
-        <span className="settings-row-label"><strong>{stage === "new" ? "New" : stage === "learn" ? "Learn" : "Review"} · {limits.shares[stage]}%</strong><span>{targets[stage]} cards per day</span></span>
-        <input type="range" min={0} max={100} step={1} value={limits.shares[stage]} aria-label={stage + " daily percentage"}
-          onChange={event => setLimits(saveDailyStudy(updateStudyShare(limits, stage, event.currentTarget.valueAsNumber)))} />
-      </label>)}
-      <p className="settings-row-label">Shares always total 100%. Changing one proportion adjusts the other two. Study extra is optional after the daily queue.</p>
-    </div>
-    <div className="settings-group">
-      <h3>Topic browser</h3>
-      <label className="settings-row">
-        <span className="settings-row-label"><strong>Remember filters per topic</strong></span>
-        <input className="settings-toggle" type="checkbox" checked={browserOptions.rememberFilters}
-          onChange={(event) => chooseBrowserOption("rememberFilters", event.currentTarget.checked)} />
-      </label>
-      <label className="settings-row">
-        <span className="settings-row-label"><strong>Multiple-card selection</strong></span>
-        <input className="settings-toggle" type="checkbox" checked={browserOptions.cardManagement}
-          onChange={(event) => chooseBrowserOption("cardManagement", event.currentTarget.checked)} />
-      </label>
-    </div>
+    </Row>
+    <Row label="Notes" help="2.0 adds the topic Board, the Lesson view and a compact desktop companion">
+      <SegmentedChoice<NotesVersion> label="Notes version" className="appearance-mode" value={notes} onChange={writeNotesVersion}
+        options={[{ value: "classic", label: "Classic" }, { value: "2.0", label: "2.0" }]} />
+    </Row>
+    <Row label="Quotes" help="2.0 adds the Archive, Repertoire and classical discovery. Its progress stays on this device for now">
+      <SegmentedChoice<QuotesVersion> label="Quotes version" className="appearance-mode" value={quotes} onChange={writeQuotesVersion}
+        options={[{ value: "classic", label: "Classic" }, { value: "2.0", label: "2.0" }]} />
+    </Row>
+    <Row label="Classic headings" help={onlyClassic ?? "Refined sets larger serif headings"}>
+      <SegmentedChoice<DesignPreference> label="Classic headings" className="appearance-mode" value={design === "refined" ? "refined" : "classic"}
+        onChange={chooseDesign}
+        options={[{ value: "classic", label: "Standard", disabled: !classic }, { value: "refined", label: "Refined", disabled: !classic }]} />
+    </Row>
+    <Row label="Classic colours" help={onlyClassic ?? PALETTES.find((option) => option.id === palette)?.detail}>
+      <SegmentedChoice<PalettePreference> label="Classic colours" className="appearance-mode" value={palette} onChange={choosePalette}
+        options={PALETTES.map((option) => ({ value: option.id, label: option.label, disabled: !classic }))} />
+    </Row>
+    <OpenRow label="Polysemy design and layout" value={POLYSEMY_DESIGNS.find((option) => option.id === polysemyDesign)?.label}
+      open={polysemyOpen} onToggle={() => setPolysemyOpen((value) => !value)}>
+      <PolysemySettings hideAids />
+    </OpenRow>
+    <p className="settings-help">Kept here until one of each is chosen. Then this section goes.</p>
   </section>;
-}
-
-function NotesSettings() {
-  const version = useNotesVersion();
-  return <section className="settings-rows" aria-label="Notes preferences">
-    <div className="settings-row">
-      <div className="settings-row-label">
-        <strong>Notes version</strong>
-        <span>Notes 2.0 adds the topic Board, Lesson view and a compact desktop companion.</span>
-      </div>
-      <SegmentedChoice<NotesVersion> label="Notes version" className="appearance-mode" value={version} onChange={writeNotesVersion}
-        options={[{ value: "classic", label: "Classic" }, { value: "2.0", label: "Notes 2.0" }]} />
-    </div>
-  </section>;
-}
-
-function QuotesSettings() {
-  const version = useQuotesVersion();
-  return <section className="settings-rows" aria-label="Quotes preferences"><div className="settings-row"><div className="settings-row-label"><strong>Quotes version</strong><span>Quotes 2.0 adds the Archive, Repertoire and classical discovery. Classification and practice progress are device-local in this preview.</span></div><SegmentedChoice<QuotesVersion> label="Quotes version" className="appearance-mode" value={version} onChange={writeQuotesVersion} options={[{ value: "classic", label: "Classic" }, { value: "2.0", label: "Quotes 2.0" }]} /></div></section>;
 }
 
 function AudioSettings() {
   const [autoPronunciation, setAutoPronunciation] = useState(readAutoPronunciation);
 
   return <section className="settings-rows" aria-label="Audio preferences">
-    <label className="settings-row">
-      <span className="settings-row-label"><strong>Automatic pronunciation</strong>
-        <span>Play the correct word or sentence after checking or revealing an answer.</span>
-      </span>
-      <input className="settings-toggle" type="checkbox" checked={autoPronunciation} onChange={(event) => {
-        const next = event.currentTarget.checked;
-        setAutoPronunciation(next);
-        writeAutoPronunciation(next);
-      }} />
-    </label>
+    <SwitchRow label="Say the answer aloud" help="After you check or reveal a card" checked={autoPronunciation}
+      onChange={(next) => { setAutoPronunciation(next); writeAutoPronunciation(next); }} />
     <VoiceSettings />
   </section>;
 }
@@ -519,26 +510,44 @@ function AudioSettings() {
 function CaptureSettings({ userId }: { userId: string }) {
   const options = useCaptureOptions(userId);
   return <section className="settings-rows" aria-label="Capture preferences">
-    <div className="settings-section-heading"><h3>Quick Capture</h3>
-      <p>Text is always available. Enable only the extra tools you want to see. These preferences are saved on this device.</p></div>
-    {CAPTURE_OPTIONS.map(({ key, label, description }) => <label className="settings-row" key={key}>
-      <span className="settings-row-label"><strong>{label}</strong><span>{description}</span></span>
-      <input className="settings-toggle" type="checkbox" checked={options[key]}
-        onChange={(event) => writeCaptureOptions(userId, { ...options, [key]: event.target.checked })}/>
-    </label>)}
-    <p className="settings-row-label">You can always turn a text capture into a flashcard or mistake later. Disabling a tool never deletes existing captures.</p>
+    {CAPTURE_OPTIONS.map(({ key, label, description }) => <SwitchRow key={key} label={label} help={description} checked={options[key]}
+      onChange={(next) => writeCaptureOptions(userId, { ...options, [key]: next })} />)}
+    <p className="settings-help">Text is always available, and these choices are kept on this device. Switching a tool off never deletes captures.</p>
   </section>;
 }
+
+/** Card fields and sorting badges: the two editors with a Save button of their own. */
+function CardsSettings({ packs, collections, onChanged, onUnsaved, confirmDiscard }: {
+  packs: PackWithType[]; collections: Collection[]; onChanged: () => Promise<void> | void;
+  onUnsaved: (dirty: boolean) => void; confirmDiscard: () => Promise<boolean>;
+}) {
+  const [open, setOpen] = useState<"fields" | "sorting" | "">("fields");
+  // Closing an editor drops what was typed in it: ask first, like leaving the section does.
+  const toggle = (id: typeof open) => void confirmDiscard().then((discard) => {
+    if (!discard) return;
+    onUnsaved(false);
+    setOpen((current) => current === id ? "" : id);
+  });
+  return <section className="settings-rows" aria-label="Card preferences">
+    <OpenRow label="Card fields" value="Topic by topic" open={open === "fields"} onToggle={() => toggle("fields")}>
+      <StructureSettings packs={packs} collections={collections} onChanged={onChanged} onUnsaved={onUnsaved} confirmDiscard={confirmDiscard} />
+    </OpenRow>
+    <OpenRow label="Sorting badges" value="The quick tags offered while you sort" open={open === "sorting"} onToggle={() => toggle("sorting")}>
+      <SortingSettings onUnsaved={onUnsaved} />
+    </OpenRow>
+  </section>;
+}
+
 export default function SettingsModal({ userId, backgrounds, packs, collections, onDataChanged, onClose }: Props) {
   const [tab, setTab] = useState<Tab>(() => {
     try {
-      const saved = localStorage.getItem("heuresis.settings.tab.v1");
-      return SETTINGS_SECTIONS.find((item) => item.id === saved)?.id ?? "appearance";
+      const saved = localStorage.getItem("heuresis.settings.tab.v1") ?? "";
+      return SETTINGS_SECTIONS.find((item) => item.id === saved)?.id ?? FORMER_TABS[saved] ?? "appearance";
     } catch { /* optional */ }
     return "appearance";
   });
   useEffect(() => { try { localStorage.setItem("heuresis.settings.tab.v1", tab); } catch { /* optional */ } }, [tab]);
-  // Most settings save themselves; Sorting and Cards & directions have their own Save buttons.
+  // Most settings save themselves; the two editors under Cards have their own Save buttons.
   const [unsaved, setUnsaved] = useState(false);
   const guard = useUnsavedGuard(onClose, { dirty: unsaved, trackText: false });
   const dialogRef = useDialogEscape(guard.requestClose);
@@ -546,29 +555,31 @@ export default function SettingsModal({ userId, backgrounds, packs, collections,
     if (next === tab) return;
     void guard.confirmDiscard().then((discard) => { if (discard) { setUnsaved(false); setTab(next); } });
   }
+  const title = SETTINGS_SECTIONS.find((item) => item.id === tab)?.label ?? "Settings";
   return (
     <div className="modal-backdrop settings-layer" role="presentation" ref={guard.ref} onMouseDown={guard.onBackdropMouseDown}>
       <section ref={dialogRef} className="settings-modal settings-modal-wide" role="dialog" aria-modal="true" aria-label="Heuresis settings">
-        <header className="settings-head"><h2>Settings</h2><button type="button" className="icon-button" autoFocus onClick={guard.requestClose} aria-label="Close settings"><X size={19} /></button></header>
-        <nav className="settings-tabs" aria-label="Settings sections">
-          {SETTINGS_SECTIONS.map((item) => <button key={item.id} type="button" aria-pressed={tab === item.id}
-            onClick={() => openTab(item.id)}>{item.label}</button>)}
-        </nav>
-        <div key={tab} className="settings-body">
-          {tab === "appearance" ? <AppearanceSettings /> : null}
-          {tab === "backgrounds" ? <BackgroundSettingsPanel backgrounds={backgrounds} /> : null}
-          {tab === "study" ? <StudySettings /> : null}
-          {tab === "notes" ? <NotesSettings /> : null}
-          {tab === "capture" ? <CaptureSettings userId={userId} /> : null}
-          {tab === "quotes" ? <QuotesSettings /> : null}
-          {tab === "polysemy" ? <PolysemySettings /> : null}
-          {tab === "audio" ? <AudioSettings /> : null}
-          {tab === "sorting" ? <SortingSettings onUnsaved={setUnsaved} /> : null}
-          {tab === "cards" ? <StructureSettings packs={packs} collections={collections} onChanged={onDataChanged} onUnsaved={setUnsaved} confirmDiscard={guard.confirmDiscard} /> : null}
+        <div className="settings-side">
+          <p className="settings-side-title">Settings</p>
+          <nav className="settings-nav" aria-label="Settings sections">
+            {SETTINGS_SECTIONS.map((item) => <button key={item.id} type="button" aria-pressed={tab === item.id}
+              data-section={item.id} onClick={() => openTab(item.id)}>{item.label}</button>)}
+          </nav>
+          <footer className="heuresis-build-meta">
+            Heuresis · {buildPlatform()} · <code title={BUILD_COMMIT}>{BUILD_COMMIT === "unknown" ? "unknown revision" : BUILD_COMMIT.slice(0, 8)}</code>
+          </footer>
         </div>
-        <footer className="heuresis-build-meta">
-          {buildPlatform()} · source <code title={BUILD_COMMIT}>{BUILD_COMMIT === "unknown" ? "unknown revision" : BUILD_COMMIT.slice(0, 8)}</code>
-        </footer>
+        <div className="settings-pane">
+          <header className="settings-head"><h2>{title}</h2><button type="button" className="icon-button" autoFocus onClick={guard.requestClose} aria-label="Close settings"><X size={19} /></button></header>
+          <div key={tab} className="settings-body">
+            {tab === "appearance" ? <AppearanceSettings backgrounds={backgrounds} /> : null}
+            {tab === "study" ? <StudySettings /> : null}
+            {tab === "capture" ? <CaptureSettings userId={userId} /> : null}
+            {tab === "audio" ? <AudioSettings /> : null}
+            {tab === "cards" ? <CardsSettings packs={packs} collections={collections} onChanged={onDataChanged} onUnsaved={setUnsaved} confirmDiscard={guard.confirmDiscard} /> : null}
+            {tab === "versions" ? <VersionsSettings /> : null}
+          </div>
+        </div>
       </section>
       {guard.element}
     </div>

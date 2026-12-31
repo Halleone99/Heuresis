@@ -118,70 +118,95 @@
 }
 .heuresis-voice-refresh:hover { color:var(--ws-text); }
 
-/* Settings navigation stays in view while the selected section scrolls. */
+/* Settings: sections on the left, the chosen section on the right. Each choice is a row. */
 .settings-layer .settings-modal-wide {
-  --settings-gutter: clamp(16px, 4vw, 32px);
-  width: min(880px, calc(100vw - 32px));
-  height: min(760px, calc(100dvh - 44px));
+  --settings-gutter: clamp(20px, 3.4vw, 44px);
+  width: min(980px, calc(100vw - 32px));
+  height: min(700px, calc(100dvh - 44px));
   max-height: none;
   padding: 0;
   display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  grid-template-columns: 212px minmax(0, 1fr);
   overflow: hidden;
   border-radius: 16px;
   font-family: var(--ws-sans);
 }
 
-.settings-modal-wide .settings-head {
-  align-items: center;
-  padding: 19px var(--settings-gutter) 14px;
-  border-bottom: 0;
-}
-
-.settings-modal-wide .settings-head h2 { margin: 0; font-size: 34px; }
-.settings-modal-wide .settings-head .icon-button { width: 38px; height: 38px; }
-
-.settings-modal .settings-tabs {
+.settings-side {
   display: flex;
-  gap: 3px 12px;
-  flex-wrap: wrap;
-  padding: 0 var(--settings-gutter);
-  border-bottom: 1px solid var(--ws-line);
+  flex-direction: column;
+  min-height: 0;
+  padding: 28px 14px 16px;
+  background: var(--ws-surface-2);
+  border-right: 1px solid var(--ws-line);
 }
-
-:root[data-theme] .settings-modal .settings-tabs button {
-  min-height: 40px;
-  padding: 7px 3px;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  border-radius: 0;
+.settings-side-title { margin: 0 0 18px 12px; color: var(--ws-ink); font: 400 32px/1 var(--ws-display); }
+.settings-nav { display: flex; flex-direction: column; gap: 3px; }
+:root[data-theme] .settings-nav button {
+  display: flex;
+  align-items: center;
+  min-height: 42px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: var(--ws-radius);
   background: transparent;
-  color: var(--ws-muted);
-  font: 550 13px/1.25 var(--ws-sans);
+  color: var(--ws-text);
+  font: 500 14px/1.25 var(--ws-sans);
+  text-align: left;
   cursor: pointer;
 }
-
-:root[data-theme] .settings-modal .settings-tabs button:hover { color: var(--ws-ink); }
-
-:root[data-theme] .settings-modal .settings-tabs button[aria-pressed="true"] {
-  border-color: var(--ws-accent);
+:root[data-theme] .settings-nav button:hover { color: var(--ws-ink); background: var(--ws-accent-soft); }
+:root[data-theme] .settings-nav button[aria-pressed="true"] {
+  border-color: var(--ws-line);
+  background: var(--ws-raised);
   color: var(--ws-ink);
+  font-weight: 600;
 }
+/* Versions is temporary, so it sits apart from the five sections. */
+.settings-nav button[data-section="versions"] { margin-top: 14px; }
+.settings-nav button[data-section="versions"]::before {
+  content: "";
+  position: absolute;
+  inset: -8px 12px auto;
+  border-top: 1px solid var(--ws-line);
+}
+.settings-nav button[data-section="versions"] { position: relative; }
+
+.settings-pane { display: grid; grid-template-rows: auto minmax(0, 1fr); min-width: 0; min-height: 0; }
+.settings-modal-wide .settings-head {
+  align-items: center;
+  padding: 26px var(--settings-gutter) 12px;
+  border-bottom: 0;
+}
+.settings-modal-wide .settings-head h2 { margin: 0; font: 400 26px/1.1 var(--ws-display); letter-spacing: 0; }
+.settings-modal-wide .settings-head .icon-button { width: 40px; height: 40px; }
 
 .settings-modal .settings-body {
   min-height: 0;
   min-width: 0;
-  padding: 22px var(--settings-gutter);
+  padding: 4px var(--settings-gutter) 30px;
   overflow: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
 }
 
 .settings-modal .heuresis-build-meta {
-  padding: 9px var(--settings-gutter);
-  border-top: 1px solid var(--ws-line);
+  margin-top: auto;
+  padding: 16px 12px 0;
   color: var(--ws-muted);
-  font-size: 11px;
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+@media (max-width: 720px) {
+  .settings-layer .settings-modal-wide { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .settings-side { padding: 14px 12px 10px; border-right: 0; border-bottom: 1px solid var(--ws-line); }
+  .settings-side-title, .settings-modal .heuresis-build-meta { display: none; }
+  .settings-nav { flex-direction: row; gap: 4px; overflow-x: auto; scrollbar-width: none; }
+  :root[data-theme] .settings-nav button { flex: none; min-height: 40px; }
+  .settings-nav button[data-section="versions"] { margin-top: 0; }
+  .settings-nav button[data-section="versions"]::before { content: none; }
+  .settings-modal-wide .settings-head { padding-top: 14px; }
 }
 
 .settings-body h3 { margin: 0; font: 600 15px/1.35 var(--ws-sans); }
@@ -197,13 +222,42 @@
   gap: 12px;
 }
 
-.settings-row { padding: 14px 0; border-top: 1px solid var(--ws-line); }
-.settings-rows > .settings-row:first-child { padding-top: 0; border-top: 0; }
+.settings-row { min-height: 62px; box-sizing: border-box; padding: 11px 0; border-top: 1px solid var(--ws-line); }
+.settings-rows > :first-child, .settings-rows > :first-child > .settings-row { border-top: 0; }
 .settings-group { margin-top: 10px; }
 .settings-group h3 { margin-bottom: 8px; }
-.settings-row-label { display: grid; min-width: 0; gap: 3px; }
-.settings-row-label strong { font-size: 14px; font-weight: 600; }
-.settings-row-label span { color: var(--ws-muted); font-size: 12px; line-height: 1.45; }
+.settings-row-label { display: grid; flex: 1; min-width: 0; gap: 3px; text-align: left; }
+.settings-row-label strong { color: var(--ws-ink); font-size: 14.5px; font-weight: 600; }
+.settings-row-label span { color: var(--ws-muted); font-size: 13px; line-height: 1.45; }
+.settings-row-value { flex: none; color: var(--ws-muted); font-size: 13.5px; white-space: nowrap; }
+.settings-help { margin: 0; padding: 14px 0 6px; border-top: 1px solid var(--ws-line); color: var(--ws-muted); font-size: 13px; line-height: 1.5; }
+
+/* A row that is itself the control: a switch, or a choice that opens underneath. */
+:root[data-theme] :is(.settings-switch-row, .settings-open-row) {
+  width: 100%;
+  border-width: 1px 0 0;
+  border-style: solid;
+  border-color: var(--ws-line);
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+:root[data-theme] :is(.settings-switch-row, .settings-open-row):focus-visible { outline: 2px solid var(--ws-accent); outline-offset: 2px; border-radius: 6px; }
+:root[data-theme] .settings-switch-row:disabled { cursor: default; }
+.settings-open-row > svg { flex: none; color: var(--ws-muted); transition: transform .16s ease; }
+.settings-open[data-open] > .settings-open-row > svg { transform: rotate(180deg); }
+.settings-open-body { padding: 4px 0 22px; }
+/* The row already names the editor it opens. */
+.settings-open-body .settings-section-heading > strong { display: none; }
+
+.settings-switch { position: relative; flex: none; width: 42px; height: 24px; border-radius: 999px; background: color-mix(in srgb, var(--ws-muted) 48%, transparent); transition: background .16s ease; }
+.settings-switch i { position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 999px; background: var(--ws-raised); transition: transform .16s ease; }
+.settings-switch-row[aria-checked="true"] .settings-switch { background: var(--go-fill); }
+.settings-switch-row[aria-checked="true"] .settings-switch i { transform: translateX(18px); background: var(--go-ink); }
+.settings-switch-row:disabled .settings-switch { opacity: .55; }
+@media (prefers-reduced-motion: reduce) { .settings-switch, .settings-switch i, .settings-open-row > svg { transition: none; } }
 
 .settings-modal .appearance-mode,
 .settings-modal .pb-segments {
@@ -235,12 +289,6 @@
 }
 
 .appearance-palettes,
-.appearance-design-options {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 9px;
-  margin: 12px 0 19px;
-}
 
 .appearance-palette {
   display: grid;
@@ -308,8 +356,10 @@
 }
 
 .appearance-design-options {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  margin: 10px 0 13px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 2px 0 0;
 }
 
 .appearance-design-preview {
@@ -403,8 +453,6 @@
 [data-design-preview="ledger"] .design-preview-collections i:first-child { box-shadow: none; background: transparent; }
 [data-design-preview="ledger"] .design-preview-content strong { font: 400 12px/1 "Libre Caslon Display", Georgia, serif; }
 
-.appearance-own-colours { display: block; }
-.appearance-own-colours p { margin: 6px 0 0; color: var(--ws-muted); font-size: 12.5px; line-height: 1.45; }
 
 .settings-disclosure { border-top: 1px solid var(--ws-line); }
 .settings-disclosure > summary,
@@ -435,7 +483,6 @@
   font: 550 14px var(--ws-sans);
 }
 
-.settings-toggle { flex: none; width: 18px; height: 18px; margin: 0 4px; cursor: pointer; }
 .settings-modal .heuresis-voice-row { background: var(--ws-card-secondary); }
 
 .pb-studio { display: grid; gap: 13px; }
@@ -561,12 +608,9 @@
 .pb-tune-content .pb-quiet-action { justify-self: start; }
 .pb-setting-line { display: grid; gap: 5px; font-size: 12px; }
 
-@media (min-width: 621px) and (max-width: 830px) {
-  .appearance-design-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
 
 @media (max-width: 620px) {
-  .appearance-palettes, .appearance-design-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .appearance-design-options { grid-template-columns: minmax(0, 1fr); }
   .settings-layer .settings-modal-wide { width: calc(100vw - 16px); height: calc(100dvh - 20px); }
   .settings-modal .settings-body { padding-block: 16px; }
   .pb-studio-grid { grid-template-columns: minmax(0, 1fr); }
@@ -576,8 +620,6 @@
 
 @media (max-width: 420px) {
   .settings-theme-head { flex-wrap: wrap; }
-  .settings-modal .settings-tabs { column-gap: 10px; }
-  .settings-modal .settings-tabs button { min-height: 36px; font-size: 12px; }
   .settings-modal .appearance-mode button { padding-inline: 7px; }
   .interest-preview, .sort-command-example, .structure-pack { grid-template-columns: minmax(0, 1fr); }
   .structure-pack select, .badge-promote select, .structure-field :is(input, select) { min-width: 0; }

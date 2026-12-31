@@ -300,7 +300,7 @@ export function OverviewView({ packs, studyLoading, studyError, onOpenStudy }: P
   return <div className="ov" data-style={overviewStyle}>
     <header className="ov-head">
       <div className="ov-eyebrow">{displayDate}</div>
-      <h1 className="ov-title"><span className="ov-title-main">Heuresis</span>{" "}<span className="ov-title-sub">overview</span></h1>
+      <h1 className="ov-title">Overview</h1>
     </header>
     <div className="ov-cards">
       {summary.map(({ key, label, Icon, total, unit, a, aLabel, b, bLabel, map, last, lastLabel, loading, error, open }) => {

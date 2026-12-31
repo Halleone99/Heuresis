@@ -4,9 +4,10 @@ export type OverviewStyle = "serif" | "panel";
 const KEY = "heuresis.overview.style.v1";
 const EVENT = "heuresis:overview-style";
 
+/** Archived on 2026-12-31: Overview has one layout, Serif. The Panel layout stays in the code, unused;
+    a choice saved earlier is left in storage and ignored. */
 export function readOverviewStyle(): OverviewStyle {
-  try { return localStorage.getItem(KEY) === "panel" ? "panel" : "serif"; }
-  catch { return "serif"; }
+  return "serif";
 }
 export function saveOverviewStyle(style: OverviewStyle) {
   try { localStorage.setItem(KEY, style); } catch { /* device storage may be unavailable */ }

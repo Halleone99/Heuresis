@@ -93,7 +93,6 @@
   border-radius: 20px; background: var(--ws-surface); color: var(--ws-accent-strong); box-shadow: none;
 }
 
-:root[data-theme][data-design="nocturne"] .heuresis-desktop .intelligent-library-head h1 > span { color: var(--ws-accent); }
 
 /* Study panel */
 :root[data-theme][data-design="nocturne"] .heuresis-desktop .study-home {
@@ -200,7 +199,6 @@
 :root[data-theme][data-design="ledger"] .desktop-chrome {
   border-bottom: 3px solid var(--ws-ink); backdrop-filter: none;
 }
-:root[data-theme][data-design="ledger"] .desktop-wordmark-name { font-family: var(--lg-display); font-weight: 400; font-size: 23px; letter-spacing: 0; }
 :root[data-theme][data-design="ledger"] .heuresis-desktop .desktop-nav-group { align-self: stretch; gap: 18px; margin-left: 14px; }
 :root[data-theme][data-design="ledger"] .heuresis-desktop .desktop-nav-item {
   height: auto; border-radius: 0; padding-inline: 2px; background: transparent; color: var(--ws-text); font-size: 12px;
@@ -234,7 +232,6 @@
 }
 
 :root[data-theme][data-design="ledger"] .heuresis-desktop .intelligent-library-head h1 { font-family: var(--lg-display) !important; }
-:root[data-theme][data-design="ledger"] .heuresis-desktop .intelligent-library-head h1 > span { color: var(--ws-accent); }
 :root[data-theme][data-design="ledger"] .intelligent-library .study-knowledge-trigger {
   border: 1px solid var(--lg-rule); border-radius: 0; background: transparent; box-shadow: none; color: var(--ws-ink);
 }
