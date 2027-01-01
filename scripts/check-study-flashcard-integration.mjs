@@ -18,7 +18,7 @@ assert.match(launcher, /!loading && !selectedTemplateIds.length/, "Missing templ
 assert.match(launcher, /<input id="review-session-size" type="number"/, "Session size is entered as an accessible number");
 assert.match(launcher, /Number.isSafeInteger\(requestedSize\)/, "Session size is validated before starting Review");
 assert.match(launcher, /count: sessionCount/, "Review uses the validated requested session size");
-assert.match(launcher, /directionPairs\(templates\)/, "The review uses reversible templates for automatic alternation");
+assert.match(launcher, /defaultDirections\(templates, defaultTemplateId\)/, "The review uses the topic's reversible pair (the same one as the Review window) for automatic alternation");
 assert.match(launcher, /<SegmentedChoice label="Review card order"/, "Review order uses the common accessible toggle");
 assert.match(segmented, /aria-pressed=\{value === item\.value\}/, "Exclusive choices expose their selected state");
 assert.match(launcher, /mode: "review"/, "Study launches only a Review popup");

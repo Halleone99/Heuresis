@@ -3,10 +3,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { type CardWithStats, type PackWithType } from "../lib/heuresis";
 import { SegmentedChoice } from "./SegmentedChoice";
 import { openCosmosWindow, type CosmosOrder } from "../lib/cosmosWindow";
-import { cardBarProgress, reviewEligibleForMode } from "../lib/cardProgress";
+import { packCardProgress, reviewEligibleForMode } from "../lib/cardProgress";
 import { assessState, directionEvidence, type GradeEvent } from "../lib/knowledgeState";
 import { loadGradeEvents } from "../lib/reviewEvidence";
-import { directionPairs } from "../lib/recommend";
+import { defaultDirections, reconcileGradeEvents } from "../lib/recommend";
+import { packShape } from "../lib/teachingShape";
 import { readReviewPrefs, writeReviewPrefs } from "../lib/reviewPrefs";
 import { cardHasCompletedSort } from "../lib/sort";
 import { inReview } from "../lib/learningStage";
@@ -48,7 +49,8 @@ export default function StudyModal({ pack, cards, initialMode = "review", onClos
         if (cancelled) return;
         setTemplates(setup.templates);
         setDefaultTemplateId(setup.defaultTemplateId);
-        setHistory(grades);
+        // Duplicate directions are read as one, exactly as the Review window reads them.
+        setHistory(reconcileGradeEvents(grades, setup.templates, setup.defaultTemplateId));
       }).catch((failure) => { if (!cancelled) setError(failure instanceof Error ? failure.message : "Could not prepare Review."); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
@@ -74,10 +76,12 @@ export default function StudyModal({ pack, cards, initialMode = "review", onClos
     }
     return grouped;
   }, [history]);
-  const pairs = useMemo(() => directionPairs(templates), [templates]);
-  const activePair = pairs.find((pair) => pair.ids.includes(defaultTemplateId ?? "")) ?? pairs[0] ?? null;
-  const selectedTemplateIds = activePair ? [...activePair.ids] : [defaultTemplateId ?? templates[0]?.id].filter((value): value is string => Boolean(value));
-  const pairedIds = activePair ? [...activePair.ids] : [];
+  // The launcher must offer exactly what the Review window will accept, so both take the topic's
+  // directions from the same function (defaultDirections) and judge progress with the same rule
+  // (packCardProgress: four bars for language cards, the knowledge curve for Applied cards).
+  const selectedTemplateIds = useMemo(() => defaultDirections(templates, defaultTemplateId).map((template) => template.id), [templates, defaultTemplateId]);
+  const pairedIds = selectedTemplateIds;
+  const spaced = packShape(pack) === "rule";
 
   const eligible = useMemo(() => cards.filter((card) => {
     if (!cardHasCompletedSort(card) || !inReview(card)) return false;
@@ -85,9 +89,11 @@ export default function StudyModal({ pack, cards, initialMode = "review", onClos
     if (flags.some((flag) => !flagged(card, flag))) return false;
     const events = history ? eventsByCard.get(card.id) ?? [] : null;
     const legacyState = assessState(directionEvidence(card, null, events)).state;
-    return reviewEligibleForMode(cardBarProgress(card, events, legacyState, pairedIds), events,
-      card.stats.last_encountered_at, masteredOnly, Date.now(), selectedTemplateIds);
-  }), [cards, eventsByCard, flags, history, masteredOnly, tagIds, pairedIds, selectedTemplateIds]);
+    // Applied cards are asked in one direction per review (the window does the same).
+    const directions = spaced ? selectedTemplateIds.slice(0, 1) : selectedTemplateIds;
+    return reviewEligibleForMode(packCardProgress(spaced, card, events, legacyState, pairedIds), events,
+      card.stats.last_encountered_at, masteredOnly, Date.now(), directions);
+  }), [cards, eventsByCard, flags, history, masteredOnly, tagIds, pairedIds, selectedTemplateIds, spaced]);
   const requestedSize = Number(sizeInput);
   const validSize = /^\d+$/.test(sizeInput) && Number.isSafeInteger(requestedSize) && requestedSize >= 1 && requestedSize <= 500;
   const sessionCount = validSize ? Math.min(requestedSize, eligible.length) : 0;

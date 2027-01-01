@@ -148,6 +148,14 @@ function cardData(value: unknown): Record<string, string | string[] | null> {
   return result;
 }
 
+/**
+ * The stored card data exactly as it is. Other clients (Personal OS) keep values this client does
+ * not model, such as lists of numbers; a whole-card write must carry them through untouched.
+ */
+function rawCardData(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
+}
+
 function first<T>(value: T | T[] | null | undefined): T | null {
   return Array.isArray(value) ? value[0] ?? null : value ?? null;
 }
@@ -498,7 +506,9 @@ export async function updateCard(pack: PackWithType, cardId: string, values: Rec
   const visibleData = cleanCardValues(pack, values);
   const { data: existing, error: readError } = await db().from("heuresis_cards").select("data").eq("id", cardId).single();
   if (readError) throw readError;
-  const previous = cardData(existing?.data);
+  // Read the stored data as it is (not through cardData, which keeps text values only), so
+  // metadata written by another client survives an edit here.
+  const previous = rawCardData(existing?.data);
   // Editing only the current topic's fields must not erase values from earlier structures.
   // A field that is still visible can deliberately be cleared; an unseen field cannot.
   const visibleKeys = new Set((pack.cardType?.field_schema ?? []).map((field) => field.key));

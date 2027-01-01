@@ -3,7 +3,7 @@ import { packCardProgress, reviewEligible, reviewEligibleForMode, reviewedSucces
 import { packShape } from "./teachingShape";
 import { daysUntilDue, recallChance, stageOf } from "./knowledgeCurve";
 import { assessState, directionEvidence, type GradeEvent } from "./knowledgeState";
-import { defaultDirections } from "./recommend";
+import { defaultDirections, reconcileCardDirections, reconcileGradeEvents } from "./recommend";
 import { loadGradeEvents } from "./reviewEvidence";
 import { cardHasCompletedSort, SORTED_AT_KEY } from "./sort";
 import { inReview, legacyExerciseTimes, readAcquisition } from "./learningStage";
@@ -144,7 +144,9 @@ export async function loadReviewOverview(packs: PackWithType[], now = Date.now()
     const [cards, setup, history] = await Promise.all([
       listCards(pack.id), loadStudySetup(pack.id, pack.card_type_id), loadGradeEvents(pack.id),
     ]);
-    return { pack, cards, templates: setup.templates, defaultTemplateId: setup.defaultTemplateId, history };
+    // Duplicate directions are read as one, as in the launcher and the Review window.
+    return { pack, cards: reconcileCardDirections(cards, setup.templates, setup.defaultTemplateId), templates: setup.templates,
+      defaultTemplateId: setup.defaultTemplateId, history: reconcileGradeEvents(history, setup.templates, setup.defaultTemplateId) };
   }));
   const data = loaded.flatMap((result) => (result.status === "fulfilled" ? [result.value] : []));
   let incomplete = loaded.some((result) => result.status === "rejected");

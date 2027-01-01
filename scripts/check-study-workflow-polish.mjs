@@ -23,7 +23,7 @@ assert.match(study, /aria-label="Review setup"/);
 assert.match(study, /onKeyDown=\{\(event\) => \{ if \(event\.key === "Escape"/, "Review closes with Escape");
 assert.match(study, /previouslyFocused\?\.focus/, "Review returns keyboard focus");
 assert.match(study, /Start review ·/, "Only one clear final Review action");
-assert.match(study, /directionPairs\(templates\)/, "A reversible pair is used for automatic direction selection");
+assert.match(study, /defaultDirections\(templates, defaultTemplateId\)/, "The topic's reversible pair (the same one as the Review window) is used for automatic direction selection");
 assert.match(study, /reviewEligibleForMode\(/, "Mastered cards have their own exclusive Review mode");
 assert.match(study, /!busy && event\.currentTarget === event\.target/, "Review cannot be dismissed while the popup is opening");
 assert.match(sort, /Target: \{selectedCount\} validated/, "New session displays the selected validation target, excluding Later");

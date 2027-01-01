@@ -9,6 +9,12 @@ function sameKeys(left: unknown, right: string[]) {
   return Array.isArray(left) && left.length === right.length && left.every((value, index) => value === right[index]);
 }
 
+function sameFields(left: unknown, right: string[]) {
+  if (!Array.isArray(left) || left.length !== right.length) return false;
+  const a = [...left].map(String).sort(); const b = [...right].sort();
+  return a.every((value, index) => value === b[index]);
+}
+
 export async function saveImportStudyLayout(input: {
   packId: string;
   cardTypeId: string;
@@ -32,7 +38,18 @@ export async function saveImportStudyLayout(input: {
 
   const exact = (templates ?? []).find((template) =>
     sameKeys(template.front, input.front) && sameKeys(template.back, input.back) && sameKeys(template.details, input.details));
-  let templateId = exact?.id as string | undefined;
+  // A direction is defined by what it shows on each side. An existing direction with the same
+  // front and back is reused even when its detail fields differ, so an import never adds a second
+  // copy of a direction the topic already has (duplicates split review history between them).
+  const equivalent = (templates ?? []).filter((template) => sameFields(template.front, input.front) && sameFields(template.back, input.back));
+  if (equivalent.length) {
+    const { data: packRow, error: packReadError } = await db().from("heuresis_packs").select("default_template_id").eq("id", input.packId).maybeSingle();
+    if (packReadError) throw packReadError;
+    // The topic already reviews in this direction: leave its default exactly as it is.
+    const current = equivalent.find((template) => template.id === packRow?.default_template_id);
+    if (current) return current.id as string;
+  }
+  let templateId = (exact ?? equivalent[0])?.id as string | undefined;
 
   if (!templateId) {
     const maxSort = (templates ?? []).reduce((max, template) => Math.max(max, Number(template.sort_order ?? 0)), -1);

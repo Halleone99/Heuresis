@@ -48,7 +48,7 @@ import {
 import { isWordSized, suggestResult, suggestChineseReading, type AnswerKind, type AnswerSuggestion, type ExpectedAnswer } from "../lib/answerCheck";
 import { mistakeDifference } from "../lib/mistakeDiff";
 import { assessState, directionEvidence, STATE_PROGRESSION, type GradeEvent, type KnowledgeState } from "../lib/knowledgeState";
-import { candidateKey, defaultDirections, legacyTemplateId, recommendSession, spaceSameCards } from "../lib/recommend";
+import { candidateKey, canonicalDirectionIds, defaultDirections, legacyTemplateId, recommendSession, reconcileCardDirections, reconcileGradeEvents, spaceSameCards } from "../lib/recommend";
 import { loadGradeEvents } from "../lib/reviewEvidence";
 import { packCardProgress, reviewEligible, reviewEligibleForMode } from "../lib/cardProgress";
 import { formatGap, previewNext, stageOf, STAGE_INFO } from "../lib/knowledgeCurve";
@@ -554,7 +554,7 @@ export default function CosmosWindow() {
         if (!nextPack) throw new Error("This Heuresis topic no longer exists.");
 
         const wantsHistory = config.mode === "review" && !relatedReview;
-        const [allCards, allTags, setup, contextRows, history] = await Promise.all([
+        const [loadedCards, allTags, setup, contextRows, loadedHistory] = await Promise.all([
           relatedReview ? listRelatedCards(nextPack.id) : listCards(nextPack.id),
           listTags(),
           loadStudySetup(nextPack.id, nextPack.card_type_id),
@@ -564,7 +564,13 @@ export default function CosmosWindow() {
         if (cancelled) return;
 
         const nextTemplates = setup.templates;
-        const requestedIds = config.templateIds.length ? config.templateIds : config.templateId ? [config.templateId] : [];
+        // Templates that show the same fields are one direction (recommend.ts, canonicalDirections):
+        // history and stored counts recorded under a duplicate are read as the canonical direction,
+        // and a session asked for a duplicate runs (and records) in the canonical one.
+        const history = reconcileGradeEvents(loadedHistory, nextTemplates, setup.defaultTemplateId);
+        const allCards = relatedReview ? loadedCards : reconcileCardDirections(loadedCards, nextTemplates, setup.defaultTemplateId);
+        const requestedIds = canonicalDirectionIds(config.templateIds.length ? config.templateIds : config.templateId ? [config.templateId] : [],
+          nextTemplates, setup.defaultTemplateId);
         const requested = requestedIds.map((id) => nextTemplates.find((entry) => entry.id === id)).filter((entry): entry is StudyTemplate => Boolean(entry));
         const chosenTemplate = nextTemplates.find((entry) => entry.id === setup.defaultTemplateId) ?? nextTemplates[0] ?? null;
         const isRecommended = config.mode === "review" && !relatedReview && config.source === "recommended";

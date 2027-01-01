@@ -87,6 +87,14 @@ jobs:
       - run: node verification/tests/learn-applied.mjs
       - run: node verification/tests/applied-review.mjs
       - run: node scripts/check-review-consistency.mjs
+      # Stabilisation (January 2027 audit): card data survives edits, one review direction per set
+      # of fields, launcher and Review agree (also for Applied topics), import parser and layout reuse.
+      - run: node scripts/check-card-data-preservation.mjs
+      - run: node scripts/check-review-directions.mjs
+      - run: node scripts/check-import-parse.mjs
+      # Learn rules that were checked by hand only until now.
+      - run: node scripts/check-learn-contract.mjs
+      - run: node scripts/check-learn-mastery.mjs
       - run: node scripts/check-nonstudy-clarity.mjs
       - run: node scripts/check-notebook-reliability.mjs
       # Browser fixture tests the CSS actually computed for eight palette/mode pairs.
