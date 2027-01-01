@@ -4,33 +4,9 @@ import { useUnsavedGuard } from "../hooks/useUnsavedGuard";
 import { ensureTag, importCardsWithTagsProgress } from "../lib/advanced";
 import { listTags, type HeuresisTag, type PackWithType } from "../lib/heuresis";
 import { saveImportStudyLayout } from "../lib/importLayout";
+import { parseDelimited } from "../lib/importParse";
 
 type Props = { pack: PackWithType; onClose: () => void; onDone: () => Promise<void> | void };
-type Parsed = { headers: string[]; rows: string[][] };
-
-function splitLine(line: string, delimiter: string) {
-  const cells: string[] = [];
-  let value = ""; let quoted = false;
-  for (let index = 0; index < line.length; index += 1) {
-    const char = line[index];
-    if (char === '"') {
-      if (quoted && line[index + 1] === '"') { value += '"'; index += 1; }
-      else quoted = !quoted;
-    } else if (char === delimiter && !quoted) { cells.push(value); value = ""; }
-    else value += char;
-  }
-  cells.push(value);
-  return cells.map((cell) => cell.trim());
-}
-
-function parse(text: string): Parsed {
-  const lines = text.replace(/^\uFEFF/, "").split(/\r?\n/).filter((line) => line.trim().length);
-  if (!lines.length) return { headers: [], rows: [] };
-  const delimiter = lines[0].includes("\t") ? "\t" : lines[0].includes(";") && !lines[0].includes(",") ? ";" : ",";
-  const headers = splitLine(lines[0], delimiter);
-  return { headers, rows: lines.slice(1).map((line) => splitLine(line, delimiter)) };
-}
-
 function normalise(value: string) { return value.trim().toLocaleLowerCase().replace(/[\s_-]+/g, ""); }
 function splitTags(value: string) { return value.split(/[|,]/).map((item) => item.trim()).filter(Boolean); }
 
@@ -44,7 +20,7 @@ export default function ImportModal({ pack, onClose, onDone }: Props) {
   const [progress, setProgress] = useState({ done: 0, total: 0 });
   const [saveLayout, setSaveLayout] = useState(true);
   const guard = useUnsavedGuard(onClose, { disabled: busy });
-  const parsed = useMemo(() => parse(text), [text]);
+  const parsed = useMemo(() => parseDelimited(text), [text]);
   const schema = pack.cardType?.field_schema ?? [];
 
   useEffect(() => { void listTags().then(setTags).catch(() => setTags([])); }, []);

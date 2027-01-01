@@ -34,7 +34,7 @@ import { loadStudySetup, type StudyTemplate } from "../lib/study";
 import { openCosmosWindow } from "../lib/cosmosWindow";
 import { IMPORTANCE_LABEL, IMPORTANCE_ORDER, IMPORTANCE_RANK, importanceOf, ranksFor, type Importance } from "../lib/importance";
 import { assessState, directionEvidence, summaryState, type GradeEvent, type KnowledgeState } from "../lib/knowledgeState";
-import { defaultDirections, directionPairs, legacyTemplateId } from "../lib/recommend";
+import { defaultDirections, directionPairs, legacyTemplateId, reconcileCardDirections, reconcileGradeEvents } from "../lib/recommend";
 import { loadGradeEvents } from "../lib/reviewEvidence";
 import { readReviewPrefs, rememberedTemplateIds } from "../lib/reviewPrefs";
 import { cardBarProgress } from "../lib/cardProgress";
@@ -265,8 +265,10 @@ export default function PackView({ pack, collection, newCardsWallpaper, focusCar
     try {
       const [topicCards, nextTags, setup, history] = await Promise.all([listTopicCards(pack.id), listTags(), loadStudySetup(pack.id, pack.card_type_id), loadGradeEvents(pack.id).catch(() => null)]);
       if (version !== requestVersion.current) return;
-      const nextCards = topicCards.learning;
-      setCards(nextCards); setReferenceCards(topicCards.reference); setTags(nextTags); setTemplates(setup.templates); setDefaultTemplateId(setup.defaultTemplateId); setEvents(history);
+      // Duplicate directions are read as one here too, so the table shows the bars Review uses.
+      const nextCards = reconcileCardDirections(topicCards.learning, setup.templates, setup.defaultTemplateId);
+      setCards(nextCards); setReferenceCards(topicCards.reference); setTags(nextTags); setTemplates(setup.templates); setDefaultTemplateId(setup.defaultTemplateId);
+      setEvents(reconcileGradeEvents(history, setup.templates, setup.defaultTemplateId));
       setLoadedPackId(pack.id);
       const all = [...nextCards, ...topicCards.reference];
       setEditing((current) => current ? all.find((card) => card.id === current.id) ?? current : null);

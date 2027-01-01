@@ -226,6 +226,71 @@ export function defaultDirections(templates: StudyTemplate[], defaultTemplateId:
   return reverse ? [preferred, reverse] : [preferred];
 }
 
+/** Two directions are the same direction when they show the same fields on each side. */
+export function directionSignature(template: Pick<StudyTemplate, "front" | "back">): string {
+  return JSON.stringify([[...template.front].sort(), [...template.back].sort()]);
+}
+
+/**
+ * One direction per set of fields.
+ *
+ * A topic can hold several templates that show exactly the same fields on each side (an imported
+ * layout next to the built-in one, for instance). They are one direction to the learner, so every
+ * surface (the launcher, Review, progress bars, the home counts) must treat them as one. Each
+ * template id maps to its canonical id: the topic's own session direction with those fields
+ * (defaultDirections), otherwise the first template with them.
+ *
+ * Nothing is rewritten in the database: history recorded under a duplicate keeps its row and is
+ * read as its canonical direction, so each review still counts exactly once.
+ */
+export function canonicalDirections(templates: StudyTemplate[], defaultTemplateId: string | null): Map<string, string> {
+  const bySignature = new Map<string, string>();
+  for (const template of [...defaultDirections(templates, defaultTemplateId), ...templates]) {
+    const signature = directionSignature(template);
+    if (!bySignature.has(signature)) bySignature.set(signature, template.id);
+  }
+  return new Map(templates.map((template) => [template.id, bySignature.get(directionSignature(template)) ?? template.id]));
+}
+
+function hasDuplicates(canonical: Map<string, string>) {
+  for (const [id, target] of canonical) if (id !== target) return true;
+  return false;
+}
+
+/** Direction ids as given, each replaced by its canonical id, without repeats (order kept). */
+export function canonicalDirectionIds(ids: string[], templates: StudyTemplate[], defaultTemplateId: string | null): string[] {
+  const canonical = canonicalDirections(templates, defaultTemplateId);
+  return Array.from(new Set(ids.map((id) => canonical.get(id) ?? id)));
+}
+
+/** Review history read with every duplicate direction as its canonical one. The events themselves are unchanged. */
+export function reconcileGradeEvents(events: GradeEvent[] | null, templates: StudyTemplate[], defaultTemplateId: string | null): GradeEvent[] | null {
+  if (!events) return events;
+  const canonical = canonicalDirections(templates, defaultTemplateId);
+  if (!hasDuplicates(canonical)) return events;
+  return events.map((event) => {
+    const target = event.templateId ? canonical.get(event.templateId) : undefined;
+    return target && target !== event.templateId ? { ...event, templateId: target } : event;
+  });
+}
+
+/** Per-direction counts stored with a card, with the counts of duplicate directions added to their canonical one. */
+export function reconcileCardDirections<T extends CardWithStats>(cards: T[], templates: StudyTemplate[], defaultTemplateId: string | null): T[] {
+  const canonical = canonicalDirections(templates, defaultTemplateId);
+  if (!hasDuplicates(canonical)) return cards;
+  return cards.map((card) => {
+    const rows = card.stats.by_template ?? {};
+    if (!Object.keys(rows).some((id) => (canonical.get(id) ?? id) !== id)) return card;
+    const merged: Record<string, Record<string, number>> = {};
+    for (const [id, row] of Object.entries(rows)) {
+      const target = canonical.get(id) ?? id;
+      const into = merged[target] ?? (merged[target] = {});
+      for (const [key, count] of Object.entries(row ?? {})) into[key] = (into[key] ?? 0) + (Number(count) || 0);
+    }
+    return { ...card, stats: { ...card.stats, by_template: merged } };
+  });
+}
+
 export type DirectionPair = { key: string; ids: [string, string]; label: string };
 
 /** Reversible pairs of directions (a → b with b → a), as offered in Adjust. */

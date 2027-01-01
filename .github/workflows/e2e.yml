@@ -51,6 +51,7 @@ jobs:
           node tests/applied-review.mjs
           node tests/learn.mjs
           bash tests/learn-migration.sh
+          bash tests/learn-local-day.sh
       - name: Focused Learn relearn and Android Sort smoke
         working-directory: verification
         run: |
