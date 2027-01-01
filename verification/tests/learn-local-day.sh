@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Learn and the learner's local day (migration 20270101130000_heuresis_learn_local_day.sql).
+# Learn and the learner's local day (migration 20270101123215_heuresis_learn_local_day.sql).
 #
 # Proves, on a database built from every migration, that:
 #   - an answer given offline and uploaded days later is accepted, lands inside its own day and

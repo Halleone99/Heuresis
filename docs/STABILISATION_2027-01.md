@@ -21,9 +21,9 @@ Consequence to expect: reviews recorded under a duplicate direction now count, i
 On the live library (1 January 2027) three cards go from Mastered to 3, 4 and 4 bars and return to
 ordinary Review; no card gains Mastered.
 
-## Phase 2: Learn and the local day (one migration, NOT applied to production)
+## Phase 2: Learn and the local day (one migration, applied to production on 1 January 2027)
 
-`supabase/migrations/20270101130000_heuresis_learn_local_day.sql`
+`supabase/migrations/20270101123215_heuresis_learn_local_day.sql`
 
 - One definition of "today" everywhere: the caller's local day, `[p_day_start, p_day_start + 24 hours)`.
   The overview's `blocked_today`, opening a round, recording an answer and accepting an answer agree.
@@ -34,7 +34,9 @@ ordinary Review; no card gains Mastered.
   device's offline queue are accepted at the next synchronisation after the migration.
 - Scoring stays idempotent: one row per (round, position).
 
-Applying it: run the migration once. It can be run again without effect. To go back, re-run
+Applied with the owner's approval. Afterwards the five function bodies on production were compared
+with this file (identical), the row counts of Learn rounds and answers were unchanged, and a
+delayed upload was exercised inside a transaction that was rolled back. To go back, re-run
 `20261123113000_heuresis_learn_manual_accept.sql` and `20261123120000_heuresis_learn_readiness_daily_limit.sql`
 (the new column can stay).
 

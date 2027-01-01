@@ -1,6 +1,7 @@
 -- Learn: one definition of "today", and answers given offline are accepted when they arrive late.
 --
--- NOT YET APPLIED TO PRODUCTION. Additive and replayable; see docs/STABILISATION_2027-01.md.
+-- Applied to production on 1 January 2027 (ledger version 20270101123215).
+-- Additive and replayable; see docs/STABILISATION_2027-01.md.
 --
 -- Before this migration
 --   * begin / record refused a local day start older than 26 hours ("Invalid local learning day"),
