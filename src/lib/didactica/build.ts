@@ -61,7 +61,7 @@ function sectionBody(section: TemplateSection): Block[] {
 /** The empty document of a built-in template: what "Start from the template" opens. */
 export function skeleton(template: DidacticaTemplate, content: ParsedDidactica | null = null): Block[] {
   const opening: HeadingBlock = { ...openingBlock(), kicker: template.kicker };
-  const details: DetailsBlock = { ...(newBlock("details") as DetailsBlock), items: template.details.map((item) => ({ ...item, value: "" })), ...(template.looks ? { mark: false } : {}) };
+  const details: DetailsBlock = { ...(newBlock("details") as DetailsBlock), items: template.details.map((item) => ({ ...item, value: "" })) };
   const wanted = template.sections.filter((section) => !section.optional || content?.sections.some((item) => knownSection(item.heading, template)?.key === section.key));
   return [opening, details, ...wanted.flatMap((section) => [sectionHeading(section.heading), ...sectionBody(section)])];
 }
@@ -334,7 +334,7 @@ export function assistantPrompt(template: DidacticaTemplate, details: Partial<Le
     `subtitle: ${details.subtitle?.trim() || template.hints?.subtitle || "<optional: the title translated into English>"}`,
     ...template.details.filter((item) => item.role !== "other").map((item) => {
       const given = (details as Record<string, string | undefined>)[item.role]?.trim();
-      const hint = item.role === "date" ? "<the lesson date if the material gives one, otherwise leave empty>"
+      const hint = item.role === "date" ? template.hints?.date ?? "<the lesson date if the material gives one, otherwise leave empty>"
         : item.role === "source" ? (template.defaultSource || "<where the lesson comes from, e.g. the course or textbook>")
           : item.role === "level" ? template.hints?.level ?? "<the level, e.g. B1.2 or HSK 3>" : "<the lesson number or code, if any>";
       return `${item.role}: ${given || hint}`;
@@ -350,7 +350,9 @@ export function assistantPrompt(template: DidacticaTemplate, details: Partial<Le
     lines.push(`<${section.guidance}>`, "");
     return lines;
   });
-  const personal = template.sections.filter((section) => section.kind === "personal").map((section) => `“${section.heading}”`);
+  const personal = template.sections.filter((section) => section.kind === "personal" && !section.open).map((section) => `“${section.heading}”`);
+  // The open space of a one-page sheet takes the words the person chose, and nothing else.
+  const open = template.sections.find((section) => section.open);
   return [
     `Please write ${purpose}, for my study app. It is a ${template.language} lesson.`,
     "Use only the lesson material I attach or paste below.",
@@ -363,6 +365,7 @@ export function assistantPrompt(template: DidacticaTemplate, details: Partial<Le
     "- Stay faithful to the material. Do not invent lesson content, vocabulary, exercises or answers.",
     "- Leave a section out completely if the material has nothing for it. Do not fill sections for the sake of it.",
     ...(personal.length ? [`- Do not write ${personal.join(" or ")}: ${personal.length === 1 ? "that section is" : "those sections are"} for me.`] : []),
+    ...(open ? [`- “${open.heading}” is mine: write it only if I give you words I chose myself. Then it is the last section, “## ${open.heading}”, with exactly those words in a table like the vocabulary (${(open.columns ?? ["Deutsch", "English"]).join(" | ")}), and they are not repeated in the vocabulary.`] : []),
     "- Anything you add that is not in the material (an explanation, an extra example, a tip) goes in its own block right under the section it belongs to, like this:",
     "  > [!added]",
     "  > your addition",

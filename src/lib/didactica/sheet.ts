@@ -103,6 +103,7 @@ export function planSheet(blocks: Block[], look: SheetLook, options: { last: boo
     const part = parts[index];
     const hidden = HIDDEN_HEADINGS[look].includes(part) && !heading.kicker.trim() && !heading.intro.trim() && body.length > 0;
     const panel = look === "literature" && (part === "words" || part === "later");
+    const idioms = knownSection(heading.text, ONE_PAGE_TEMPLATE)?.key === "idioms";
     let at = from;
     place(heading, at, ["dsh-head", `dsh-head-${part}`, hidden ? "dsh-hidden" : "dsh-start", panel ? "dsh-panel dsh-panel-top" : "", panel && !body.length ? "dsh-panel-end" : ""], { column, part, hidden });
     let first = true;
@@ -110,7 +111,7 @@ export function planSheet(blocks: Block[], look: SheetLook, options: { last: boo
       at += 1;
       const text = block.type === "text" && !block.callout ? block.content : null;
       place(block, at, [
-        "dsh-part", `dsh-${part}`, hidden && first ? "dsh-start" : "", text !== null && hasWordTable(text) ? "dsh-words" : "",
+        "dsh-part", `dsh-${part}`, hidden && first ? "dsh-start" : "", text !== null && hasWordTable(text) ? `dsh-words${idioms ? " dsh-idioms" : ""}` : "",
         part === "lead" && first && look === "literature" && text !== null ? "has-dropcap" : "",
         panel ? `dsh-panel ${position === body.length - 1 ? "dsh-panel-end" : "dsh-panel-mid"}` : "",
       ], { column, part, count: text !== null && part === "points" ? pointCount(text) : 0 });

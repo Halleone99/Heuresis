@@ -84,7 +84,9 @@ function leadHtml(markdown: string) {
 }
 /** Plural endings ("die Staffel, -n") are never divided at their hyphen. Presentation only, as above. */
 function wordsHtml(markdown: string) {
-  return articleTextHtml(markdown).replace(/(?<=[\s(])-[\p{L}¨]+/gu, '<span class="ap-nobreak">$&</span>');
+  return articleTextHtml(markdown).replace(/(?<=[\s(])-[\p{L}¨]+/gu, '<span class="ap-nobreak">$&</span>')
+    // "to despair *Sie verzweifelt an der Aufgabe.*": a sentence in italics after the translation is an example, set on its own line.
+    .replace(/(?<=<td>(?:(?!<\/?t[dhr]\b).)+\s)<em>(?=(?:(?!<\/?(?:em|td)>).)*[.!?…]<\/em><\/td>)/gu, '<em class="ap-example">');
 }
 
 // ---------------------------------------------------------------------------
@@ -505,10 +507,14 @@ function Details({ block, look }: { block: DetailsBlock; look: SheetLook | null 
     designer?.patchBlock(block.id, { items: block.items.map((item, at) => at === index ? { ...item, ...patch } : item) }, "typing");
   // Reading and PDFs show only the details that have a value.
   const shown = block.items.map((item, index) => ({ item, index })).filter(({ item }) => editing || item.value.trim());
+  // Literature: where the lesson comes from at the left, everything else at the right, the logo between them.
+  const atLeft = (item: DetailItem) => item.role === "source" || item.role === "level";
   return <div className="ap-details-row">
+    {block.mark && look ? <PageMark className="ap-sheet-mark" /> : null}
     <div className="ap-details-items">
       {shown.map(({ item, index }, position) => <span key={index} className="ap-detail" data-role={item.role} data-empty={item.value.trim() ? undefined : "true"}>
         {look === "professional" && position > 1 ? <span className="ap-detail-comma" aria-hidden="true">,</span> : null}
+        {look === "literature" && position > 0 && atLeft(item) === atLeft(shown[position - 1].item) ? <span className="ap-detail-dot" aria-hidden="true">·</span> : null}
         {!look && (item.label.trim() || editing) ? <PlainField className="ap-detail-label" value={item.label} label="Detail name" placeholder="Name" onChange={(label) => update(index, { label })} /> : null}
         <PlainField className="ap-detail-value" value={item.value} label={item.label || "Detail"} placeholder={editing ? (look && item.label.trim()) || "—" : ""} onChange={(value) => update(index, { value })} />
       </span>)}

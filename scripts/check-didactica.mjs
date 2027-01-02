@@ -260,6 +260,28 @@ console.log("Didactica checks passed.");
   assert.match(ask, /^## Das Wichtigste: </m);
   assert.match(ask, /Everything must fit on ONE A4 page/);
   assert.doesNotMatch(ask, /^## Später ergänzt/m);
-  assert.doesNotMatch(ask, /^date:/m, "a one-page sheet has no date");
+  assert.match(ask, /“Später ergänzt” is mine: write it only if I give you words I chose myself/, "the person's own words have their place");
+  assert.match(ask, /^date: <the date of the lesson in German/m, "a one-page sheet has the date of the lesson");
+  assert.doesNotMatch(ask, /^reference:/m, "no lesson code is asked for");
+
+  // The standard sheet of 2 January 2027: Literature, the logo, no lesson code, own words in the space for later.
+  assert.equal(model.DEFAULT_SHEET_LOOK, "literature");
+  const lesson = format.parseDidactica(fixture("german-one-page-own-words"));
+  assert.ok(lesson.meta.reference, "the fixture has a lesson code");
+  const own2 = make("literature", lesson);
+  const line = blocksOf(own2.article).find((b) => b.type === "details");
+  assert.equal(line.mark, true, "the Heuresis logo is on the sheet");
+  assert.deepEqual(line.items.map((item) => [item.role, item.value]), [["source", "Lingoda"], ["level", "B1 Lesen"], ["date", "2. Januar 2027"]], "where it comes from, and when; no lesson code");
+  assert.deepEqual(headings(own2.article), ["Kurz gesagt", "Wortschatz", "Grammatik", "Redewendung", "Weitere Redewendungen", "Später ergänzt"]);
+  assert.deepEqual(own2.notices.filter((n) => n.includes("not in the template")), [], "further idioms belong to the template");
+  const places = sheet.planSheet(blocksOf(own2.article), "literature", { last: true });
+  const classOf = (text) => places.places.get(blocksOf(own2.article).find((b) => b.content?.includes(text)).id).className;
+  assert.match(classOf("to set off"), /\bdsh-words dsh-idioms\b/);
+  assert.match(classOf("circumstances"), /\bdsh-later\b.*\bdsh-words\b/, "the chosen words are in the space for later");
+  assert.ok(places.open && !classOf("circumstances").includes("dsh-idioms"));
+  // German is not pinyin: "ü" alone once turned a summary into pinyin, without its small capitals.
+  const { pinyinSegments } = loadTs("src/lib/noteFormat.ts");
+  for (const text of ["Nach ihren Prüfungen geht sie nach Wien", "für Mädchen", "die Lüge, natürlich", "eine Brücke über den Fluss"]) assert.ok(pinyinSegments(text).every((part) => !part.pinyin), `“${text}” is German`);
+  for (const text of ["nǐ hǎo", "lǜ chá", "nü", "lü xing", "Wǒmen yīnggāi"]) assert.ok(pinyinSegments(text).some((part) => part.pinyin), `“${text}” is pinyin`);
   console.log("One-page sheets: all checks passed.");
 }

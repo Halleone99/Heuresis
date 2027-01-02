@@ -82,6 +82,15 @@
 .ap-sheet.is-editing .dsh-words table[data-table-style="study"] td:first-child:has(> br:only-child)::before { content: "Deutsch"; }
 .is-measuring .ap-sheet .dsh-words table[data-table-style="study"] td::before { content: none; }
 
+/* An example sentence after a translation stands on its own line. */
+.ap-sheet .dsh-words .ap-example { display: block; margin-top: 1px; color: var(--ap-muted); text-wrap: balance; }
+.ap-sheet .dsh-words table[data-table-style="study"] tr:has(.ap-example) td + td { color: var(--ap-ink); }
+.ap-sheet.is-reading .dsh-words table[data-table-style="study"] tr:has(.ap-example) td + td { white-space: normal; }
+
+/* -------------------------------------------------------------- the Heuresis logo, in the details line */
+.ap-sheet .ap-details-row { position: relative; }
+.ap-sheet .ap-sheet-mark { position: absolute; left: 50%; top: 50%; width: 34px; height: 34px; margin: -17px 0 0 -17px; }
+
 /* -------------------------------------------------------------- idiom */
 .ap-sheet .dsh-phrase .ap-text-body strong { display: block; font-weight: 400; }
 .ap-sheet .dsh-phrase .ap-text-body p { color: var(--ap-muted); }
@@ -105,6 +114,8 @@
 .ap-look-clear .ap-subtitle { margin-top: 7px; font-size: 19px; line-height: 1.3; }
 .ap-look-clear .ap-details { align-self: end; justify-self: end; max-width: 140px; }
 .ap-look-clear .ap-details-items { flex-direction: column; align-items: flex-end; text-align: right; font-size: 14.5px; line-height: 1.45; color: var(--ap-muted); }
+.ap-look-clear .ap-details-row { flex-direction: column; align-items: flex-end; }
+.ap-look-clear .ap-sheet-mark { position: static; width: 28px; height: 28px; margin: 0 0 6px; }
 .ap-look-clear .dsh-start { padding-top: 16px; border-top: 1px solid var(--ap-rule); }
 .ap-look-clear .dsh-head .ap-section-title { font-style: italic; font-size: 21px; line-height: 1.2; color: var(--ap-accent); }
 /* Summary and key points side by side; the line above them runs on across the gap. */
@@ -139,6 +150,11 @@
 .ap-look-clear.ap-sheet-tight .dsh-words table[data-table-style="study"] td:first-child { font-size: 15.5px; }
 .ap-look-clear.ap-sheet-tight .dsh-phrase .ap-text-body strong { font-size: 22px; }
 
+/* Words with example sentences, and the further idioms, stand in even columns. */
+.ap-look-clear:not(.ap-sheet-compact) .dsh-words.dsh-words table[data-table-style="study"] tbody:has(.ap-example),
+.ap-sheet:is(.ap-look-clear, .ap-look-professional) .dsh-words.dsh-idioms table[data-table-style="study"] tbody { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ap-look-clear.ap-sheet-compact .dsh-words.dsh-words table[data-table-style="study"] tbody:has(.ap-example),
+.ap-look-professional .dsh-words.dsh-words table[data-table-style="study"] tbody:has(.ap-example) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 /* Words added later stand in even columns, whatever their length. */
 .ap-look-clear.ap-sheet-compact .dsh-later.dsh-words table[data-table-style="study"] tbody,
 .ap-look-professional .dsh-later.dsh-words table[data-table-style="study"] tbody { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -156,6 +172,8 @@
 .ap-look-professional .ap-details-items { column-gap: 0; font-size: 14.5px; line-height: 1.3; color: var(--ap-accent); }
 .ap-look-professional .ap-detail:first-child { margin-right: auto; }
 .ap-look-professional .ap-detail-comma { margin-right: 4px; }
+/* In the middle of the text line, above the double line. */
+.ap-look-professional .ap-sheet-mark { top: -5px; width: 27px; height: 27px; margin: 0 0 0 -13.5px; }
 .ap-look-professional .ap-heading.is-opening { --dsh-top: 32px; }
 .ap-look-professional .ap-title { margin-left: -2px; font-size: 48px; line-height: 1.05; letter-spacing: -.028em; color: var(--ap-accent); }
 .ap-look-professional .ap-subtitle { margin-top: 7px; font-size: 18px; line-height: 1.4; font-style: normal; }
@@ -199,8 +217,10 @@
   --ap-size: 18px; --ap-leading: 1.3; --ap-strong: 600;
   --dsh-between: 27px; --dsh-panel: #F5EDDD; --dsh-panel-side: 26px; --dsh-point-text: var(--ap-ink); --dsh-point-label: var(--ap-accent);
 }
-.ap-look-literature .ap-details-items { justify-content: space-between; column-gap: 24px; font-size: 16px; line-height: 1.2; letter-spacing: .05em; font-variant-caps: small-caps; color: #7A6A5F; }
+.ap-look-literature .ap-details-items { column-gap: 0; font-size: 16px; line-height: 1.2; letter-spacing: .05em; font-variant-caps: small-caps; color: #7A6A5F; }
 .ap-look-literature .ap-detail[data-role="reference"] { letter-spacing: 0; }
+.ap-look-literature .ap-detail:is([data-role="source"], [data-role="level"]) + .ap-detail:not([data-role="source"], [data-role="level"]) { margin-left: auto; }
+.ap-look-literature .ap-detail-dot { margin: 0 5px; }
 .ap-look-literature .ap-heading.is-opening { --dsh-top: 33px; text-align: center; }
 .ap-look-literature .ap-title { font-size: 58px; line-height: 1; letter-spacing: -.012em; }
 .ap-look-literature .ap-subtitle { margin-top: 9px; font-size: 21px; line-height: 1.25; }
@@ -232,6 +252,15 @@
 .ap-look-literature .dsh-words table[data-table-style="study"] tr { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding-bottom: 10px; break-inside: avoid; }
 .ap-look-literature .dsh-words table[data-table-style="study"] td:first-child { flex: 0 0 auto; max-width: 76%; }
 .ap-look-literature .dsh-words table[data-table-style="study"] td + td { flex: 0 1 auto; font-style: italic; text-align: right; }
+.ap-look-literature .dsh-words table[data-table-style="study"] td + td { text-wrap: balance; }
+/* With an example sentence: the word and its translation on one line, the sentence below them. */
+.ap-look-literature .dsh-words table[data-table-style="study"] tr:has(.ap-example) { display: block; }
+.ap-look-literature .dsh-words table[data-table-style="study"] tr:has(.ap-example) td:first-child { float: left; max-width: none; margin-right: 10px; }
+.ap-look-literature .dsh-words table[data-table-style="study"] tr:has(.ap-example) td + td { color: var(--ap-muted); }
+.ap-look-literature .dsh-words .ap-example { clear: left; margin: 0; text-align: left; font-style: normal; font-size: .935em; line-height: 1.22; color: #7A6A5F; }
+/* The further idioms: one calm column. */
+.ap-look-literature .dsh-words.dsh-idioms table[data-table-style="study"] tbody { columns: 1; width: 78%; margin: 0 auto; }
+.ap-look-literature .dsh-text .ap-text-body strong + em { margin-left: 3px; }
 .ap-look-literature.is-editing .dsh-words table[data-table-style="study"] td:has(> br:only-child) { min-width: 60px; }
 .ap-look-literature.is-editing .dsh-words table[data-table-style="study"] td + td:has(> br:only-child)::before { left: auto; right: 0; }
 
@@ -259,7 +288,7 @@
 .ap-page.ap-sheet.ap-sheet-mono {
   --ap-paper: #FFFFFF; --ap-ink: #1F1D1B; --ap-muted: #514C48; --ap-accent: #1F1D1B; --ap-rule: #A9A49E; --ap-hair: #CFCBC6; --ap-mark: transparent;
   --ap-red: #3A3632; --ap-blue: #3A3632; --ap-green: #3A3632; --ap-amber: #3A3632; --ap-purple: #3A3632;
-  --dsh-panel: transparent;
+  --dsh-panel: transparent; --ap-mark-tile: transparent; --ap-mark-glyph: var(--ap-ink);
 }
 .ap-look-literature.ap-sheet-mono .ap-details-items { color: var(--ap-muted); }
 .ap-look-literature.ap-sheet-mono .dsh-panel { margin-left: 0; margin-right: 0; padding-left: 0; padding-right: 0; }

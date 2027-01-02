@@ -568,9 +568,10 @@ const scenarios = [
           check(pdfPages(path) === 1, `${look}: one page in the PDF`);
           const printed = squash(pdfWritten(path)).toLowerCase();
           const missing = ["Wohnen in der Großstadt", "Arbeit, Kultur und gute", "Man braucht kein Auto.", "die Geschwindigkeitsbegrenzung, -en", "speed limit", "öffentliche", "Verkehrsmittel",
-            "deshalb ziehe ich um.", "jemandem fällt die Decke auf den Kopf", "cooped up at home", "der Balkon, -e", "cosy", "immo.example", "DE_B1_3042S"].filter((sample) => !printed.includes(squash(sample).toLowerCase()));
+            "deshalb ziehe ich um.", "jemandem fällt die Decke auf den Kopf", "cooped up at home", "der Balkon, -e", "cosy", "immo.example", "Lingoda"].filter((sample) => !printed.includes(squash(sample).toLowerCase()));
           check(!missing.length, `${look}: every part is in the PDF as text${missing.length ? ` (missing: ${missing.join("; ")})` : ""}`);
           if (missing.length) console.log(pdfWritten(path));
+          check(!printed.includes("de_b1_3042s"), `${look}: the lesson code is not printed`);
           // The plural ending stays a whole word, wherever the line breaks.
           check(/(^|\s)-en(\s|$)/m.test(pdfWritten(path)), `${look}: plural endings are not divided`);
           check(!/Deutsch\s+English|not printed/.test(pdfText(path)), `${look}: no table header and no editing hints in the PDF`);
@@ -611,7 +612,7 @@ const scenarios = [
       await openDidactica(page);
       await page.getByRole("radio", { name: "Professional", exact: true }).check();
       await page.getByText("Advanced options", { exact: true }).click();
-      check(await page.getByLabel("Date", { exact: true }).count() === 0, "no date is asked for: the sheet has none");
+      check(await page.getByLabel("Reference", { exact: true }).count() === 0 && /^\d{1,2}\. \p{L}+ \d{4}$/u.test(await page.getByLabel("Date", { exact: true }).inputValue()), "no lesson code is asked for; the date is written in German");
       await page.getByLabel("Original lesson title").fill("Leere Seite");
       await page.getByRole("button", { name: "Create empty template" }).click();
       await page.waitForSelector(".ct-studio .ct-page-slot", { timeout: 30000 });
