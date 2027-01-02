@@ -800,7 +800,7 @@ function HeuresisShell({ session, section, setSection }: { session: Session; sec
           {section === "queue" && !workspace.loading && !workspace.error ? <QQueuePage onCapture={() => openNotebookCapture("note")} /> : null}
           {(section === "reading" || section === "quotations") ? <ReadingView key={section} userId={session.user.id} initialArea={section === "quotations" ? "quotations" : "library"} /> : null}
           {section === "polysemy" ? <Suspense fallback={<LoadingState variant="page" />}><PolysemySection userId={session.user.id} /></Suspense> : null}
-          {section === "archive" ? <Suspense fallback={<LoadingState variant="page" />}><ArchiveSection userId={session.user.id} /></Suspense> : null}
+          {section === "archive" ? <Suspense fallback={<LoadingState variant="page" />}><ArchiveSection userId={session.user.id} collections={collections} ready={!loading} /></Suspense> : null}
           {section === "reference" ? <Suspense fallback={<LoadingState variant="page" />}>
             <CatalogueSection userId={session.user.id} />
           </Suspense> : null}
