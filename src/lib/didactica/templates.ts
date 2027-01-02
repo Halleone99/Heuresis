@@ -61,7 +61,7 @@ export type DidacticaTemplate = {
   /** A one-page sheet: made in one of the three looks (SHEET_LOOKS in catalogue/model.ts). */
   looks?: boolean;
   /** What the prompt asks for in the header, where the usual wording does not fit. */
-  hints?: { subtitle?: string; level?: string };
+  hints?: { subtitle?: string; level?: string; date?: string };
 };
 
 const LESSON_DETAILS: DidacticaTemplate["details"] = [
@@ -202,8 +202,9 @@ export const DIDACTICA_TEMPLATES: DidacticaTemplate[] = [
     name: "One page", kicker: "",
     description: "The lesson on one page, in the Clear, Professional or Literature look.",
     defaultSource: "Lingoda", typography: "archive", colour: "white", looks: true,
-    details: [{ role: "source", label: "Source" }, { role: "level", label: "Level" }, { role: "reference", label: "Lesson" }],
-    hints: { subtitle: "<the subtitle of the lesson, or one short German line that says what it is about>", level: "<the level and skill, e.g. B1 Lesen>" },
+    // No lesson code: it is of no use on the page. The Heuresis logo stands in this line (see Details in ArticlePage).
+    details: [{ role: "source", label: "Source" }, { role: "level", label: "Level" }, { role: "date", label: "Date" }],
+    hints: { subtitle: "<the subtitle of the lesson, or one short German line that says what it is about>", level: "<the level and skill, e.g. B1 Lesen>", date: "<the date of the lesson in German, e.g. 2. Januar 2027, if you know it; otherwise leave empty>" },
     rules: [
       "Everything must fit on ONE A4 page: short sentences, nothing said twice.",
       "Write in German at the level of the lesson. English only where the format asks for it.",
@@ -218,7 +219,7 @@ export const DIDACTICA_TEMPLATES: DidacticaTemplate[] = [
         aliases: ["Die wichtigsten Punkte", "Wichtige Punkte", "Key points", "Main points"] },
       { key: "vocabulary", heading: "Wortschatz", kind: "table", columns: ["Deutsch", "English"],
         example: ["die Staffel, -n", "season (of a series)"],
-        guidance: "The 10 to 14 most useful words and expressions of the lesson, in the order they appear. Translations of one to three words.",
+        guidance: "The 10 to 14 most useful words of the lesson’s own vocabulary (its theme), in the order they appear. Translations of one to three words. If I give an example sentence for a word, it follows the translation in italics.",
         aliases: ["Vocabulary", "Essential vocabulary", "Key vocabulary", "Vokabeln", "Wörter"] },
       { key: "grammar", heading: "Grammatik", kind: "text", optional: true,
         guidance: "Only if the lesson teaches grammar: the rule in one or two lines and one example. Otherwise leave this section out.",
@@ -226,8 +227,12 @@ export const DIDACTICA_TEMPLATES: DidacticaTemplate[] = [
       { key: "phrase", heading: "Redewendung", kind: "text",
         guidance: "One idiom or fixed expression from the lesson, on two lines: the expression alone in bold, e.g. “**jemanden in den Bann ziehen**”, then its English meaning, a full stop and an example sentence in italics, e.g. “to captivate someone. *Die erste Folge hat mich sofort in ihren Bann gezogen.*”",
         aliases: ["Idiom", "Ausdruck der Lektion", "Ausdruck", "Feste Wendung", "Expression of the lesson"] },
-      { key: "later", heading: "Später ergänzt", kind: "personal", open: true,
-        guidance: "Left empty: space for what I add later.",
+      { key: "idioms", heading: "Weitere Redewendungen", kind: "table", columns: ["Deutsch", "English"], optional: true,
+        example: ["sich auf den Weg machen", "to set off"],
+        guidance: "Only if the lesson has more idioms or fixed expressions: up to 5 of them. Otherwise leave this section out.",
+        aliases: ["Weitere Ausdrücke", "Weitere Wendungen", "More idioms", "Further idioms", "Further expressions"] },
+      { key: "later", heading: "Später ergänzt", kind: "personal", open: true, columns: ["Deutsch", "English"],
+        guidance: "The words I chose myself, and space for what I add later.",
         aliases: ["Added later", "Später hinzugefügt", "Notizen", "Notes", "Ergänzungen"] },
     ],
   },

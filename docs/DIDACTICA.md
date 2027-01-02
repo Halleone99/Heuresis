@@ -57,7 +57,7 @@ precedence over the pasted header, followed by defaults (today’s date and Ling
 
 | Template | Sections |
 |---|---|
-| German · One page | Kurz gesagt · Das Wichtigste (with the lesson's own heading) · Wortschatz (Deutsch / English) · Grammatik (only if the lesson has it) · Redewendung · Später ergänzt (open space) |
+| German · One page | Kurz gesagt · Das Wichtigste (with the lesson's own heading) · Wortschatz (Deutsch / English) · Grammatik (only if the lesson has it) · Redewendung · Weitere Redewendungen (only if the lesson has them) · Später ergänzt (the words chosen by hand, then open space) |
 | German · Lesson preparation | Topic and objectives · Essential vocabulary (Deutsch / English / Note) · Useful expressions · Grammar · Questions to prepare · Notes (ruled) |
 | German · Lesson synthesis | Synthesis · Vocabulary (10–15) · Reusable expressions (3–5) · Grammar · Examples · Personal discoveries (ruled) |
 | Chinese · Lesson preparation | Vocabulary (汉字 / Pinyin / English) · Sentence structures · Practical examples (中文 / Pinyin / English) · Questions and exercises · Notes (ruled) |
@@ -102,6 +102,14 @@ the content never changes with it.
   the translation, **Enter** starts a new pair (from an empty pair it leaves the table, for a free
   note). The same keys work in every Didactica vocabulary table, so a word can also be added in
   the middle of the *Wortschatz*. A pair left empty is not printed.
+- **The top line (2 January 2027).** The Heuresis logo, where the lesson comes from, its level and its date in German. No
+  lesson code: a `reference` in the pasted header is not shown. *Logo* in the Details toolbar, and *Heuresis mark* at
+  export, remove the logo.
+- **Literature is the look of a new sheet**, until another one is chosen on the device.
+- **Wortschatz is the lesson's own vocabulary; Später ergänzt has the words Thomas chose.** The prompt asks for it in this
+  way: an assistant writes *Später ergänzt* only with words it was given.
+- **Example sentences.** A sentence in italics after a translation (`| verzweifeln | to despair *Sie verzweifelt an der
+  Aufgabe.* |`) is set on its own line under the word. It must end like a sentence.
 - **Key points and idiom** are tidied on import whichever way the assistant punctuated them
   (`tidySheetPart`): only marks change, never words.
 

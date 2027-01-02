@@ -177,6 +177,8 @@ export const SHEET_LOOKS: ReadonlyArray<{ id: SheetLook; label: string; descript
   { id: "professional", label: "Professional", description: "White and navy, the summary first, words in three columns" },
   { id: "literature", label: "Literature", description: "Cream and burgundy, like a page from a novel" },
 ];
+/** The look of a new sheet until another one is chosen on this device. */
+export const DEFAULT_SHEET_LOOK: SheetLook = "literature";
 const LOOK_IDS: readonly SheetLook[] = ["clear", "professional", "literature"];
 export const isSheetLook = (value: unknown): value is SheetLook => LOOK_IDS.includes(value as SheetLook);
 /** Start of the source label of a document made from the one-page template (followed by its look). */

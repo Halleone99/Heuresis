@@ -5,7 +5,7 @@ title: Mehr Folgen, bitte!
 subtitle: Warum wir nicht aufhören können, Serien zu gucken
 source: Lingoda
 level: B1 Lesen
-reference: DE_B1_2073R
+date: 16. Dezember 2026
 ---
 
 ## Kurz gesagt

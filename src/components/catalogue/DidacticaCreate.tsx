@@ -3,7 +3,7 @@ import { BookmarkPlus, Check, ChevronDown, ClipboardCopy, ClipboardPaste } from 
 import { formatDate, Field, PageThumb } from "./parts";
 import { useCatalogue } from "./CatalogueData";
 import { catalogueError } from "../../lib/catalogue/store";
-import { SHEET_LOOKS, isSheetLook, type CatalogueArticle, type SheetLook } from "../../lib/catalogue/model";
+import { DEFAULT_SHEET_LOOK, SHEET_LOOKS, isSheetLook, type CatalogueArticle, type SheetLook } from "../../lib/catalogue/model";
 import { registerCatalogueFonts } from "../../lib/catalogue/fonts";
 import { parseDidactica, looksStructured, type ParsedDidactica } from "../../lib/didactica/format";
 import {
@@ -18,7 +18,8 @@ import "./didactica.css";
 const NEW_COLLECTION = "__didactica";
 // v2: the one-page sheet came first when it was added; afterwards the last choice is remembered.
 const LAST_TEMPLATE = "heuresis.didactica.template.v2";
-const LAST_LOOK = "heuresis.didactica.look.v1";
+// v2: Literature became the look of every lesson sheet; afterwards the last choice is remembered.
+const LAST_LOOK = "heuresis.didactica.look.v2";
 const LAST_COLLECTION = "heuresis.didactica.collection.v1";
 
 function readPreference(key: string) {
@@ -79,7 +80,7 @@ export function DidacticaCreate({ onCreate, defaultSubjectId, defaultFolderId = 
   const collectionKey = `${LAST_COLLECTION}:${userId}`;
   const [choiceId, setChoiceId] = useState(() => readPreference(templateKey) ?? DEFAULT_TEMPLATE.id);
   const lookKey = `${LAST_LOOK}:${userId}`;
-  const [look, setLook] = useState<SheetLook>(() => { const last = readPreference(lookKey); return isSheetLook(last) ? last : SHEET_LOOKS[0].id; });
+  const [look, setLook] = useState<SheetLook>(() => { const last = readPreference(lookKey); return isSheetLook(last) ? last : DEFAULT_SHEET_LOOK; });
   const effective = useMemo<TemplateChoice>(() => {
     const article = saved.find((row) => `saved:${row.id}` === choiceId);
     return article ? { kind: "saved", article } : { kind: "builtin", template: templateById(choiceId) ?? DEFAULT_TEMPLATE };
@@ -125,7 +126,8 @@ export function DidacticaCreate({ onCreate, defaultSubjectId, defaultFolderId = 
   const validContent = parsed !== null && looksStructured(parsed);
   const shown: LessonDetails = {
     ...EMPTY_DETAILS,
-    date: formatDate(new Date().toISOString().slice(0, 10)),
+    // A one-page sheet is written in German throughout: "2. Januar 2027".
+    date: template.looks ? new Date().toLocaleDateString("de-DE", { day: "numeric", month: "long", year: "numeric" }) : formatDate(new Date().toISOString().slice(0, 10)),
     source: template.defaultSource,
     ...parsed?.meta,
     ...details,
@@ -214,7 +216,7 @@ export function DidacticaCreate({ onCreate, defaultSubjectId, defaultFolderId = 
 
   latest.current = { create, takePaste };
   const savedChoice = effective.kind === "saved" ? effective.article : null;
-  const metadata = [shown.level, template.details.some((item) => item.role === "date") ? shown.date : "", shown.source, shown.reference].filter(Boolean).join(" · ");
+  const metadata = [shown.level, template.details.some((item) => item.role === "date") ? shown.date : "", shown.source, template.details.some((item) => item.role === "reference") ? shown.reference : ""].filter(Boolean).join(" · ");
 
   return <div className="dd-create">
     <div className="dd-selectors">
@@ -300,7 +302,7 @@ export function DidacticaCreate({ onCreate, defaultSubjectId, defaultFolderId = 
           <Field label="Level"><input value={shown.level} maxLength={60} onChange={set("level")} /></Field>
           {template.details.some((item) => item.role === "date") ? <Field label="Date"><input value={shown.date} maxLength={60} onChange={set("date")} /></Field> : null}
           <Field label="Source"><input value={shown.source} maxLength={120} onChange={set("source")} /></Field>
-          <Field label="Reference"><input value={shown.reference} maxLength={120} onChange={set("reference")} /></Field>
+          {template.details.some((item) => item.role === "reference") ? <Field label="Reference"><input value={shown.reference} maxLength={120} onChange={set("reference")} /></Field> : null}
         </fieldset>
         <button type="button" className="ws-button dd-empty" disabled={working || parsed !== null} onClick={() => void create(true)}>Create empty template</button>
         {parsed ? <p className="dd-feedback">Clear the pasted content to create an empty template.</p> : null}

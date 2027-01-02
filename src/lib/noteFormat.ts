@@ -269,7 +269,10 @@ export function wikiLinks(markdown: string) {
  * The original Markdown is otherwise unchanged.
  */
 const LATIN_RUN = /[A-Za-z\u00c0-\u024f\u1e00-\u1eff]+(?:[ \t]+[A-Za-z\u00c0-\u024f\u1e00-\u1eff]+)*/gu;
-const PINYIN_TONE = /[āáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜü]/iu;
+const PINYIN_TONE = /[āáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜ]/iu;
+/** "ü" has no tone of its own and is above all a German letter (“Prüfungen”, “für”): without a
+ * tone mark it only speaks for pinyin as a whole syllable, “lü” or “nü”. */
+const PINYIN_UMLAUT = /(?:^|[ \t])[ln]üe?(?=$|[ \t])/iu;
 
 export function pinyinSegments(text: string): Array<{ text: string; pinyin: boolean }> {
   const normalized = text.normalize("NFC");
@@ -278,7 +281,7 @@ export function pinyinSegments(text: string): Array<{ text: string; pinyin: bool
   for (const match of normalized.matchAll(LATIN_RUN)) {
     const start = match.index ?? 0;
     const value = match[0];
-    if (!PINYIN_TONE.test(value)) continue;
+    if (!PINYIN_TONE.test(value) && !PINYIN_UMLAUT.test(value)) continue;
     if (start > last) segments.push({ text: normalized.slice(last, start), pinyin: false });
     segments.push({ text: value, pinyin: true });
     last = start + value.length;

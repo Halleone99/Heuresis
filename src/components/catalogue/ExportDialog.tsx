@@ -125,8 +125,9 @@ export function ExportDialog({ articles, title, author, volume, onClose, onFixOv
           ["pageNumbers", preview.pages.length > 1 ? "Page numbers" : "Page numbers (only with more than one page)"],
           ["printFriendly", "Printer-friendly: white paper, black and white"],
         ] as Array<[keyof DidacticaExportPrefs, string]>)
-          // A one-page sheet has no mark, and a date only if one was added.
-          .filter(([name]) => !sheetLook(preview) || (name !== "logo" && (name !== "date" || articles[0].pages.some((page) => page.blocks.some((block) => block.type === "details" && block.items.some((item) => item.role === "date"))))))
+          // A one-page sheet offers only what it has: its logo or date may have been removed.
+          .filter(([name]) => !sheetLook(preview) || (name !== "logo" && name !== "date") || articles[0].pages.some((page) => page.blocks.some((block) =>
+            block.type === "details" && (name === "logo" ? block.mark : block.items.some((item) => item.role === "date")))))
           .map(([name, label]) => <label key={name} className="ct-check">
           <input type="checkbox" checked={prefs[name]} onChange={(event) => setPref(name, event.target.checked)} /> {label}
         </label>)}

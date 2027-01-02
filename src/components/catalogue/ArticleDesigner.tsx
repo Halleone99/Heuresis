@@ -1935,8 +1935,7 @@ function BlockToolbar({ block, pageIndex, pageCount, canMove, position, onPatch,
       specific = <>
         <button type="button" className="ct-tool-text" disabled={items.length >= 8} onClick={() => add({ role: "other", label: "", value: "" })}><Plus size={14} /> Detail</button>
         {items.some((item) => !item.value.trim()) ? <button type="button" className="ct-tool-text" title="Remove the details that have no value" onClick={() => onPatch({ items: items.filter((item) => item.value.trim()) })}>Remove empty</button> : null}
-        {/* The looks of a one-page sheet have no place for the mark. */}
-        {block.look ? null : <button type="button" className={`ct-tool-text ${block.mark ? "is-on" : ""}`} aria-pressed={block.mark} title="The Heuresis mark at the end of the line" onClick={() => onPatch({ mark: !block.mark })}>Mark</button>}
+        <button type="button" className={`ct-tool-text ${block.mark ? "is-on" : ""}`} aria-pressed={block.mark} title={block.look ? "The Heuresis logo at the top of the page" : "The Heuresis mark at the end of the line"} onClick={() => onPatch({ mark: !block.mark })}>{block.look ? "Logo" : "Mark"}</button>
         <button type="button" className={`ct-tool-text ${block.tone === "mono" ? "is-on" : ""}`} aria-pressed={block.tone === "mono"} title="Print the whole document in black and white" onClick={() => onPatch({ tone: block.tone === "mono" ? undefined : "mono" })}>Black and white</button>
         <button type="button" className={`ct-tool-text ${block.density ? "is-on" : ""}`} aria-pressed={Boolean(block.density)} title="Slightly smaller type and tighter spacing, to keep the sheet on one page" onClick={() => onPatch({ density: block.density ? undefined : "compact" })}>Compact</button>
       </>;
