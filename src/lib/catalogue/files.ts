@@ -60,12 +60,12 @@ export async function deleteSavedFile(path: string): Promise<void> {
   if (error) throw error;
 }
 
-/** When the copy was confirmed, or why there is none: Google Drive is not connected, or it did not work this time. */
-export type DriveAnswer = { at: string } | { trouble: "not_connected" | "failed" };
+/** When the copy was confirmed, or why there is none: it comes within minutes, Google Drive is not connected, or it did not work this time. */
+export type DriveAnswer = { at: string } | { trouble: "soon" | "not_connected" | "failed" };
 export async function backupSavedFile(path: string): Promise<DriveAnswer> {
   const { data, error } = await client().functions.invoke("heuresis-drive-backup", { body: { path } });
   if (!error && data?.status === "backed_up" && typeof data.backed_up_at === "string") return { at: data.backed_up_at };
-  return { trouble: !error && data?.status === "not_configured" ? "not_connected" : "failed" };
+  return { trouble: error ? "failed" : data?.status === "on_its_way" ? "soon" : data?.status === "not_configured" ? "not_connected" : "failed" };
 }
 
 export async function editSavedFile(path: string, title: string, folder: string): Promise<void> {

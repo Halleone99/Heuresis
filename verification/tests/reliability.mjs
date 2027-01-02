@@ -252,13 +252,15 @@ await runScenarios([
 
   ["6 Docs lists the documents offline", async () => {
     const { browser, context, page, errors } = await open();
-    await go(page, 8);
+    // The document is in its folder, which is opened first.
+    const docs = async () => { await go(page, 8); await page.locator('.dcs-folder[data-folder="Lingoda"]').click({ timeout: 20000 }); };
+    await docs();
     await page.getByText("Lingoda B1.2 — Wohnen").waitFor({ timeout: 20000 });
     await context.setOffline(true);
-    await go(page, 2); await go(page, 8); await page.waitForTimeout(2500);
+    await go(page, 2); await docs(); await page.waitForTimeout(2500);
     check(await page.getByText("Lingoda B1.2 — Wohnen").count() > 0, "the documents seen before are listed", (await page.locator("main").innerText()).slice(0, 300));
-    check(!/\b0 documents/.test(await page.locator("main").innerText()), "Docs does not claim to be empty");
-    for (let n = 0; n < 3; n += 1) { await go(page, 2); await go(page, 8); await page.waitForTimeout(700); }
+    check(!/Nothing in it yet/.test(await page.locator("main").innerText()), "Docs does not claim to be empty");
+    for (let n = 0; n < 3; n += 1) { await go(page, 2); await docs(); await page.waitForTimeout(700); }
     check(!(await queue(page)).length, "looking at Docs leaves nothing waiting to upload", await queue(page));
     await context.setOffline(false); await page.waitForTimeout(1500); await synced(page);
     check(await page.getByText("Lingoda B1.2 — Wohnen").count() > 0, "nor does reconnecting empty it");

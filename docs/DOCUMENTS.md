@@ -25,9 +25,10 @@ Every file in one place, in folders, each offered to Google Drive. One level onl
   (IndexedDB `heuresis-document-pictures-v1`). Nothing about them is stored on the server.
 - **Saving.** A change is shown at once, and taken back with a message when it is refused. Offline, the list and the first
   pages are there; a document cannot be opened or added.
-- **Google Drive.** After an upload, and for whatever is missing each time the page opens, the function
-  `heuresis-drive-backup` is asked for a copy. Its secrets (`HEURESIS_DRIVE_*`) are needed for that. Without them the page
-  says that Google Drive is not connected. Deleting a document never deletes its copy.
+- **Google Drive**, both ways (`docs/DOCUMENTS_DRIVE.md`). Every document has its copy there within about five minutes,
+  through the Google script of Ordo; meanwhile the page says that it is on the way and looks every 20 seconds. A file put
+  in the Drive folder *Heuresis Documents* becomes a document: **this is how an AI assistant files one.** In the window of a
+  document, the coloured Drive icon means that the copy is confirmed. Deleting a document never deletes its copy.
 
 The tables and the bucket are those of December 2026 (`20261203164905_catalogue_saved_files.sql`,
 `20261203220000_catalogue_drive_backup.sql`, `20261203223000_document_titles_and_folders.sql`); this page needs no migration.

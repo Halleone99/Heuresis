@@ -177,6 +177,7 @@ function DriveLine({ documents: { files, copying, trouble, copyRest } }: { docum
   if (!left) return <p className="dcs-drive"><i aria-hidden="true" />{count === 1 ? "In Google Drive" : `All ${count} are in Google Drive`}</p>;
   if (!navigator.onLine) return null; // the list kept on this device can be older than the copies
   if (copying.length) return <p className="dcs-drive" role="status">Copying to Google Drive…</p>;
+  if (trouble === "soon") return <p className="dcs-drive" role="status">On the way to Google Drive, within a few minutes</p>;
   if (trouble === "not_connected") return <p className="dcs-drive">Google Drive is not connected to Documents yet. Your documents are safe in Heuresis.</p>;
   return <p className="dcs-drive is-left">{left === 1 ? "One document is" : `${left} documents are`} not in Google Drive yet. <button type="button" onClick={copyRest}>Try again</button></p>;
 }

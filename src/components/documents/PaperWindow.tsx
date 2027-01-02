@@ -93,7 +93,7 @@ export function PaperWindow({ file, picture, folders, documents, onClose, onMove
         <Title title={title} onSave={(next) => void documents.change(file, { title: next })} />
         <FolderChoice folders={folders} value={file.folder ?? ""} onPick={(name) => onMove(name === file.folder ? "" : name)} />
         <p className="dcs-facts">{endingOf(file.filename)}{blob ? `, ${sizeOf(blob.size)}` : ""}, added {formatDay(file.created_at)}<br />
-          {file.backed_up_at ? "In Google Drive" : documents.copying.includes(file.path) ? "Copying to Google Drive…" : "Not in Google Drive yet"}</p>
+          {file.backed_up_at ? <><DriveMark />In Google Drive</> : documents.copying.includes(file.path) ? "Copying to Google Drive…" : documents.trouble === "soon" ? "On its way to Google Drive" : "Not in Google Drive yet"}</p>
         <div className="dcs-acts">
           {readable && !problem ? <button type="button" className="ws-button is-primary" disabled={!blob} onClick={() => read(true)}>Read</button> : null}
           <button type="button" className="ws-button is-quiet" disabled={!blob} onClick={() => void download()}>Download</button>
@@ -167,3 +167,6 @@ function Picture({ blob, title, picture }: { blob: Blob | null; title: string; p
   useEffect(() => { if (!blob) return; const url = URL.createObjectURL(blob); setSrc(url); return () => URL.revokeObjectURL(url); }, [blob]);
   return src ? <img className="dcs-photo" data-page="1" src={src} alt={title} /> : <Waiting picture={picture} />;
 }
+
+/** Google Drive in its colours: the copy has been confirmed. */
+const DriveMark = () => <svg className="dcs-drive-mark" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path fill="#34A853" d="M8 3H15L5 22L1 15Z" /><path fill="#FBBC04" d="M8 3H15L23 16H16Z" /><path fill="#4285F4" d="M1 16H23L19 22H5Z" /></svg>;

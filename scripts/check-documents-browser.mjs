@@ -217,6 +217,26 @@ try {
   await folderButton("German").click();
   assert.equal(await docs.getByLabel("Name of the folder").count(), 0, "a collection of Study is named in Study");
 
+  // The copy comes within minutes: that is no failure. Back on the page, it has arrived, and so has a file put in Google Drive.
+  drive = "on_its_way";
+  await input.setInputFiles([file("Wortschatz.pdf")]);
+  await docs.getByText("On the way to Google Drive, within a few minutes").waitFor();
+  const asks = [...attempts.values()].reduce((sum, count) => sum + count, 0), fromDrive = `${userId}/${randomUUID()}`;
+  find("Wortschatz.pdf").backed_up_at = new Date().toISOString();
+  stored.set(fromDrive, { file: { path: fromDrive, filename: "Heuresis_German_B1-B2 (3).pdf", folder: "German", created_at: new Date().toISOString(), backed_up_at: new Date().toISOString() }, bytes: pdf });
+  await page.evaluate(() => { const now = Date.now; Date.now = () => now() + 21_000; window.dispatchEvent(new Event("focus")); Date.now = now; });
+  await docs.getByText(`All ${stored.size} are in Google Drive`).waitFor();
+  await paper("Heuresis German B1-B2 (3)").click();
+  const window_ = page.getByRole("dialog", { name: "Heuresis German B1-B2 (3)" });
+  await window_.getByText("In Google Drive").waitFor();
+  assert.deepEqual(await window_.locator(".dcs-drive-mark path").evaluateAll((parts) => parts.map((part) => part.getAttribute("fill"))), ["#34A853", "#FBBC04", "#4285F4"], "the Drive icon is in its colours");
+  await window_.locator("canvas").first().waitFor();
+  await page.waitForTimeout(400);
+  mkdirSync("test-output/appearance", { recursive: true });
+  await page.screenshot({ path: "test-output/appearance/documents-from-drive.png" });
+  await window_.getByRole("button", { name: "Close", exact: true }).click();
+  assert.equal([...attempts.values()].reduce((sum, count) => sum + count, 0), asks, "nothing is asked for again");
+
   // Google Drive not connected: said once, and the document is safe.
   drive = "not_configured";
   await input.setInputFiles([file("Grammatik.pdf")]);

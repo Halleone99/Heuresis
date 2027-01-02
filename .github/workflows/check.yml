@@ -57,6 +57,7 @@ jobs:
       - run: node scripts/check-notebook-sidebar.mjs
       - run: node scripts/check-catalogue.mjs
       - run: node scripts/check-catalogue-folders.mjs
+      - run: node scripts/check-drive-import.mjs
       - run: node scripts/check-document-folders.mjs
       - name: Didactica checks (reported even when an earlier check failed)
         if: ${{ !cancelled() }}

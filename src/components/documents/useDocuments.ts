@@ -19,7 +19,7 @@ export function useDocuments(userId: string) {
   /** Nothing could be loaded; and what went wrong since. */
   const [failed, setFailed] = useState(""), [error, setError] = useState("");
   const [copying, setCopying] = useState<string[]>([]);
-  const [trouble, setTrouble] = useState<"not_connected" | "failed" | null>(null);
+  const [trouble, setTrouble] = useState<"soon" | "not_connected" | "failed" | null>(null);
   /** Files on their way in. */
   const [coming, setComing] = useState<{ id: string; title: string }[]>([]);
   const here = useRef(true), line = useRef<Promise<unknown>>(Promise.resolve());
@@ -35,8 +35,8 @@ export function useDocuments(userId: string) {
         if (!stop && here.current) {
           const answer = await backupSavedFile(path).catch(() => ({ trouble: "failed" as const }));
           if ("at" in answer) { setTrouble(null); setFiles((now) => now?.map((file) => file.path === path ? { ...file, backed_up_at: answer.at } : file) ?? now); }
-          // Without a connection there is no point in asking for the next one.
-          else { setTrouble(answer.trouble); stop = answer.trouble === "not_connected"; }
+          // Without a connection there is no point in asking for the next one; on their way, they all come together.
+          else { setTrouble(answer.trouble); stop = answer.trouble !== "failed"; }
         }
         setCopying((now) => now.filter((item) => item !== path));
       }
@@ -56,6 +56,30 @@ export function useDocuments(userId: string) {
   }, [userId, copy]);
   useEffect(() => { void load(); }, [load]);
 
+  // Something may have come in from Google Drive, or a copy may have arrived there (docs/DOCUMENTS_DRIVE.md). The page looks
+  // when one comes back to it, and every 20 seconds while a copy is on its way. It only adds: what is on screen stays as it is.
+  const gone = useRef(new Set<string>()), looked = useRef(Date.now());
+  const look = useCallback(async () => {
+    if (document.hidden || !navigator.onLine) return;
+    looked.current = Date.now();
+    const all = await listSavedFiles().catch(() => null);
+    if (!all || !here.current) return;
+    setFiles((now) => now && [...all.filter((file) => !gone.current.has(file.path) && !now.some((item) => item.path === file.path)),
+      ...now.map((item) => item.backed_up_at ? item : { ...item, backed_up_at: all.find((file) => file.path === item.path)?.backed_up_at })]);
+  }, []);
+  const loaded = files !== null, expecting = trouble === "soon" && Boolean(files?.some((file) => !file.backed_up_at));
+  useEffect(() => {
+    if (!loaded) return;
+    const back = () => { if (Date.now() - looked.current > 20_000) void look(); };
+    window.addEventListener("focus", back); document.addEventListener("visibilitychange", back);
+    return () => { window.removeEventListener("focus", back); document.removeEventListener("visibilitychange", back); };
+  }, [loaded, look]);
+  useEffect(() => {
+    if (!expecting) return;
+    const timer = window.setInterval(() => void look(), 20_000);
+    return () => window.clearInterval(timer);
+  }, [expecting, look]);
+
   const patch = (paths: string[], change: Partial<SavedFile>) => setFiles((now) => now?.map((file) => paths.includes(file.path) ? { ...file, ...change } : file) ?? now);
 
   /** Adds files one after the other. `folderOf` says where each one goes. */
@@ -67,7 +91,7 @@ export function useDocuments(userId: string) {
       try {
         const item = await uploadSavedFile(userId, file, folderOf(file));
         saved.push(item); onSaved(item, file);
-        if (here.current) setFiles((now) => [item, ...(now ?? [])]);
+        if (here.current) setFiles((now) => [item, ...(now ?? []).filter((file) => file.path !== item.path)]);
         copy([item.path]);
       } catch (cause) { refused.push(`${file.name}: ${catalogueError(cause)}`); }
       setComing((now) => now.filter((item) => item.id !== id));
@@ -110,7 +134,7 @@ export function useDocuments(userId: string) {
   async function remove(file: SavedFile): Promise<boolean> {
     setError("");
     try { await deleteSavedFile(file.path); } catch (cause) { setError(`${titleOf(file)} could not be deleted. ${catalogueError(cause)}`); return false; }
-    void forgetPicture(file.path);
+    gone.current.add(file.path); void forgetPicture(file.path);
     setFiles((now) => now?.filter((item) => item.path !== file.path) ?? now);
     return true;
   }

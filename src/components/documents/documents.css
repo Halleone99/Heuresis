@@ -112,6 +112,7 @@
 .dcs-none p { margin: 0 0 16px; }
 .dcs-drive { margin: auto 0 0; padding-top: 44px; color: var(--ws-muted); font-size: 13px; line-height: 1.5; text-align: center; }
 .dcs-drive i { display: inline-block; width: 7px; height: 7px; margin-right: 8px; border-radius: 50%; background: var(--ws-good); vertical-align: 1px; }
+.dcs-drive-mark { margin-right: 6px; vertical-align: -3px; }
 .dcs-drive.is-left { color: var(--ws-warn); }
 .dcs-drive button { padding: 6px; border: 0; background: transparent; color: var(--ws-accent-strong); font: 600 13px/1.2 var(--ws-sans); cursor: pointer; }
 
