@@ -60,10 +60,12 @@ export async function deleteSavedFile(path: string): Promise<void> {
   if (error) throw error;
 }
 
-export async function backupSavedFile(path: string): Promise<string | null> {
+/** When the copy was confirmed, or why there is none: it comes within minutes, Google Drive is not connected, or it did not work this time. */
+export type DriveAnswer = { at: string } | { trouble: "soon" | "not_connected" | "failed" };
+export async function backupSavedFile(path: string): Promise<DriveAnswer> {
   const { data, error } = await client().functions.invoke("heuresis-drive-backup", { body: { path } });
-  if (error || data?.status !== "backed_up" || typeof data.backed_up_at !== "string") return null;
-  return data.backed_up_at;
+  if (!error && data?.status === "backed_up" && typeof data.backed_up_at === "string") return { at: data.backed_up_at };
+  return { trouble: error ? "failed" : data?.status === "on_its_way" ? "soon" : data?.status === "not_configured" ? "not_connected" : "failed" };
 }
 
 export async function editSavedFile(path: string, title: string, folder: string): Promise<void> {
@@ -79,4 +81,13 @@ export async function listDocumentFolders(userId: string): Promise<string[]> {
 export async function createDocumentFolder(userId: string, name: string): Promise<void> {
   const { error } = await client().from("heuresis_document_folders").upsert({ user_id: userId, name }, { onConflict: "user_id,name", ignoreDuplicates: true });
   if (error) throw error;
+}
+
+/** Renames a folder that was made by hand. Its documents are moved one by one; `onMoved` tells which ones have followed. */
+export async function renameDocumentFolder(userId: string, from: string, to: string, files: { path: string; title: string }[], onMoved: (path: string) => void): Promise<void> {
+  const { data, error } = await client().from("heuresis_document_folders").update({ name: to }).eq("user_id", userId).eq("name", from).select("name");
+  if (error) throw error;
+  // Known only from its documents until now.
+  if (!data?.length) await createDocumentFolder(userId, to);
+  for (const file of files) { await editSavedFile(file.path, file.title, to); onMoved(file.path); }
 }

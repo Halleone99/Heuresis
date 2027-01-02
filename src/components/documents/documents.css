@@ -1,0 +1,215 @@
+/* Documents: the folders with their papers standing out of them, the papers of one folder, a paper in its window.
+   Every colour comes from the design on screen (theme/palettes.css); a folder adds the colour of its collection in Study. */
+.dcs, .dcs-veil {
+  --dcs-ease: cubic-bezier(.2, .8, .2, 1);
+  --dcs-titles: "Libre Caslon Display", "EB Garamond", "Heuresis Catalogue SC", "Noto Serif SC", Georgia, serif;
+  --dcs-names: "EB Garamond", "Heuresis Catalogue SC", "Noto Serif SC", Georgia, serif;
+  --dcs-hover: color-mix(in srgb, var(--ws-ink) 7%, transparent);
+  --dcs-radius: var(--ws-card-radius, 14px);
+  --dcs-lift: 0 0 0 1px rgb(24 33 45 / .07), 0 1px 2px rgb(24 33 45 / .08), 0 14px 26px -16px rgb(24 33 45 / .42);
+}
+:root[data-theme="dark"] :is(.dcs, .dcs-veil, .dcs-hand) { --dcs-lift: 0 1px 2px rgb(0 0 0 / .4), 0 18px 30px -16px rgb(0 0 0 / .8); }
+:root[data-design="ledger"] :is(.dcs, .dcs-veil, .dcs-hand) { --dcs-lift: 0 0 0 1px rgb(43 32 25 / .14), 0 12px 20px -14px rgb(43 32 25 / .5); }
+
+/* The colour of a folder: its letter (--c), and its cloth (--k), which is the same by day and by night. */
+.dcs [data-colour], .dcs-veil [data-colour], .dcs[data-colour] { --c: var(--ws-muted); --k: #4a5864; }
+:is(.dcs, .dcs-veil) [data-colour="burgundy"] { --c: var(--c-burgundy); --k: #5e2631; }
+:is(.dcs, .dcs-veil) [data-colour="cinnabar"] { --c: var(--c-cinnabar); --k: #8f3b2b; }
+:is(.dcs, .dcs-veil) [data-colour="indigo"] { --c: var(--c-indigo); --k: #3f4672; }
+:is(.dcs, .dcs-veil) [data-colour="blue"] { --c: #3b5f8f; --k: #2f4f78; }
+:is(.dcs, .dcs-veil) [data-colour="sage"] { --c: var(--c-sage); --k: #435a3c; }
+:is(.dcs, .dcs-veil) [data-colour="violet"] { --c: var(--c-violet); --k: #5a3e6c; }
+:is(.dcs, .dcs-veil) [data-colour="amber"] { --c: var(--c-amber); --k: #7a5a1e; }
+:is(.dcs, .dcs-veil) [data-colour="slate"] { --c: var(--c-slate); --k: #4a5864; }
+:is(.dcs, .dcs-veil) [data-colour="ink"] { --c: var(--ws-ink); --k: #2b333d; }
+:root[data-theme="dark"] :is(.dcs, .dcs-veil) [data-colour="blue"] { --c: #9cbcec; }
+
+.dcs { display: flex; flex-direction: column; min-height: calc(100vh - 160px); }
+.dcs :is(button, input), .dcs-veil :is(button, textarea) { letter-spacing: inherit; }
+.dcs-letter { font: 400 1em/1 var(--dcs-names); color: var(--c); }
+.dcs-letter svg { display: block; width: .82em; height: .82em; }
+
+/* ── The head ── */
+.dcs-head { display: flex; align-items: center; gap: 8px; min-height: 50px; }
+.dcs-head h1 { flex: 1; min-width: 0; overflow: hidden; margin: 0; color: var(--ws-ink); font: 400 clamp(32px, 3.4vw, 40px)/1.2 var(--dcs-titles); letter-spacing: -.02em; text-overflow: ellipsis; white-space: nowrap; }
+.dcs-in { display: flex; flex: 1; align-items: center; gap: 14px; min-width: 0; }
+.dcs-in .dcs-letter { flex: none; font-size: 38px; }
+.dcs-return { display: grid; flex: none; place-items: center; width: 42px; height: 42px; margin-left: -12px; border: 0; border-radius: 50%; background: transparent; color: var(--ws-muted); cursor: pointer; transition: background-color .16s, color .16s; }
+.dcs-return:hover { background: var(--dcs-hover); color: var(--ws-ink); }
+.dcs-in .dcs-name { flex: 1; min-width: 0; max-width: 480px; height: 50px; margin-left: -9px; padding: 0 9px; border: 1px solid transparent; border-radius: var(--ws-radius-sm); background: transparent; color: var(--ws-ink); font: 400 clamp(30px, 3.4vw, 38px)/1 var(--dcs-titles); letter-spacing: -.02em; text-overflow: ellipsis; outline: none; }
+.dcs-in .dcs-name:hover { background: var(--dcs-hover); }
+.dcs-in .dcs-name:focus { border-color: var(--ws-accent); background: var(--ws-card); }
+.dcs-head .ws-button { flex: none; }
+.dcs-head .dcs-find { width: 38px; padding: 0; }
+.dcs-field { display: flex; flex: 0 1 220px; align-items: center; min-width: 0; height: 36px; padding: 0 4px 0 12px; border: 1px solid var(--ws-line-strong); border-radius: 9px; background: var(--ws-card); }
+.dcs-field:focus-within { border-color: var(--ws-accent); }
+.dcs-field input { flex: 1; min-width: 0; width: 100%; height: 100%; padding: 0; border: 0; background: transparent; color: var(--ws-ink); font: 400 14px/1 var(--ws-sans); outline: none; }
+.dcs-field input::-webkit-search-cancel-button { display: none; }
+.dcs-field button { display: grid; flex: none; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 50%; background: transparent; color: var(--ws-muted); cursor: pointer; }
+.dcs-field button:hover { background: var(--dcs-hover); color: var(--ws-ink); }
+:root[data-design="ledger"] .dcs-field { border-radius: 0; }
+.dcs-error { display: flex; align-items: flex-start; gap: 12px; margin: 16px 0 0; padding: 11px 8px 11px 15px; border-radius: var(--ws-radius-sm); background: var(--ws-bad-soft); color: var(--ws-bad); font-size: 13.5px; line-height: 1.5; }
+.dcs-error span { flex: 1; min-width: 0; overflow-wrap: anywhere; white-space: pre-line; }
+.dcs-error button { display: grid; place-items: center; width: 24px; height: 24px; border: 0; background: transparent; color: inherit; cursor: pointer; }
+
+/* ── A paper ── */
+.dcs-sheet { position: relative; display: block; overflow: hidden; width: 100%; aspect-ratio: 1 / 1.414; border-radius: min(4px, var(--dcs-radius, 4px)); background: linear-gradient(165deg, #fff, #eef2f6); box-shadow: var(--dcs-lift); user-select: none; }
+:root[data-design="ledger"] .dcs-sheet { background: linear-gradient(165deg, #fffdf9, #f6efe3); }
+.dcs-sheet img { display: block; width: 100%; height: 100%; background: #fff; object-fit: cover; object-position: top; }
+.dcs-sheet > b { position: absolute; inset: 0; display: grid; place-items: center; color: #7d8996; font: 500 13px/1 var(--ws-sans); letter-spacing: .04em; }
+:root[data-theme="dark"] .dcs-sheet { filter: brightness(.93); }
+.dcs-papers { display: grid; grid-template-columns: repeat(auto-fill, minmax(158px, 1fr)); gap: 34px 30px; margin: 0; padding: 34px 0 0; list-style: none; }
+.dcs-papers.is-few { grid-template-columns: repeat(auto-fill, 166px); }
+.dcs-papers li { min-width: 0; }
+.dcs-papers li > button { display: block; width: 100%; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--ws-ink); text-align: left; cursor: pointer; }
+.dcs-papers li > button:focus-visible { outline-offset: 6px; }
+.dcs-papers :is(li, li > button) > b { display: -webkit-box; overflow: hidden; margin-top: 13px; color: var(--ws-ink); font: 400 18px/1.28 var(--dcs-names); overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.dcs-papers small { display: block; margin-top: 2px; color: var(--ws-muted); font-size: 13px; line-height: 1.45; }
+.dcs-papers .dcs-sheet { transition: translate .24s var(--dcs-ease); }
+.dcs-papers [data-held] { opacity: .3; }
+.dcs-papers .is-coming .dcs-sheet { animation: dcs-wait 1.2s ease-in-out infinite alternate; }
+@keyframes dcs-wait { to { opacity: .45; } }
+@media (hover: hover) { .dcs-papers li > button:hover .dcs-sheet { translate: 0 -5px; } }
+
+/* ── The folders. Everything in one is a part of its width, so that it is the same at any size. ── */
+.dcs-folders { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 72px 30px; padding-top: 78px; }
+.dcs-folder { position: relative; display: block; width: 100%; aspect-ratio: 236 / 190; padding: 0; border: 0; border-radius: var(--dcs-radius); background: transparent; color: var(--ws-ink); text-align: left; perspective: 820px; cursor: pointer; user-select: none; }
+.dcs-back { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; fill: color-mix(in srgb, var(--k) 86%, #fff); }
+:root[data-theme="dark"] .dcs-back { fill: var(--k); }
+.dcs-back .is-shade { fill: #000; opacity: .07; }
+.dcs-back .is-square, :root[data-design="ledger"] .dcs-back .is-round { display: none; }
+:root[data-design="ledger"] .dcs-back .is-square { display: inline; }
+.dcs-inner { position: absolute; inset: -34% -12.7% 3.8%; clip-path: polygon(0 0, 100% 0, 100% 55%, 87.5% 55%, 87.5% 100%, 12.5% 100%, 12.5% 55%, 0 55%); pointer-events: none; }
+.dcs-inner .dcs-sheet { position: absolute; left: 25%; top: 30%; width: 50%; box-shadow: 0 -1px 10px rgb(10 18 30 / .2), 0 0 0 1px rgb(10 18 30 / .05); transform-origin: 50% 100%; transition: transform .42s var(--dcs-ease); }
+.dcs-inner .dcs-sheet:nth-last-child(2) { transform: translate(-10%, -5%) rotate(-3.6deg); }
+.dcs-inner .dcs-sheet:nth-last-child(3) { transform: translate(10.5%, -9%) rotate(3.8deg); }
+.dcs-flap { position: absolute; inset: 33% 0 0; display: flex; align-items: flex-end; gap: 10px; box-sizing: border-box; padding: 0 18px 15px; border-radius: var(--dcs-radius);
+  background: linear-gradient(176deg, var(--ws-card), color-mix(in srgb, var(--k) 7%, var(--ws-card)));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .75), inset 0 0 0 1px color-mix(in srgb, var(--k) 20%, transparent), 0 20px 30px -22px rgb(20 30 45 / .6);
+  transform-origin: 50% 100%; transition: transform .42s var(--dcs-ease), box-shadow .2s; }
+:root[data-theme="dark"] .dcs-flap { background: linear-gradient(176deg, color-mix(in srgb, var(--c) 17%, var(--ws-card)), color-mix(in srgb, var(--c) 5%, var(--ws-card)));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .14), inset 0 0 0 1px color-mix(in srgb, var(--c) 24%, transparent), 0 24px 34px -22px #000; }
+.dcs-flap .dcs-letter { position: absolute; left: 17px; top: 15px; font-size: 39px; }
+.dcs-flap > b { flex: 1; min-width: 0; overflow: hidden; font: 400 21.5px/1.12 var(--dcs-titles); letter-spacing: -.01em; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.dcs-flap > small { color: var(--ws-muted); font-size: 13px; line-height: 24px; font-variant-numeric: tabular-nums; }
+@media (hover: hover) {
+  .dcs-folder:hover .dcs-flap { transform: rotateX(-16deg); }
+  .dcs-folder:hover .dcs-sheet:nth-last-child(1) { transform: translateY(-9%); }
+  .dcs-folder:hover .dcs-sheet:nth-last-child(2) { transform: translate(-18%, -13%) rotate(-7deg); }
+  .dcs-folder:hover .dcs-sheet:nth-last-child(3) { transform: translate(18.5%, -16%) rotate(7.5deg); }
+}
+/* It opens for what is held over it. */
+.dcs-folder[data-over] .dcs-flap { transform: rotateX(-28deg); box-shadow: inset 0 0 0 2px var(--c), 0 20px 40px -18px color-mix(in srgb, var(--c) 70%, transparent); }
+
+.dcs-loose { padding-top: 54px; }
+.dcs-loose h2 { display: flex; align-items: center; gap: 10px; margin: 0; color: var(--ws-ink); font: 400 22px/1.25 var(--dcs-titles); letter-spacing: -.01em; }
+.dcs-loose h2::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--ws-warn); }
+.dcs-loose .dcs-papers, .dcs-loose .dcs-papers.is-few { grid-template-columns: repeat(auto-fill, 128px); gap: 28px 26px; padding-top: 20px; }
+.dcs-loose .dcs-papers :is(li, li > button) > b { margin-top: 10px; font-size: 16.5px; }
+
+.dcs-none { padding: 64px 0 30px; color: var(--ws-muted); font-size: 14px; text-align: center; }
+.dcs-none b { display: block; margin-bottom: 6px; color: var(--ws-ink); font: 400 24px/1.3 var(--dcs-titles); }
+.dcs-none p { margin: 0 0 16px; }
+.dcs-drive { margin: auto 0 0; padding-top: 44px; color: var(--ws-muted); font-size: 13px; line-height: 1.5; text-align: center; }
+.dcs-drive i { display: inline-block; width: 7px; height: 7px; margin-right: 8px; border-radius: 50%; background: var(--ws-good); vertical-align: 1px; }
+.dcs-drive-mark { margin-right: 6px; vertical-align: -3px; }
+.dcs-drive.is-left { color: var(--ws-warn); }
+.dcs-drive button { padding: 6px; border: 0; background: transparent; color: var(--ws-accent-strong); font: 600 13px/1.2 var(--ws-sans); cursor: pointer; }
+
+/* ── The folders as words, to choose one ── */
+.dcs-choice { display: flex; flex-wrap: wrap; gap: 7px; }
+.dcs-choice button { display: inline-flex; align-items: center; gap: 8px; min-height: 38px; padding: 0 14px 0 12px; border: 0; border-radius: min(19px, calc(var(--dcs-radius) * 2)); background: var(--ws-card); box-shadow: inset 0 0 0 1px var(--ws-line-strong); color: var(--ws-ink); font: 400 13.5px/1.2 var(--ws-sans); cursor: pointer; transition: background-color .16s, box-shadow .16s; }
+.dcs-choice .dcs-letter { font-size: 18px; }
+.dcs-choice button:hover { box-shadow: inset 0 0 0 1px var(--c); }
+.dcs-choice :is([aria-pressed="true"], [data-over]) { background: var(--c); box-shadow: none; color: var(--ws-page); font-weight: 500; }
+.dcs-choice :is([aria-pressed="true"], [data-over]) .dcs-letter { color: inherit; }
+/* What is asked, or where a paper that is carried can go */
+.dcs-pill { position: fixed; z-index: 280; left: 50%; bottom: 24px; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px 16px; box-sizing: border-box; width: max-content; max-width: calc(100vw - 28px); padding: 12px 16px; border-radius: min(32px, calc(var(--dcs-radius) * 2)); background: var(--ws-card); box-shadow: 0 0 0 1px var(--ws-line), var(--ws-shadow-2); color: var(--ws-ink); font-size: 14px; translate: -50% 0; animation: dcs-up .26s var(--dcs-ease); }
+@keyframes dcs-up { from { opacity: 0; transform: translateY(12px); } }
+.dcs-asks { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.dcs-asks .dcs-sheet { flex: none; width: 28px; border-radius: 2px; }
+.dcs-asks .dcs-sheet > b { font-size: 7px; letter-spacing: 0; }
+.dcs-asks > span:last-child { min-width: 0; max-width: 340px; overflow-wrap: anywhere; }
+.dcs-asks > span:last-child b { font-weight: 600; }
+.dcs-drop { position: fixed; z-index: 270; inset: 58px 10px 10px; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 26px; border: 2px dashed var(--ws-accent); border-radius: var(--dcs-radius); pointer-events: none; }
+.dcs-drop span { padding: 12px 22px; border-radius: min(22px, calc(var(--dcs-radius) * 2)); background: var(--ws-accent-strong); color: var(--ws-on-primary); font: 600 14px/1.2 var(--ws-sans); }
+:root[data-theme="dark"] .dcs-drop span { color: var(--ws-page); }
+.dcs-hand { position: fixed; z-index: 295; left: 0; top: 0; pointer-events: none; will-change: transform; }
+.dcs-hand .dcs-sheet { box-shadow: 0 26px 40px -12px rgb(5 10 20 / .55); }
+body:has(.dcs-hand) * { cursor: grabbing !important; }
+
+/* ── One document ── */
+.dcs-veil { position: fixed; z-index: 290; inset: 0; display: grid; place-items: center; padding: 24px; background: var(--ws-scrim); animation: ws-fade .16s ease-out; }
+.dcs-window { display: grid; grid-template-columns: minmax(0, 1fr) 340px; width: min(1040px, 100%); height: min(860px, 100%); overflow: hidden; border-radius: calc(var(--dcs-radius) + 6px); background: var(--ws-page); box-shadow: var(--ws-shadow-2); color: var(--ws-ink); outline: none; animation: dcs-up .26s var(--dcs-ease); }
+:root[data-design="ledger"] .dcs-window { border-radius: 0; border-top: 4px solid var(--ws-ink); }
+:root[data-design="nocturne"] .dcs-window { box-shadow: 0 0 0 1px var(--ws-line), var(--ws-shadow-2); }
+.dcs-pages { display: flex; flex-direction: column; align-items: center; gap: 18px; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 30px; background: color-mix(in srgb, var(--ws-ink) 8%, var(--ws-page)); outline-offset: -4px; }
+:root[data-theme="dark"] .dcs-pages { background: var(--ws-sunken); }
+.dcs-page { position: relative; flex: none; overflow: hidden; width: min(600px, 100%); aspect-ratio: 1 / 1.414; border-radius: min(4px, var(--dcs-radius)); background: #fff; box-shadow: var(--dcs-lift); }
+.dcs-page :is(img, canvas) { display: block; width: 100%; height: auto; }
+.dcs-photo { flex: none; display: block; max-width: min(820px, 100%); height: auto; box-shadow: var(--dcs-lift); }
+:root[data-theme="dark"] :is(.dcs-page, .dcs-photo) { filter: brightness(.93); }
+.dcs-cannot { max-width: 26em; margin: auto; color: var(--ws-muted); font-size: 14.5px; line-height: 1.55; text-align: center; }
+.dcs-info { display: flex; flex-direction: column; min-height: 0; overflow: auto; padding: 14px 26px 24px; }
+.dcs-tools { display: flex; flex: none; justify-content: flex-end; gap: 2px; margin: 0 -14px 12px; }
+.dcs-tools button { display: grid; place-items: center; width: 42px; height: 42px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--ws-muted); cursor: pointer; transition: background-color .16s, color .16s; }
+.dcs-tools button:hover:not(:disabled) { background: var(--dcs-hover); color: var(--ws-ink); }
+.dcs-veil .dcs-window .dcs-tools button:disabled { background: transparent; opacity: .3; cursor: default; }
+.dcs-info .dcs-title { flex: none; display: block; box-sizing: border-box; width: calc(100% + 20px); margin: 0 -10px 18px; padding: 6px 10px; border: 1px solid transparent; border-radius: var(--ws-radius-sm); background: transparent; color: var(--ws-ink); font: 400 29px/1.2 var(--dcs-titles); letter-spacing: -.01em; overflow: hidden; resize: none; outline: none; }
+.dcs-info .dcs-title:hover { background: var(--dcs-hover); }
+.dcs-info .dcs-title:focus { border-color: var(--ws-accent); background: var(--ws-card); }
+.dcs-facts { margin: 20px 0 26px; color: var(--ws-muted); font-size: 13px; line-height: 1.75; }
+.dcs-acts { display: flex; flex-wrap: wrap; gap: 4px; margin-top: auto; }
+.dcs-acts .is-primary { padding-inline: 22px; margin-right: 4px; }
+/* The window stands outside the page, where the designs shape their buttons. */
+:root[data-design="nocturne"] .dcs-veil .ws-button { border-radius: 12px; }
+:root[data-design="ledger"] .dcs-veil .ws-button { border-radius: 0; }
+/* The paper alone, to read */
+.dcs-veil[data-reading] { padding: 0; }
+.dcs-veil[data-reading] .dcs-window { position: relative; display: block; width: 100%; height: 100%; border: 0; border-radius: 0; }
+.dcs-veil[data-reading] .dcs-pages { box-sizing: border-box; height: 100%; padding: 64px 24px 80px; }
+.dcs-veil[data-reading] .dcs-page { width: min(820px, 100%); }
+.dcs-veil[data-reading] .dcs-info { position: absolute; top: 8px; right: 20px; padding: 0; overflow: visible; }
+.dcs-veil[data-reading] .dcs-info > :not(.dcs-tools) { display: none; }
+.dcs-veil[data-reading] .dcs-tools { margin: 0; border-radius: 24px; background: color-mix(in srgb, var(--ws-page) 88%, transparent); }
+
+/* From the folders to one of them, and back: one movement */
+::view-transition-group(*) { animation-duration: .42s; animation-timing-function: cubic-bezier(.3, .9, .25, 1); }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .24s; }
+
+@media (max-width: 1080px) {
+  .dcs-folders { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 66px 22px; padding-top: 68px; }
+}
+@media (max-width: 760px) {
+  .dcs { min-height: 0; }
+  .dcs-folders { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 62px 18px; }
+  .dcs-folder { aspect-ratio: 236 / 214; }
+  .dcs-flap { padding: 0 14px 12px; }
+  .dcs-flap > b { font-size: 19px; }
+  .dcs-flap .dcs-letter { left: 14px; top: 11px; font-size: 31px; }
+  .dcs-head .dcs-new { width: 38px; padding: 0; }
+  .dcs-head .dcs-new span { display: none; }
+  .dcs-head:has(.dcs-field) h1 { display: none; }
+  .dcs-head .dcs-field { flex: 1; }
+  .dcs-in { gap: 8px; }
+  .dcs-in .dcs-letter { font-size: 30px; }
+  .dcs-papers, .dcs-papers.is-few, .dcs-loose .dcs-papers, .dcs-loose .dcs-papers.is-few { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 26px 20px; }
+  .dcs-pill { bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
+  .dcs-veil { padding: 0; }
+  .dcs-window { position: relative; display: block; width: 100%; height: 100%; overflow: auto; border-radius: 0; }
+  .dcs-pages { overflow: visible; padding: 18px; }
+  .dcs-page { width: min(340px, 100%); }
+  .dcs-info { overflow: visible; padding: 10px 18px 28px; }
+  .dcs-tools { position: fixed; z-index: 2; top: 10px; right: 12px; margin: 0; border-radius: 24px; background: var(--ws-page); box-shadow: var(--dcs-lift); }
+  .dcs-veil[data-reading] .dcs-window { overflow: hidden; }
+  .dcs-veil[data-reading] .dcs-pages { overflow: auto; padding: 64px 12px 40px; }
+  .dcs-field input { font-size: 16px; }
+}
+@media (pointer: coarse) {
+  .dcs-choice button { min-height: 44px; border-radius: min(22px, calc(var(--dcs-radius) * 2)); }
+  .dcs-head .ws-button, .dcs-acts .ws-button { min-height: 44px; }
+  .dcs-head .dcs-find { width: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.dcs, .dcs-veil), :is(.dcs, .dcs-veil) * { animation: none !important; transition: none !important; }
+}

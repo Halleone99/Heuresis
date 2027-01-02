@@ -39,7 +39,7 @@ html:where([data-look="finished"]) :is(
   .lit-reading-topbar h1,
   .nb-scope-head h1,
   .ct-masthead h1, .ct-collection-intro h1, .ct-empty h1,
-  .ct-doc-head h1,
+  .dcs-head h1,
   .q-page h1
 ) {
   font: var(--hw-title);

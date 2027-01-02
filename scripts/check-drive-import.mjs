@@ -11,6 +11,7 @@ const FOLDER = "application/vnd.google-apps.folder";
 function server({ secrets = {}, link = { account: "me", seen_at: minutes(3) }, own = true, broken = [] } = {}) {
   const t = {
     heuresis_catalogue_drive_receipts: [], heuresis_document_folders: [], heuresis_document_details: [],
+    heuresis_collections: [["Chinese"], ["Russian"], ["German"], ["Philosophy", minutes(9)]].map(([title, archived_at = null]) => ({ user_id: USER, title, archived_at })),
     ordo_drive_links: link ? [{ user_id: USER, key: "good", ...link }] : [],
   };
   const files = new Map([[THEIRS, { bytes: "%PDF-theirs", meta: { filename: "Theirs.pdf" } }]]);
@@ -23,7 +24,7 @@ function server({ secrets = {}, link = { account: "me", seen_at: minutes(3) }, o
     const pick = () => rows.filter((row) => tests.every((test) => test(row)));
     const q = {
       select: () => q, order: () => q,
-      eq: (k, v) => (tests.push((row) => row[k] === v), q),
+      eq: (k, v) => (tests.push((row) => row[k] === v), q), is: (k, v) => (tests.push((row) => row[k] === v), q),
       range: (a, b) => (act = () => pick().slice(a, b + 1), q),
       maybeSingle: () => (act = () => pick()[0] ?? null, q),
       update: (v) => (act = () => { if (lost) error = { message: "line lost" }; else pick().forEach((row) => Object.assign(row, v)); return null; }, q),
@@ -116,20 +117,23 @@ const last = (s) => s.listed().at(-1);
   s.put("lesson", "Heuresis_German_B1-B2_Recommendations (3).pdf", "Deutsch"); const inDrive = s.drive.size;
   assert.deepEqual(await s.visit(), { ...quiet, taken: 1 });
   const { path, ...shown } = last(s);
-  assert.deepEqual(shown, { filename: "Heuresis_German_B1-B2_Recommendations (3).pdf", folder: "Deutsch", coloured: true });
+  assert.deepEqual(shown, { filename: "Heuresis_German_B1-B2_Recommendations (3).pdf", folder: "German", coloured: true });
   assert.match(path, /^[0-9a-f-]{36}\/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-8[0-9a-f]{3}-[0-9a-f]{12}$/);
   assert.deepEqual([s.files.get(path).bytes, s.files.get(path).type], ["%PDF-lesson", "application/pdf"]);
-  assert.equal(s.receipt(path).drive_id, "lesson"); assert.deepEqual(s.t.heuresis_document_folders.map(({ name }) => name), ["Deutsch"]);
+  assert.equal(s.receipt(path).drive_id, "lesson"); assert.deepEqual(s.t.heuresis_document_folders, [], "a collection of Study is a folder already: none is made");
   for (let n = 0; n < 3; n++) assert.deepEqual(await s.visit(), quiet);
   assert.equal(s.listed().length, 2); assert.equal(s.drive.size, inDrive); assert.equal((await s.page(path)).status, "backed_up");
 }
-{ // An existing folder is used as it is spelled; a new one is made; without the property the document is unfiled.
+{ // A folder that exists is used as it is spelled, a collection of Study too; a new one is made; without the property the document is to file.
   const s = server({ own: false }); await s.visit();
-  s.t.heuresis_document_folders.push({ user_id: USER, name: "Deutsch" }); s.t.heuresis_document_details.push({ path: OWN, user_id: USER, title: "x", folder: "Français" });
-  s.put("a", "A.pdf", " deutsch "); s.put("b", "B.pdf", "FRANÇAIS"); s.put("c", "C.pdf", "Templates"); s.put("d", "D.pdf", "templates"); s.put("e", "E.pdf"); s.put("f", "F.pdf", "__unfiled__");
-  assert.equal((await s.visit()).taken, 6);
-  assert.deepEqual(s.listed().map(({ folder }) => folder), ["Deutsch", "Français", "Templates", "Templates", "", ""]);
-  assert.deepEqual(s.t.heuresis_document_folders.map(({ name }) => name), ["Deutsch", "Français", "Templates"]);
+  s.t.heuresis_document_folders.push({ user_id: USER, name: "Notes" }); s.t.heuresis_document_details.push({ path: OWN, user_id: USER, title: "x", folder: "Français" });
+  for (const [id, into] of [["a", " notes "], ["b", "FRANÇAIS"], ["c", "Templates"], ["d", "templates"], ["e"], ["f", "__unfiled__"], ["g", "deutsch"], ["h", "中文"], ["i", "german"], ["j", "Philosophy"]]) s.put(id, `${id}.pdf`, into);
+  assert.equal((await s.visit()).taken, 10);
+  assert.deepEqual(s.listed().map(({ folder }) => folder), ["Notes", "Français", "Templates", "Templates", "", "", "German", "Chinese", "German", "Philosophy"]);
+  assert.deepEqual(s.t.heuresis_document_folders.map(({ name }) => name), ["Notes", "Templates", "Philosophy"]);
+}
+{ // A folder of that very name, made by hand, comes before the collection.
+  const s = server({ own: false }); await s.visit(); s.t.heuresis_document_folders.push({ user_id: USER, name: "Deutsch" }); s.put("a", "A.pdf", "Deutsch"); await s.visit(); assert.equal(last(s).folder, "Deutsch");
 }
 { // The same file put in Drive twice, or already saved here, is one document.
   const s = server(); await s.visit();

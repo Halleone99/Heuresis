@@ -117,12 +117,15 @@ export async function idOf(driveId: string): Promise<string> {
   return `${print.slice(0, 8)}-${print.slice(8, 12)}-4${print.slice(13, 16)}-8${print.slice(17, 20)}-${print.slice(20, 32)}`;
 }
 
-/** The folder asked for (`heuresisFolder`), spelled as Heuresis already spells it if it has it. Empty: Unfiled. */
+/** One subject, whatever the language of its name: "Deutsch" is the collection German (as in src/lib/catalogue/documentKinds.ts). */
+const SUBJECTS = [/^(german|allemand|deutsch)$/i, /^(chinese|chinois|mandarin|中文|汉语|漢語)$/i, /^(russian|russe|русский)$/i];
+/** The folder asked for (`heuresisFolder`), spelled as Heuresis already spells it if it has it. Empty: To file. */
 export function folderOf(asked: string | undefined, existing: string[]): string {
   const tidy = (name: string) => name.normalize("NFC").replace(/[\s\u0000-\u001f\u007f]+/g, " ").trim();
   const name = [...tidy(asked ?? "")].slice(0, 120).join("").trim();
   if (!name || name === "__unfiled__") return "";
-  return existing.find((one) => tidy(one).toLowerCase() === name.toLowerCase()) ?? name;
+  const subject = SUBJECTS.find((names) => names.test(name));
+  return existing.find((one) => tidy(one).toLowerCase() === name.toLowerCase()) ?? existing.find((one) => subject?.test(tidy(one))) ?? name;
 }
 
 export async function sameBytes(one: Blob, other: Blob): Promise<boolean> {

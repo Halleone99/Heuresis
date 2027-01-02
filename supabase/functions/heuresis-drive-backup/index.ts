@@ -96,12 +96,14 @@ Deno.serve(async (req: Request) => {
           if (receipt.drive_id !== file.id) throw new Error("Unexpected receipt");
           // Already saved by a visit that was interrupted: only its receipt was missing. Nothing saved is ever written over.
           if (!twin && !objects.some((object) => object.path === own)) {
+            // The folders there are: the collections of Study, the ones made by hand, and those a document is in.
             folders ??= [
+              ...(checked(await admin.from("heuresis_collections").select("title").eq("user_id", user).is("archived_at", null)) as { title: string }[]).map(({ title }) => title.trim()).filter(Boolean),
               ...(checked(await admin.from("heuresis_document_folders").select("name").eq("user_id", user)) as { name: string }[]).map(({ name }) => name),
               ...(checked(await admin.from("heuresis_document_details").select("folder").eq("user_id", user)) as { folder: string }[]).map(({ folder }) => folder).filter(Boolean),
             ];
             const into = folderOf(file.properties?.heuresisFolder, folders);
-            if (into) { checked(await admin.from("heuresis_document_folders").upsert({ user_id: user, name: into }, { onConflict: "user_id,name", ignoreDuplicates: true })); folders.push(into); }
+            if (into && !folders.includes(into)) { checked(await admin.from("heuresis_document_folders").upsert({ user_id: user, name: into }, { onConflict: "user_id,name", ignoreDuplicates: true })); folders.push(into); }
             checked(await bucket.upload(own, blob, { contentType: blob.type, metadata: { filename: file.name, ...(into ? { folder: into } : {}) }, cacheControl: "0", upsert: false }));
             objects.push({ path: own, size: blob.size });
           }

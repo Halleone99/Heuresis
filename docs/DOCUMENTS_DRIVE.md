@@ -19,15 +19,16 @@ When the person gives a file and a place such as *Heuresis → Deutsch* or *Docu
 | `disableConversionToGoogleType` | `true`. Without it Google makes a Google Doc of it, which Heuresis does not take |
 | `addAppProperties` | `[{ "name": "heuresisFolder", "value": "Deutsch", "isPublic": true }]` |
 
-4. **Check it.** The file is in Heuresis within about five minutes. The page shows what is new when it is opened again.
+4. **Check it.** The file is in Heuresis within about five minutes. The page shows what is new when one comes back to it.
 
 **The property `heuresisFolder`**
 - It is the name of the folder in Heuresis and nothing else: `Deutsch`, not `Heuresis → Deutsch`.
-- It must be public (`isPublic: true`). A private one cannot be read by Heuresis, and the document would be unfiled.
-- A folder that exists is used, capitals aside (`deutsch` goes to *Deutsch*). One that does not exist is made.
+- It must be public (`isPublic: true`). A private one cannot be read by Heuresis, and the document would wait under *To file*.
+- A folder that exists is used, capitals aside. The collections of Study are folders too, and the three languages are known by their other names: `Deutsch`, `Allemand` and `german` all go to *German*; the same for Chinese and Russian.
+- A folder that does not exist is made.
 - One level only. 120 characters at most, and Google's own limit of 124 bytes for the name and value of a property together.
-- Left out, the document waits under *Unfiled*.
-- It is read once, when the document is taken in. To move a document afterwards, use *Rename or move* in Heuresis.
+- Left out, the document waits under *To file*.
+- It is read once, when the document is taken in. To move a document afterwards, choose its folder in Heuresis.
 
 Never set `heuresisSource` or `heuresisOwner`: these are Heuresis's own marks.
 
@@ -44,7 +45,7 @@ where o.bucket_id = 'heuresis-catalogue-files' order by o.created_at desc;
 ## How it runs
 
 - **The connection is the one of Ordo.** The person's own Google script visits `ordo-drive-backup` every five minutes and lends it a pass for one run. That function hands the pass, with the script's key, to Engines and to Heuresis. The pass is never kept, and only opens the Google account the script was first used with. Ending the connection in Ordo ends it here too.
-- **From Drive into Heuresis.** A file put in the folder becomes a document, with its exact name and content; the file itself is then its copy, so the Drive icon is coloured at once. Not taken: Heuresis's own copies, Google's own documents, folders, shortcuts, the bin, files over 25 MB.
+- **From Drive into Heuresis.** A file put in the folder becomes a document, with its exact name and content; the file itself is then its copy, so the Drive icon in its window is coloured at once. Not taken: Heuresis's own copies, Google's own documents, folders, shortcuts, the bin, files over 25 MB.
 - **From Heuresis into Drive.** Every saved file that has no copy yet is copied into the same folder, under its original name, at the next visit. A new title or folder given in Heuresis stays in Heuresis.
 - **Never twice.**
   - Each file of Drive has one receipt (`heuresis_catalogue_drive_receipts`, unique by Drive ID), and the ID of the document is made from the ID of the file.
