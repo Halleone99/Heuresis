@@ -160,6 +160,7 @@ await runScenarios([
     await page.waitForFunction((count) => document.body.innerText.toLowerCase().includes(`${count} cards · `), shown, { timeout: 60000 }).catch(() => undefined);
     check((await page.locator("main").innerText()).toLowerCase().includes(`${shown} cards · `), `the restored app shows all ${shown} cards`);
     await page.keyboard.press("Alt+Digit8");
+    await page.locator('.dcs-folder[data-folder="Lingoda"]').click({ timeout: 20000 });
     await page.getByText("Lingoda B1.2 — Wohnen").waitFor({ timeout: 20000 });
     check(true, "the restored app lists the document under its own title");
     await page.keyboard.press("Alt+Digit4"); await page.locator(".hc-grid article").first().waitFor({ timeout: 20000 });
